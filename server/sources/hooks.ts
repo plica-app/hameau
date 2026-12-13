@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { HOSTED, type AgentStatus, type WaitKind } from "../../shared/protocol.ts";
 import { pathKey, tildePath } from "../../shared/scope.ts";
+import { reportTranscript } from "../claude-dirs.ts";
 import { summarizeTool } from "../transcripts.ts";
 import type { RawAgent } from "./types.ts";
 
@@ -14,7 +15,6 @@ export interface HookSession {
   sessionId: string;
   status: AgentStatus;
   cwd: string | null;
-  transcriptPath: string | null;
   /** Hameau agent id given at hire time (HAMEAU_AGENT_ID), if any. */
   agentId: string | null;
   /** herdr pane the session runs in (HERDR_PANE_ID), if any. */
@@ -189,7 +189,6 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
       sessionId,
       status: "idle",
       cwd: null,
-      transcriptPath: null,
       agentId: null,
       pane: null,
       pid: null,
@@ -245,7 +244,7 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
   const before = JSON.stringify(s);
   s.lastEventAt = now;
   s.cwd = str(body.cwd) ?? s.cwd;
-  s.transcriptPath = str(body.transcript_path) ?? s.transcriptPath;
+  reportTranscript(sessionId, body.transcript_path);
   s.agentId = h.agent || s.agentId;
   s.pane = h.pane || s.pane;
   if (!lateStop) {
@@ -489,4 +488,4 @@ export function hooksLastEventAt(): number | null {
 }
 
 // The installation lives in install.ts; re-exported for the daemon's imports.
-export { COMMAND, HOOK_EVENTS, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./install.ts";
+export { COMMAND, HOOK_EVENTS, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallAllHooks, uninstallHooks } from "./install.ts";

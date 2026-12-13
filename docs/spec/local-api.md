@@ -355,7 +355,9 @@ An agent (`HameauState.agents[]`):
 The body is the JSON Claude Code gives a hook command on stdin, unchanged. The daemon understands
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PreCompact`,
 `SubagentStop`, `PermissionRequest`, `Notification`, `Stop`, `StopFailure` and `SessionEnd`, and ignores the
-others. Optional headers:
+others. `transcript_path` says where the session's conversation is. The daemon reads it only if it is an absolute
+local path, without `..`, to a regular file `projects/<project>/<session_id>.jsonl` in a Claude Code configuration
+folder, with no link from `projects` down. Anything else is ignored, and the event still counts. Optional headers:
 
 | Header | Meaning |
 |---|---|

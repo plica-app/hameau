@@ -85,8 +85,9 @@ Run them from the repository's folder.
 | `npm run service:status` | Shows the state of the service |
 | `npm run service:uninstall` | Removes the service. A running herdr server keeps running |
 | `npm run hooks:install` | Adds Hameau's hook to `~/.claude/settings.json` (backup first, other hooks kept) and installs the `hameau` command |
-| `npm run hooks:uninstall` | Removes Hameau's hooks, leaving the others |
-| `npm run hooks:status` | Says whether the hooks are installed |
+| `npm run hooks:uninstall` | Removes Hameau's hooks everywhere this command installed them, leaving the others |
+| `npm run hooks:status` | Says whether the hooks are installed, folder by folder |
+| `npm run hooks:install -- <folder> …` | The same for other Claude accounts; `hooks:uninstall` and `hooks:status` take folders too. See [Several Claude accounts](#several-claude-accounts) |
 | `npm run village:login -- <url> "name" --include <dir>` | Links this machine to a team server (same as `hameau link`) |
 | `npm run village:status` | Lists the links: id, address, building name, folders |
 | `npm run village:logout -- [id]` | Removes one link, or all of them |
@@ -144,6 +145,22 @@ The service, the hook script and the `hameau` command all read `HAMEAU_SOCKET` (
 Windows gets its own files, see [On Windows](#on-windows).
 
 Reinstalling is safe: Hameau's entries in `settings.json` are replaced, not added a second time. The daemon rewrites both copies from the repository's version each time it starts.
+
+## Several Claude accounts
+
+Claude Code keeps a whole account in one configuration folder: `~/.claude`, or the one `CLAUDE_CONFIG_DIR` gives. Each folder has its own `settings.json`, so its own hooks. Give the full path of one or more folders:
+
+```bash
+npm run hooks:install -- "/path/to/the/account" "/path/to/another"
+npm run hooks:status                                # ~/.claude and each folder they were installed in
+npm run hooks:uninstall -- "/path/to/the/account"   # that folder only
+npm run hooks:uninstall                             # everywhere
+```
+
+- **Only the folders you name are changed.** With a folder, `~/.claude` isn't; without one, the install only concerns `~/.claude`. A folder that is missing, or that isn't a Claude Code configuration, stops the command before anything is changed.
+- **Only `settings.json` is changed**, with a backup next to it. Hameau neither reads nor changes the account's credentials.
+- **Conversations, subagents and consumption**: each session says in its hooks where its conversation is. Hameau checks that path, then remembers the account's `projects` folder (`$HAMEAU_HOME/claude-projects.json`) and reads it like `~/.claude/projects`, without following links there. The folders named at install are remembered in `$HAMEAU_HOME/claude-dirs.json`.
+- **Copied hooks**: an application may have copied `settings.json`, hooks included, to a new account. They work. Uninstalling doesn't change that folder, which you didn't name: it gives you the command to run.
 
 ## On Windows
 

@@ -75,7 +75,7 @@ Run `npm run token:rotate`, click "Sign out every browser", or delete the file. 
 - The service serves no WebSocket (the live state goes through `/api/events`): an upgrade request is refused.
 - The interface is served with a strict content security policy: `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` (the 3D models are decoded in WebAssembly), `connect-src 'self'` plus the weather (`api.open-meteo.com`), `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
 - The bridge is **not** a generic proxy: only the actions on an allow-list reach herdr.
-- React escapes all text coming from herdr; markdown is rendered without raw HTML; xterm.js only interprets terminal sequences; transcripts are only read for identifiers in UUID format.
+- React escapes all text coming from herdr; markdown is rendered without raw HTML; xterm.js only interprets terminal sequences; transcripts are only read for identifiers in UUID format. The path a session gives (`transcript_path`) is only followed to a `.jsonl` file named after it, in the `projects` folder of a Claude Code configuration, without `..` or links; on Windows, never to a network share.
 
 ## What this protects against
 

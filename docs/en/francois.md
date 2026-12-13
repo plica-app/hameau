@@ -16,9 +16,23 @@ There is nothing to set in Hameau. Claude Code's hooks report every session, whe
 - **One notification, not two**: Francois tells you, Hameau stays quiet for these sessions.
 - **Nothing more leaves the machine**: the application's name is never published to a team server.
 
+## Another Claude account in Francois
+
+Each account added to Francois has its own configuration folder (`CLAUDE_CONFIG_DIR`). On Windows, it copies `settings.json` there once, when the account is created: an account created **before** Hameau's hooks doesn't have them, and its sessions don't show up.
+
+1. Find the folder: in a session of that account, ask Claude to print `CLAUDE_CONFIG_DIR`.
+2. From Hameau's repository, install the hooks in that folder, then start a new session:
+
+```powershell
+npm run hooks:install -- "C:\path\to\the\account"
+```
+
+You can give several folders. Only their `settings.json` changes, never the credentials. An account created **after** the hooks needs nothing. To remove them, see [Several Claude accounts](cli.md#several-claude-accounts).
+
 ## Something is missing
 
 - **No session from Francois shows up**: `npm run status` says whether the daemon runs and the hooks are installed. If you changed `HAMEAU_HOME` or `HAMEAU_SOCKET`, Francois needs the same values in its environment. On Windows, set them in your account's environment variables, then reopen Francois.
+- **Only one account's sessions are missing**: that account doesn't have the hooks. See [Another Claude account in Francois](#another-claude-account-in-francois).
 - **A session disappears at the end of each turn, or Hameau notifies too**: this version of Francois doesn't set `HAMEAU_HOST`. Update it.
 - **Francois doesn't find the `hameau` command**: `npm run hooks:install` says which folder to add to your `PATH`. See [On Windows](cli.md#on-windows).
 

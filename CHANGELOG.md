@@ -26,6 +26,11 @@ see [docs/spec/README.md](docs/spec/README.md).
   `HAMEAU_HOME`, `HAMEAU_HTTP` and the other settings set at install time are kept, as on macOS. The log is in
   `%LOCALAPPDATA%\hameau\logs`. `npm run uninstall` removes it all. `npm run dev` works on Windows too. Driving
   sessions through herdr isn't supported there. The launchd agents don't change.
+- Several Claude accounts (`CLAUDE_CONFIG_DIR`): a session of another account shows its conversation, its context and
+  its subagents, and counts in the consumption per ticket, from the `transcript_path` its hooks give, once checked.
+  `npm run hooks:install -- <folder>` installs the hooks in the account folders you name, and only there;
+  `hooks:status` and `hooks:uninstall` cover them all, and so does `npm run uninstall`. Credentials are never read nor
+  changed.
 - Docs: a "With Francois" page.
 - The CI runs the tests and the conformance suite on Windows too. `HAMEAU_CONFORMANCE_SOCKET` takes the daemon's
   address file there.

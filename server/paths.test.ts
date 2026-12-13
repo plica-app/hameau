@@ -33,6 +33,8 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
       declarations: path.join(cfg, "declarations.json"),
       account: path.join(cfg, "account.json"),
       costsSent: path.join(cfg, "costs-sent.json"),
+      claudeDirs: path.join(cfg, "claude-dirs.json"),
+      claudeProjects: path.join(cfg, "claude-projects.json"),
       hooks: path.join(cfg, "hooks"),
       bin: path.join(cfg, "bin"),
       uploads: path.join(os.homedir(), ".cache", "hameau", "uploads"),
@@ -53,7 +55,7 @@ test("each file's own variable still wins over HAMEAU_HOME", () => {
     const p = all();
     assert.deepEqual([p.token, p.socket, p.config, p.cloud, p.roster, p.declarations, p.account, p.costsSent, p.uploads], ["/t", "/s", "/c", "/l", "/r", "/d", "/p", "/k", "/u"]);
     assert.deepEqual([p.hooks, p.bin], [path.join("/x/h", "hooks"), path.join("/x/h", "bin")]);
-    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t"]);
+    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t", p.claudeDirs, p.claudeProjects].sort());
   });
 });
 

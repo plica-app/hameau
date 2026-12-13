@@ -10,7 +10,7 @@ import { setBrand } from "./brand.ts";
 import { setStoredLang } from "./lang.ts";
 import { ConfigUnreadable } from "./config.ts";
 import { codeOf } from "./errors.ts";
-import { installHooks, uninstallHooks } from "./sources/hooks.ts";
+import { installHooks, uninstallAllHooks } from "./sources/hooks.ts";
 import { logout, serverUrlMissing, renameLink, setDirect, setScope, startLogin } from "./publish.ts";
 import { checkVillageUrl } from "./village-url.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
@@ -117,8 +117,11 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
         scheduleRefresh(0);
         return { installed: true, backup };
       }
-      const removed = uninstallHooks();
+      const removals = uninstallAllHooks();
       scheduleRefresh(0);
+      const failed = removals.find((r) => r.error);
+      if (failed) throw failed.error;
+      const removed = removals.some((r) => r.removed);
       return { installed: false, removed };
     }
     case "village_login": {

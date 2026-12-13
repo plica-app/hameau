@@ -65,8 +65,9 @@ L'adresse et au moins un `--include` sont obligatoires : Hameau ne connaît aucu
 | `npm run service:status` | État du service |
 | `npm run service:uninstall` | Retire le service (le serveur herdr déjà lancé continue) |
 | `npm run hooks:install` | Installe le hook dans `~/.claude/settings.json` (sauvegarde avant), et la commande `hameau` |
-| `npm run hooks:uninstall` | Retire les hooks de Hameau, sans toucher aux autres |
-| `npm run hooks:status` | Hooks installés ou non |
+| `npm run hooks:uninstall` | Retire les hooks de Hameau, partout où cette commande les a installés, sans toucher aux autres |
+| `npm run hooks:status` | Hooks installés ou non, dossier par dossier |
+| `npm run hooks:install -- <dossier> …` | La même chose pour d'autres comptes Claude ; `hooks:uninstall` et `hooks:status` prennent aussi des dossiers. Voir [Plusieurs comptes Claude](#plusieurs-comptes-claude) |
 | `npm run village:login -- <url> "nom" --include <dossier>` | Relie la machine à un serveur d'équipe (comme `hameau link`) |
 | `npm run village:status` | Liste les liaisons : identifiant, adresse, nom du bâtiment, dossiers |
 | `npm run village:logout -- [id]` | Retire une liaison, ou toutes sans identifiant |
@@ -118,6 +119,22 @@ Les variables de déclaration (`HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `
 Windows a ses propres fichiers, voir [Sous Windows](#sous-windows).
 
 Réinstaller est sans risque : les entrées de Hameau dans `settings.json` sont remplacées, pas ajoutées une seconde fois. À son démarrage, le démon réécrit ses copies depuis la version du dépôt. Si `settings.json` lance encore un vieux script ailleurs, les réglages du Bureau le signalent et `npm run hooks:install` règle la question.
+
+## Plusieurs comptes Claude
+
+Claude Code range tout un compte dans un dossier de configuration : `~/.claude`, ou celui que donne `CLAUDE_CONFIG_DIR`. Chaque dossier a son propre `settings.json`, donc ses propres hooks. Donne le chemin complet d'un ou plusieurs dossiers :
+
+```bash
+npm run hooks:install -- "/chemin/du/compte" "/chemin/d/un/autre"
+npm run hooks:status                              # ~/.claude et chaque dossier où ils ont été installés
+npm run hooks:uninstall -- "/chemin/du/compte"    # ce dossier seulement
+npm run hooks:uninstall                           # partout
+```
+
+- **Seuls les dossiers nommés sont modifiés.** Avec un dossier, `~/.claude` ne l'est pas ; sans dossier, l'installation ne concerne que `~/.claude`. Un dossier introuvable, ou qui n'est pas une configuration de Claude Code, arrête la commande avant toute modification.
+- **Seul `settings.json` est modifié**, avec une sauvegarde à côté. Hameau ne lit ni ne modifie les identifiants du compte.
+- **Conversations, sous-agents et consommation** : chaque session dit dans ses hooks où est sa conversation. Hameau vérifie ce chemin, puis retient le dossier `projects` du compte (`$HAMEAU_HOME/claude-projects.json`) et le lit comme `~/.claude/projects`, sans y suivre les liens. Les dossiers nommés à l'installation sont retenus dans `$HAMEAU_HOME/claude-dirs.json`.
+- **Des hooks copiés** : une application peut avoir copié `settings.json`, hooks compris, dans un nouveau compte. Ils marchent. La désinstallation ne modifie pas ce dossier, que tu n'as pas nommé : elle te donne la commande à lancer.
 
 ## Sous Windows
 

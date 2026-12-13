@@ -1,4 +1,5 @@
-// Incremental reader for Claude Code transcripts (~/.claude/projects/*/<session>.jsonl).
+// Incremental reader for Claude Code transcripts (~/.claude/projects/*/<session>.jsonl, or the same in
+// another account's configuration folder: server/claude-dirs.ts).
 // Turns raw JSONL entries into chat items: user / assistant bubbles, grouped tool calls, events.
 
 import fs from "node:fs";
@@ -7,8 +8,8 @@ import path from "node:path";
 import type { ChatItem, ConversationMeta, ToolCall } from "../shared/protocol.ts";
 import { splitAttachments } from "../shared/attachments.ts";
 import { tildePath } from "../shared/scope.ts";
+import { PROJECTS, checkTranscript, otherProjects, reportedTranscript } from "./claude-dirs.ts";
 
-const PROJECTS = process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), ".claude", "projects");
 const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ITEMS = 3000;
 /** Read in slices of this size, so a first read of a huge transcript never holds it all at once. */
@@ -46,8 +47,26 @@ const located = new Map<string, string>();
 const misses = new Map<string, number>();
 const caches = new Map<string, Cache>();
 
+/** In the other accounts' folders, after the default one. */
+function locateElsewhere(sessionId: string): string | null {
+  for (const projects of otherProjects()) {
+    try {
+      for (const dir of fs.readdirSync(projects)) {
+        const f = checkTranscript(path.join(projects, dir, `${sessionId}.jsonl`), sessionId);
+        if (f) return f;
+      }
+    } catch {
+      /* unreadable */
+    }
+  }
+  return null;
+}
+
 export function locate(sessionId: string, now = Date.now()): string | null {
   if (!SESSION_RE.test(sessionId)) return null;
+  // Where the session itself says it is: another account may hold an older copy of the same one.
+  const reported = reportedTranscript(sessionId);
+  if (reported) return reported;
   const known = located.get(sessionId);
   if (known && fs.existsSync(known)) return known;
   // Every miss scans the projects folder: called for each agent on every refresh, remember it a moment.
@@ -65,6 +84,7 @@ export function locate(sessionId: string, now = Date.now()): string | null {
   } catch {
     /* no projects dir */
   }
+  if (!found) found = locateElsewhere(sessionId);
   if (found) {
     located.set(sessionId, found);
     misses.delete(sessionId);

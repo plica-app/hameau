@@ -8,6 +8,7 @@ const projects = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-subagents-"));
 // Temporary files of this test are removed when it ends.
 after(() => fs.rmSync(projects, { recursive: true, force: true }));
 process.env.CLAUDE_PROJECTS_DIR = projects;
+process.env.HAMEAU_HOME = path.join(projects, "no-hameau"); // never this account's own list of folders
 const { listSubagents, activityCacheSize } = await import("./subagents.ts");
 
 const SESSION = "0000000d-1111-2222-3333-444444444444";

@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Subagent } from "../shared/protocol.ts";
+import { inDefaultAccount, linkFree } from "./claude-dirs.ts";
 import { locate, summarizeTool } from "./transcripts.ts";
 
 /** Silent longer than this without `finished`: considered dead (killed session, crash). */
@@ -77,6 +78,7 @@ export function listSubagents(sessionId: string | null, now = Date.now()): Subag
   const transcript = locate(sessionId);
   if (!transcript) return [];
   const dir = path.join(transcript.replace(/\.jsonl$/, ""), "subagents");
+  if (!inDefaultAccount(transcript) && !linkFree(dir)) return [];
   let names: string[];
   try {
     names = fs.readdirSync(dir);

@@ -614,6 +614,37 @@ test("HAMEAU_HTTP=off: no TCP port at all, no Bureau; the socket, the hooks and 
   }
 });
 
+test("a second Claude account: its session shows its conversation, context and subagent, from the hook's transcript_path", async () => {
+  const session = "0000000f-0000-4000-8000-0000000000a2";
+  const account = path.join(fs.realpathSync(tmp), "second-account");
+  const file = path.join(account, "projects", "-w-app", `${session}.jsonl`);
+  const subagents = path.join(account, "projects", "-w-app", session, "subagents");
+  fs.mkdirSync(subagents, { recursive: true });
+  fs.writeFileSync(path.join(account, ".claude.json"), "{}");
+  const line = (text: string) => JSON.stringify({ type: "assistant", uuid: text, timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1234 }, content: [{ type: "text", text }] } }) + "\n";
+  fs.writeFileSync(file, line("from the second account"));
+  fs.writeFileSync(path.join(subagents, "agent-b1.meta.json"), JSON.stringify({ agentType: "Explore", description: "Look around" }));
+  fs.writeFileSync(path.join(subagents, "agent-b1.jsonl"), line("looking"));
+  const conversation = () => viaSocket("GET", `/api/conversation?session=${session}`);
+  // A path that leads elsewhere first: nothing is read.
+  const hook = { session_id: session, hook_event_name: "UserPromptSubmit", cwd: home };
+  await viaSocket("POST", "/api/hook", { ...hook, transcript_path: path.join(account, "projects", "-w-app", "other.jsonl") });
+  assert.equal((await conversation()).status, 404);
+  await viaSocket("POST", "/api/hook", { ...hook, transcript_path: file });
+  const c = await conversation();
+  assert.equal(c.status, 200);
+  assert.deepEqual((c.json.items as { text: string }[]).map((i) => i.text), ["from the second account"]);
+  type Seen = { agents: { sessionId: string; meta: { context: { used: number } }; interns: { description: string }[] }[] };
+  let a: Seen["agents"][number] | undefined;
+  for (let i = 0; i < 50 && !(a?.interns.length && a.meta); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    a = ((await viaSocket("GET", "/api/state")).json as unknown as Seen).agents.find((x) => x.sessionId === session);
+  }
+  assert.deepEqual(a!.interns.map((s) => s.description), ["Look around"]);
+  assert.equal(a!.meta.context.used, 1234);
+  assertPrivate(path.join(cfg, "claude-projects.json"));
+});
+
 test("the `hameau status` command against the real daemon: human and --json", async () => {
   const run = (args: string[]) =>
     new Promise<{ code: number; out: string }>((resolve) =>

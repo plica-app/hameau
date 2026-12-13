@@ -75,7 +75,7 @@ Les cookies ne sont pas séparés par port : un cookie de `127.0.0.1` partirait 
 - le démon ne sert pas de WebSocket (l'état en direct passe par `/api/events`) : une demande d'upgrade est refusée ;
 - l'interface est servie avec une CSP stricte : `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` (les modèles 3D sont décodés en WebAssembly), `connect-src 'self' blob: data:` plus la météo (`https://api.open-meteo.com`), `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'` (la liste complète est dans [`server/static.ts`](../../server/static.ts)) ;
 - le démon n'est **pas** un proxy générique : seules les actions de sa liste blanche passent jusqu'à herdr ;
-- React échappe tout le texte venant de herdr ; le markdown est rendu sans HTML brut ; xterm.js n'interprète que des séquences de terminal ; les transcripts ne sont lus que pour des identifiants au format UUID.
+- React échappe tout le texte venant de herdr ; le markdown est rendu sans HTML brut ; xterm.js n'interprète que des séquences de terminal ; les transcripts ne sont lus que pour des identifiants au format UUID. Le chemin qu'une session donne (`transcript_path`) n'est suivi que s'il mène à un fichier `.jsonl` à son nom, dans le dossier `projects` d'une configuration de Claude Code, sans `..` ni lien ; sous Windows, jamais vers un partage réseau.
 
 Avec `HAMEAU_HTTP=off`, il n'y a pas de port TCP du tout : rien de cette section ne s'applique, seul le socket existe.
 

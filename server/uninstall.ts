@@ -2,8 +2,9 @@
 // confirmed (a question on a terminal, `--yes` otherwise). `--dry-run` lists and touches nothing.
 //
 // What it removes, in this order (the service first: a running daemon would recreate its files):
-// the launchd agents or the Windows scheduled task, Hameau's hooks in ~/.claude/settings.json (the
-// other hooks stay) and the backups it made of that file, the `hameau` link in ~/.local/bin (only if it points to our copy;
+// the launchd agents or the Windows scheduled task, Hameau's hooks in ~/.claude/settings.json and in
+// the other configuration folders they were installed in (the other hooks stay), the backups it made of
+// those files, the `hameau` link in ~/.local/bin (only if it points to our copy;
 // under Windows, the two files that take its place),
 // the data folder (HAMEAU_HOME) and the files placed outside it by their own variable, the uploads,
 // the dev folder, the logs. Never the checkout itself, never herdr, never ~/.claude/projects.
@@ -12,9 +13,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { namedDirs } from "./claude-dirs.ts";
 import { hameauHome, paths } from "./paths.ts";
 import { WINDOWS } from "./private.ts";
-import { COMMAND, SETTINGS_FILE, hooksInstalled, uninstallHooks } from "./sources/install.ts";
+import { COMMAND, SETTINGS_FILE, backupsOf, followsDefault, hooksInstalled, settingsOf, uninstallHooks } from "./sources/install.ts";
 import { windowsLinks } from "./sources/windows-install.ts";
 import { installedTask, logsToRemove, removeService } from "./windows-service.ts";
 
@@ -40,11 +42,9 @@ export function uninstallPlan(root: string): Step[] {
     if (name) steps.push({ kind: "task", label: `service Hameau (tâche planifiée ${name}) et ses journaux` });
   }
 
-  if (hooksInstalled()) steps.push({ kind: "hooks", label: `hooks Hameau dans ${SETTINGS_FILE} (les autres hooks restent)`, file: SETTINGS_FILE });
-  const settingsDir = path.dirname(SETTINGS_FILE);
-  const base = path.basename(SETTINGS_FILE);
-  for (const f of fs.existsSync(settingsDir) ? fs.readdirSync(settingsDir).sort() : []) {
-    if (f.startsWith(`${base}.hameau-backup-`)) steps.push({ kind: "remove", label: "sauvegarde de settings.json faite à l'installation des hooks", path: path.join(settingsDir, f) });
+  for (const file of new Set([SETTINGS_FILE, ...namedDirs().map(settingsOf)])) {
+    if (hooksInstalled(file) && !followsDefault(file)) steps.push({ kind: "hooks", label: `hooks Hameau dans ${file} (les autres hooks restent)`, file });
+    for (const f of backupsOf(file)) steps.push({ kind: "remove", label: "sauvegarde de settings.json faite à l'installation des hooks", path: f });
   }
 
   // Only our link: someone else's `hameau` in ~/.local/bin is left alone.

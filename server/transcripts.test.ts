@@ -8,6 +8,7 @@ const projects = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-transcripts-"));
 // Temporary files of this test are removed when it ends.
 after(() => fs.rmSync(projects, { recursive: true, force: true }));
 process.env.CLAUDE_PROJECTS_DIR = projects;
+process.env.HAMEAU_HOME = path.join(projects, "no-hameau"); // never this account's own list of folders
 const { cachedSessions, conversationMeta, loadConversation, locate, summarizeTool } = await import("./transcripts.ts");
 
 let n = 0;

@@ -41,6 +41,10 @@ export const paths = {
   account: inHome("HAMEAU_ACCOUNT_FILE", "account.json"),
   /** Ticket keys and days already sent to a village. */
   costsSent: inHome("HAMEAU_COSTS_SENT_FILE", "costs-sent.json"),
+  /** The Claude configuration folders named to `hooks install`, besides ~/.claude (server/claude-dirs.ts). */
+  claudeDirs: () => path.join(hameauHome(), "claude-dirs.json"),
+  /** The other accounts' `projects` folders, where sessions were seen. */
+  claudeProjects: () => path.join(hameauHome(), "claude-projects.json"),
   /** The installed copy of the hook script's folder. */
   hooks: () => path.join(hameauHome(), "hooks"),
   /** The installed `hameau` command's folder. */
@@ -54,5 +58,5 @@ export const paths = {
 
 /** The files that hold secrets or personal data: made 0600 at start whatever an older version left. */
 export function privateFiles(): string[] {
-  return [paths.token(), paths.cloud(), paths.config(), paths.costsSent(), paths.roster(), paths.declarations(), paths.account()];
+  return [paths.token(), paths.cloud(), paths.config(), paths.costsSent(), paths.roster(), paths.declarations(), paths.account(), paths.claudeDirs(), paths.claudeProjects()];
 }

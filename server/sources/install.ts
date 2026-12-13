@@ -1,13 +1,16 @@
 // Installation of Hameau's hooks in ~/.claude/settings.json, and of the `hameau` command.
+// Another Claude configuration folder (a second account) gets them only when the user names it.
 // Other tools' hooks and every other setting are kept as they are. macOS and Linux run the sh scripts;
 // what Windows runs instead is in windows-install.ts.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isConfigDir, namedDirs, samePlace, seenProjects, setNamed } from "../claude-dirs.ts";
 import { readJsonCached, readTextCached, writeFileAtomic } from "../files.ts";
 import { paths } from "../paths.ts";
 import { WINDOWS, isClosedFile } from "../private.ts";
+import { pathKey } from "../../shared/scope.ts";
 import { WINDOWS_HOOK, installWindowsCopies, linkWindowsCommand, refreshWindowsCopies, windowsHook, windowsHookOutdated } from "./windows-install.ts";
 
 export const HOOK_EVENTS = [
@@ -138,6 +141,90 @@ export function uninstallHooks(file = SETTINGS_FILE): boolean {
   if (!hooksInstalled(file)) return false;
   writeAtomic(file, strip(readSettings(file)));
   return true;
+}
+
+// --- Other configuration folders (CLAUDE_CONFIG_DIR) --------------------------------------------------
+
+/** The settings of a configuration folder; SETTINGS_FILE itself when it is the default one. */
+export function settingsOf(dir: string): string {
+  const file = path.join(dir, "settings.json");
+  return pathKey(file) === pathKey(SETTINGS_FILE) ? SETTINGS_FILE : file;
+}
+
+/** This folder's settings are a link to the default ones: changing them here would change them there. */
+export const followsDefault = (file: string) => file !== SETTINGS_FILE && samePlace(file, SETTINGS_FILE);
+
+/** Why the hooks can't go in this folder, or null. Checked before anything is written. */
+export function refusedDir(dir: string): string | null {
+  if (settingsOf(dir) === SETTINGS_FILE) return null;
+  if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return `dossier introuvable : ${dir}`;
+  if (!isConfigDir(dir)) return `${dir} n'est pas un dossier de configuration de Claude Code (ni settings.json ni .claude.json) : donne la valeur de CLAUDE_CONFIG_DIR du compte`;
+  return null;
+}
+
+/** The copies of these settings made at each install. */
+export function backupsOf(file: string): string[] {
+  const dir = path.dirname(file);
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+  return names.filter((f) => f.startsWith(`${path.basename(file)}.hameau-backup-`)).map((f) => path.join(dir, f));
+}
+
+/** Stops remembering a named folder once nothing of ours is left there: `npm run uninstall` removes the backups too. */
+function forgetClean(dir: string): void {
+  const file = settingsOf(dir);
+  if (!hooksInstalled(file) && !backupsOf(file).length) setNamed(dir, false);
+}
+
+/** installHooks in a folder the user named, remembered first so that uninstalling always finds it. */
+export function installHooksIn(source: string, dir: string): string {
+  const file = settingsOf(dir);
+  if (file === SETTINGS_FILE) return installHooks(source);
+  setNamed(dir, true);
+  try {
+    return installHooks(source, file);
+  } catch (e) {
+    forgetClean(dir);
+    throw e;
+  }
+}
+
+export interface Removal {
+  file: string;
+  removed: boolean;
+  error?: Error;
+}
+
+/** Each on its own: one that fails doesn't stop the others, and stays remembered. */
+function removal(file: string, dir: string | null): Removal {
+  try {
+    // Settings that exist but can't be read may still hold the hooks.
+    if (dir && fs.existsSync(file)) fs.readFileSync(file);
+    const removed = !followsDefault(file) && uninstallHooks(file);
+    if (dir) forgetClean(dir);
+    return { file, removed };
+  } catch (e) {
+    return { file, removed: false, error: e as Error };
+  }
+}
+
+/** Removes the hooks from these folders' settings, and from nowhere else. */
+export const uninstallHooksFrom = (dirs: string[]) => dirs.map((dir) => (settingsOf(dir) === SETTINGS_FILE ? removal(SETTINGS_FILE, null) : removal(settingsOf(dir), dir)));
+
+/** Everywhere they were installed: the default settings, then each folder the user named. */
+export const uninstallAllHooks = () => [removal(SETTINGS_FILE, null), ...uninstallHooksFrom(namedDirs())];
+
+/**
+ * Folders that hold Hameau's hooks without having been named here: another application copied the
+ * default settings there. Never changed, only shown to the user.
+ */
+export function copiedHooks(): string[] {
+  const named = namedDirs().map(settingsOf);
+  return seenProjects()
+    .map((p) => path.dirname(p))
+    .filter((dir) => {
+      const file = settingsOf(dir);
+      return file !== SETTINGS_FILE && !followsDefault(file) && !named.some((n) => samePlace(n, file)) && hooksInstalled(file);
+    });
 }
 
 /** Keeps the file's permissions, and a symlinked settings file stays a symlink. */

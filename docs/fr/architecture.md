@@ -36,6 +36,7 @@ server/agents.ts       agents neutres : prénoms, missions, orchestrateurs, stag
 server/transcripts.ts  lecture incrémentale des transcripts Claude -> éléments de conversation
 server/missions.ts     lecture du tableau de missions facultatif (markdown)
 server/choices.ts      détection des options d'un dialogue bloquant
+server/claude-dirs.ts  dossiers de configuration des comptes Claude : contrôle de transcript_path, dossiers retenus
 server/subagents.ts    subagents actifs de chaque session (stagiaires)
 server/roster.ts       prénoms des agents et sessions terminées déjà vues (roster.json)
 server/config.ts       config.json : lecture, et écriture qui ne remplace jamais un fichier illisible

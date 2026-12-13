@@ -34,6 +34,7 @@ server/sources/        herdr.ts (terminal host), hooks.ts (Claude Code hooks), m
 server/sources/install.ts  installing the hooks in ~/.claude/settings.json
 server/agents.ts       neutral agents: first names, missions, orchestrators, interns
 server/transcripts.ts  incremental reading of Claude transcripts -> conversation items
+server/claude-dirs.ts  every Claude account's configuration folder: checking transcript_path, folders remembered
 server/subagents.ts    each session's active subagents (interns)
 server/missions.ts     optional mission boards (markdown)
 server/choices.ts      detecting the options of a blocking dialog

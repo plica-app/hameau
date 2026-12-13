@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hameau command line: install the Claude Code hooks, link this machine to a village.
 //
-//   node server/cli.ts hooks install|uninstall|status
+//   node server/cli.ts hooks install|uninstall|status [config dir…]   other accounts: their CLAUDE_CONFIG_DIR
 //   node server/cli.ts village login [url] [building name] --include <dir> [--exclude <dir>]
 //   node server/cli.ts village logout [link id]|status
 //   node server/cli.ts open [--print]        open the interface in the browser (one-time code)
@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openPage } from "../hooks/open-page.mjs";
 import { daemonTransport } from "../hooks/pipe-client.mjs";
-import { COMMAND, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./sources/install.ts";
+import { COMMAND, HOOK_SCRIPT, SETTINGS_FILE, copiedHooks, followsDefault, hooksInstalled, installHooks, installHooksIn, outdatedHookScripts, refusedDir, settingsOf, uninstallAllHooks, uninstallHooksFrom } from "./sources/install.ts";
 import { inPath, windowsCommandNote } from "./sources/windows-install.ts";
 import { WINDOWS } from "./private.ts";
 import { login, logout, readLinks, serverUrlMissing } from "./publish.ts";
@@ -25,6 +25,7 @@ import { describeScope, unreadableFolders } from "../shared/scope.ts";
 import { TOKEN_FILE, writeToken } from "./auth.ts";
 import { SOCKET_FILE, socketAnswers } from "./socket.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
+import { namedDirs, typedConfigDir } from "./claude-dirs.ts";
 import { checkVillageUrl } from "./village-url.ts";
 import { describe, runUninstall, uninstallPlan } from "./uninstall.ts";
 
@@ -93,14 +94,37 @@ function fail(msg: string): never {
   process.exit(1);
 }
 
+const forDir = (action: string, dir: string) => `npm run hooks:${action} -- "${dir}"`;
+
+/** Folders another application copied the hooks to: only the user may have them changed. */
+function sayCopied() {
+  for (const d of copiedHooks()) console.log(`Hooks Hameau présents aussi dans ${settingsOf(d)}, copiés par une autre application. Pour les retirer : ${forDir("uninstall", d)}`);
+}
+
 async function main() {
-  if (group === "hooks") {
+  if (group === "hooks" && ["install", "uninstall", "status"].includes(cmd ?? "")) {
+    const option = args.find((a) => a.startsWith("-"));
+    if (option) fail(`option inconnue : ${option}`);
+    // The folders typed, each once; without any, the default one (uninstall, status: all of them).
+    const dirs = [...new Map(args.map(typedConfigDir).map((d) => [settingsOf(d), d])).values()];
     if (cmd === "install") {
       if (!fs.existsSync(SCRIPT)) fail(`script introuvable : ${SCRIPT}`);
       if (!WINDOWS) fs.chmodSync(SCRIPT, 0o755);
-      const backup = installHooks(SCRIPT);
-      console.log(`Hooks Hameau ajoutés à ${SETTINGS_FILE} (les autres hooks sont conservés), script : ${HOOK_SCRIPT}`);
-      console.log(`Sauvegarde : ${backup}`);
+      // Every folder is checked before the first one is changed.
+      for (const d of dirs) {
+        const refused = refusedDir(d);
+        if (refused) fail(`${refused}. Rien n'a été modifié.`);
+      }
+      const done = (file: string, backup: string) => {
+        console.log(`Hooks Hameau ajoutés à ${file} (les autres hooks sont conservés), script : ${HOOK_SCRIPT}`);
+        console.log(`Sauvegarde : ${backup}`);
+      };
+      if (!dirs.length) done(SETTINGS_FILE, installHooks(SCRIPT));
+      for (const d of dirs) {
+        const file = settingsOf(d);
+        if (followsDefault(file)) console.log(`${file} est le même fichier que ${SETTINGS_FILE} : non modifié. Pour y mettre les hooks, lance la commande sans dossier.`);
+        else done(file, installHooksIn(SCRIPT, d));
+      }
       if (WINDOWS) console.log(windowsCommandNote(COMMAND));
       console.log("Les sessions Claude Code déjà ouvertes les prendront au prochain démarrage.");
       // The hook only talks to the daemon's socket: an older daemon (or none) gets nothing.
@@ -110,11 +134,25 @@ async function main() {
       return;
     }
     if (cmd === "uninstall") {
-      console.log(uninstallHooks() ? `Hooks Hameau retirés de ${SETTINGS_FILE}.` : "Aucun hook Hameau installé.");
+      const results = dirs.length ? uninstallHooksFrom(dirs) : uninstallAllHooks();
+      for (const r of results) {
+        if (r.error) console.error(`échec : ${r.file} (${r.error.message})`);
+        else if (r.removed) console.log(`Hooks Hameau retirés de ${r.file}.`);
+        else if (followsDefault(r.file)) console.log(`${r.file} est le même fichier que ${SETTINGS_FILE} : non modifié.`);
+      }
+      if (results.some((r) => r.error)) process.exitCode = 1;
+      else if (!results.some((r) => r.removed)) console.log("Aucun hook Hameau installé.");
+      if (!dirs.length) sayCopied();
       return;
     }
     if (cmd === "status") {
-      console.log(hooksInstalled() ? `installés (${SETTINGS_FILE})` : "non installés");
+      if (!dirs.length) console.log(hooksInstalled() ? `installés (${SETTINGS_FILE})` : "non installés");
+      for (const d of dirs.length ? dirs : namedDirs()) {
+        const file = settingsOf(d);
+        const old = outdatedHookScripts(file).length > 0;
+        console.log(hooksInstalled(file) ? `installés (${file})${old ? `, script ancien : relance ${forDir("install", d)}` : ""}` : `non installés (${file})`);
+      }
+      if (!dirs.length) sayCopied();
       return;
     }
   }
@@ -201,6 +239,7 @@ async function main() {
   if (group === "uninstall") {
     const flags = new Set([cmd, ...args].filter(Boolean));
     const steps = uninstallPlan(ROOT);
+    sayCopied(); // known from the data folder, which is about to go
     console.log(steps.length ? "Ce qui sera retiré :" : "");
     console.log(describe(steps));
     if (!steps.length) return;
@@ -233,7 +272,7 @@ async function main() {
     console.log("Hameau est désinstallé. Tu peux supprimer le dépôt.");
     return;
   }
-  fail("usage : cli.ts hooks install|uninstall|status — cli.ts village login <url> [nom]|logout|status — cli.ts open [--print] — cli.ts status [--json] — cli.ts token rotate|path — cli.ts uninstall [--dry-run] [--yes]");
+  fail("usage : cli.ts hooks install|uninstall|status [dossier de configuration…] — cli.ts village login <url> [nom]|logout|status — cli.ts open [--print] — cli.ts status [--json] — cli.ts token rotate|path — cli.ts uninstall [--dry-run] [--yes]");
 }
 
 main().catch((e: Error) => fail(e.message));
