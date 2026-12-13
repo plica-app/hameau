@@ -60,10 +60,10 @@ L'adresse et au moins un `--include` sont obligatoires : Hameau ne connaît aucu
 | `npm run build` | Construit l'interface dans `dist/` |
 | `npm run open` | Ouvre le Bureau ; `npm run open -- --print` affiche l'adresse à usage unique au lieu de l'ouvrir |
 | `npm run status` | Comme `hameau status` |
-| `npm run service:install` | macOS : build, puis installe et charge les agents launchd (voir [Hameau en service](service.md)) |
+| `npm run service:install` | Build, puis installe et lance le service : agents launchd sous macOS, tâche planifiée sous Windows (voir [Hameau en service](service.md)) |
 | `npm run service:restart` | Rebuild et relance le démon |
-| `npm run service:status` | État des agents launchd |
-| `npm run service:uninstall` | Retire les agents launchd (le serveur herdr déjà lancé continue) |
+| `npm run service:status` | État du service |
+| `npm run service:uninstall` | Retire le service (le serveur herdr déjà lancé continue) |
 | `npm run hooks:install` | Installe le hook dans `~/.claude/settings.json` (sauvegarde avant), et la commande `hameau` |
 | `npm run hooks:uninstall` | Retire les hooks de Hameau, sans toucher aux autres |
 | `npm run hooks:status` | Hooks installés ou non |
@@ -106,7 +106,7 @@ Toutes les données sont dans **un seul dossier**, `HAMEAU_HOME`. Chaque fichier
 
 Le démon, le script de hook et la commande `hameau` lisent `HAMEAU_SOCKET` (ou `HAMEAU_HOME`) : si tu le changes, change-le aussi dans l'environnement de tes sessions Claude Code.
 
-`npm run service:install` reporte dans le service launchd les variables `HAMEAU_HOME`, `HAMEAU_HTTP`, `HAMEAU_MISSIONS`, `HAMEAU_PIN_SPACE`, `HAMEAU_HIRE_SPACE`, `HAMEAU_CONFIG`, `HAMEAU_TOKEN_FILE`, `HAMEAU_SOCKET` et `HAMEAU_PORT` présentes au moment de l'installation.
+`npm run service:install` reporte dans le service les variables `HAMEAU_HOME`, `HAMEAU_HTTP`, `HAMEAU_MISSIONS`, `HAMEAU_PIN_SPACE`, `HAMEAU_HIRE_SPACE`, `HAMEAU_CONFIG`, `HAMEAU_TOKEN_FILE`, `HAMEAU_SOCKET` et `HAMEAU_PORT` présentes au moment de l'installation. Sous Windows, `CLAUDE_SETTINGS` et `CLAUDE_PROJECTS_DIR` aussi.
 
 Les variables de déclaration (`HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `HAMEAU_MANAGER`, `HAMEAU_MISSION`) se posent dans l'environnement d'une session : voir [Brancher un flux agentique](declare.md#au-lancement--les-variables-denvironnement). Une application qui lance des sessions et leur répond pose [`HAMEAU_HOST`](declare.md#ton-application-lance-les-sessions-et-leur-répond).
 
@@ -128,7 +128,7 @@ Les mêmes sous-commandes, options et codes de sortie, par le [pipe](security.md
 - **Le `PATH`** : quand `~\.local\bin` y est (l'installeur de Claude Code s'y met lui-même) et ne contient pas d'autre `hameau`, deux petits fichiers y renvoient vers la commande. Sinon, l'installation affiche le dossier à ajouter à ton `PATH` : Paramètres Windows, « Modifier les variables d'environnement pour votre compte », `Path`. Hameau ne modifie jamais ton `PATH`. `where hameau` dit si la commande est trouvée.
 - **Par `hameau.cmd`**, cmd lit la ligne d'abord : il remplace `%NOM%` par la variable et s'arrête à un saut de ligne. Un programme qui passe du texte libre devrait lancer `node %USERPROFILE%\.config\hameau\bin\hameau.mjs mission --title …` sans shell.
 - **`hameau open`** écrit sa page à côté de `hameau.sock`, dans un dossier fermé aux autres comptes, et non dans le dossier temporaire.
-- **`npm run uninstall`** refuse de continuer tant que le démon tourne : arrête-le d'abord.
+- **`npm run uninstall`** arrête et retire le [service](service.md#windows) lui-même, mais refuse de continuer tant qu'un démon lancé à la main tourne : arrête-le d'abord.
 
 ## Le mode dev
 

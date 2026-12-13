@@ -67,8 +67,8 @@ export function refreshWindowsCopies(sourceDir: string, targets: { hook: string;
   ];
 }
 
-/** The Node that runs the hooks: this one, by its full path. */
-function nodePath(): string {
+/** The Node that runs the hooks and the service: this one, by its full path. */
+export function nodePath(): string {
   // fnm gives each terminal a link of its own, gone with it: use what it points to.
   return /[\\/]fnm_multishells[\\/]/i.test(process.execPath) ? fs.realpathSync(process.execPath) : process.execPath;
 }

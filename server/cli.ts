@@ -105,7 +105,7 @@ async function main() {
       console.log("Les sessions Claude Code déjà ouvertes les prendront au prochain démarrage.");
       // The hook only talks to the daemon's socket: an older daemon (or none) gets nothing.
       if (!(await socketAnswers(SOCKET_FILE))) {
-        console.log(`Attention : rien ne répond sur ${SOCKET_FILE}. Le hook ne parle qu'au socket du service : les événements sont perdus tant que Hameau n'est pas lancé à jour (${WINDOWS ? "npm start" : "npm run service:restart, qui installe aussi les hooks lui-même"}).`);
+        console.log(`Attention : rien ne répond sur ${SOCKET_FILE}. Le hook ne parle qu'au socket du service : les événements sont perdus tant que Hameau n'est pas lancé à jour (${WINDOWS ? "npm run service:install, ou npm start" : "npm run service:restart, qui installe aussi les hooks lui-même"}).`);
       }
       return;
     }
@@ -221,10 +221,13 @@ async function main() {
         return;
       }
     }
-    // No service to stop there: a daemon left running would write its files again behind us.
-    if (WINDOWS && (await socketAnswers(SOCKET_FILE))) fail("Hameau tourne encore : arrête-le (Ctrl+C dans son terminal), puis relance la désinstallation. Rien n'a été retiré.");
+    // The Windows service goes first. A daemon started by hand, or a service that could not be stopped,
+    // would write its files again behind us: the rest waits.
+    const service = steps.filter((s) => s.kind === "task");
+    let failed = runUninstall(service);
+    if (WINDOWS && (await socketAnswers(SOCKET_FILE))) fail(`Hameau tourne encore : arrête-le (Ctrl+C dans son terminal), puis relance la désinstallation. ${service.length ? "Rien d'autre" : "Rien"} n'a été retiré.`);
     const addedToPath = WINDOWS && inPath(COMMAND);
-    const failed = runUninstall(steps);
+    failed += runUninstall(steps.filter((s) => s.kind !== "task"));
     if (addedToPath) console.log(`À retirer toi-même de ton PATH : ${path.dirname(COMMAND)}`);
     if (failed) fail(`${failed} élément(s) n'ont pas pu être retirés (voir ci-dessus).`);
     console.log("Hameau est désinstallé. Tu peux supprimer le dépôt.");

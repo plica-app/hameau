@@ -48,12 +48,16 @@ server/costs.ts        consommation et temps actif par ticket et par jour (lus d
 server/prices.ts       grille de prix des modèles Claude (un seul fichier, datée et sourcée)
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate, uninstall
 server/sources/windows-install.ts  Windows : l'entrée du hook, les copies installées, la commande dans le PATH
+server/windows-service.ts  Windows : le service (tâche planifiée, relance du démon, journal)
 hooks/hameau-hook.sh   le hook appelé par Claude Code
 hooks/hameau-hook.mjs  Windows : le même hook
 hooks/pipe-client.mjs  Windows : joindre le démon depuis un outil (sans dépendance, types dans pipe-client.d.mts)
 hooks/hameau           la commande hameau (mission, forget, whoami, open, status, link)
 hooks/hameau.mjs       Windows : la même commande (lancée par hameau.cmd, ou hameau-gitbash dans Git Bash)
 hooks/open-page.mjs    Windows : ouvre le Bureau par une page privée
+scripts/service.ts     npm run service:* : service.sh sous macOS, windows-service.ts sous Windows
+scripts/windows-service-run.ts  ce que lance la tâche planifiée de Windows
+scripts/dev.ts         npm run dev
 scripts/service.sh     installation des agents launchd (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schema générés depuis shared/protocol.ts (spec:gen, spec:check)
 scripts/licenses.ts    licences autorisées pour les dépendances de production
@@ -94,6 +98,7 @@ npm run licenses      # licences des dépendances de production
 La CI lance les vérifications sur Ubuntu, macOS et Windows, plus le contrôle des licences et gitleaks sur l'historique.
 
 - Un test qui ne vaut que pour macOS et Linux se déclare avec `posixOnly("raison")` (`server/testkit.ts`) : la raison dit où la même garantie est vérifiée sous Windows. Pour « privé », utilise `assertPrivate`, qui lit les modes ou les listes d'accès selon le système.
+- Le service Windows est testé sans toucher au Planificateur de tâches. `HAMEAU_TEST_SERVICE=1` ajoute un essai qui enregistre une vraie tâche, sous un nom à elle et dans un profil temporaire, puis la retire : il faut une session Windows ouverte.
 - Les fins de ligne sont fixées par `.gitattributes`. Une copie de travail plus ancienne sous Windows garde les siennes : `git rm -rq --cached .` puis `git reset --hard`, sans travail en cours.
 
 - Un changement de [`shared/protocol.ts`](../../shared/protocol.ts) s'accompagne de `npm run spec:gen`, de la spec à jour dans `docs/spec/`, et d'un numéro de version qui suit [les règles de versions](../spec/README.md#versions).

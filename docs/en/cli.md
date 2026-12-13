@@ -80,10 +80,10 @@ Run them from the repository's folder.
 | `npm run build` | Builds the interface into `dist/` |
 | `npm run open` | Opens the Bureau in your browser. `-- --print` prints the address instead |
 | `npm run status` | `hameau status`, from the repository's copy |
-| `npm run service:install` | macOS: builds the interface and installs the launchd agents. See [Running as a service](service.md) |
+| `npm run service:install` | Builds the interface, then installs and starts the service: launchd agents on macOS, a scheduled task on Windows. See [Running as a service](service.md) |
 | `npm run service:restart` | Rebuilds and restarts the daemon |
-| `npm run service:status` | Shows the state of both launchd agents |
-| `npm run service:uninstall` | Removes the launchd agents. A running herdr server keeps running |
+| `npm run service:status` | Shows the state of the service |
+| `npm run service:uninstall` | Removes the service. A running herdr server keeps running |
 | `npm run hooks:install` | Adds Hameau's hook to `~/.claude/settings.json` (backup first, other hooks kept) and installs the `hameau` command |
 | `npm run hooks:uninstall` | Removes Hameau's hooks, leaving the others |
 | `npm run hooks:status` | Says whether the hooks are installed |
@@ -130,7 +130,7 @@ Declarations at launch use their own variables: `HAMEAU_ROLE`, `HAMEAU_TEAM`, `H
 
 The service, the hook script and the `hameau` command all read `HAMEAU_SOCKET` (or `HAMEAU_HOME`). If you change it for the service, set it in your Claude Code sessions' environment too.
 
-`npm run service:install` passes these variables on to the service when they are set at install time: `HAMEAU_PORT`, `HAMEAU_HOME`, `HAMEAU_HTTP`, `HAMEAU_MISSIONS`, `HAMEAU_PIN_SPACE`, `HAMEAU_HIRE_SPACE`, `HAMEAU_CONFIG`, `HAMEAU_TOKEN_FILE`, `HAMEAU_SOCKET`.
+`npm run service:install` passes these variables on to the service when they are set at install time: `HAMEAU_PORT`, `HAMEAU_HOME`, `HAMEAU_HTTP`, `HAMEAU_MISSIONS`, `HAMEAU_PIN_SPACE`, `HAMEAU_HIRE_SPACE`, `HAMEAU_CONFIG`, `HAMEAU_TOKEN_FILE`, `HAMEAU_SOCKET`. On Windows, `CLAUDE_SETTINGS` and `CLAUDE_PROJECTS_DIR` too.
 
 ## Installed copies
 
@@ -154,7 +154,7 @@ The same subcommands, options and exit codes, through the [pipe](security.md#und
 - **The `PATH`**: when `~\.local\bin` is in it (Claude Code's own installer puts itself there) and holds no other `hameau`, two small files there run the command. Otherwise the install prints the folder to add to your `PATH`: Windows settings, "Edit environment variables for your account", `Path`. Hameau never changes your `PATH` itself. `where hameau` tells whether it is found.
 - **Through `hameau.cmd`**, cmd reads the line first: it replaces `%NAME%` by the variable and stops at a line break. A program that passes free text should run `node %USERPROFILE%\.config\hameau\bin\hameau.mjs mission --title …` without a shell.
 - **`hameau open`** writes its page next to `hameau.sock`, a folder closed to other accounts, and not in the temporary folder.
-- **`npm run uninstall`** refuses to go on while the daemon runs: stop it first.
+- **`npm run uninstall`** stops and removes the [service](service.md#windows) itself, but refuses to go on while a daemon started by hand runs: stop it first.
 
 ## Dev mode
 

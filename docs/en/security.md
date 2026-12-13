@@ -33,7 +33,9 @@ Node can't open a Unix socket under Windows, so the service listens on a named p
 
 - Another account can make events get lost by keeping connections busy, and can see that a hook connected, but not what it carries.
 - After a crash, a program that has the Windows privilege to impersonate its clients (services and administrators, not ordinary accounts) could take the old name and act as you when a hook connects. A new name at each start and a check that the service is alive make this window small, without closing it. A native module would close it, at the price of a binary to ship and trust.
-- Your hooks may not reach a service started as administrator: start it normally.
+- Your hooks may not reach a daemon started as administrator: start it normally. The [background service](service.md#windows) always runs with your ordinary rights.
+
+**The background service** is a scheduled task in your name: no stored password, no administrator rights. Its settings are in the task itself, which ordinary accounts other than yours can't change, and its log folder is closed like the data folder.
 
 The exact exchange, the delays and the edge cases are in [the local API spec](../spec/local-api.md#the-windows-transport).
 

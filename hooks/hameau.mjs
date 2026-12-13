@@ -102,7 +102,7 @@ async function status(args) {
     if (!(e instanceof Exit)) throw e;
     // Not running: say so, in the asked format, and fail (scripts test the exit code).
     if (json) console.log(JSON.stringify({ hameau: false, socket: sock }));
-    else console.log(`Hameau ne tourne pas (rien ne répond sur ${sock}).\nLance-le : npm start, dans le dossier de Hameau.`);
+    else console.log(`Hameau ne tourne pas (rien ne répond sur ${sock}).\nLance-le : npm start (ou npm run service:install pour qu'il tourne en permanence), dans le dossier de Hameau.`);
     throw new Exit(1);
   }
   if (json) return console.log(text);
@@ -111,7 +111,7 @@ async function status(args) {
     `Hameau ${s.version} (protocole ${s.protocol}) : en marche`,
     `  socket   ${s.socket}`,
     s.http ? `  Bureau   http://127.0.0.1:${s.port}  (hameau open)` : "  Bureau   coupé (HAMEAU_HTTP=off)",
-    s.herdr?.connected ? `  herdr    connecté (${s.herdr.version})` : "  herdr    absent : agents visibles par leurs hooks, en lecture seule (herdr permet de les piloter)",
+    s.herdr?.connected ? `  herdr    connecté (${s.herdr.version})` : "  herdr    absent : agents visibles par leurs hooks, en lecture seule (les piloter par herdr n'est pas pris en charge sous Windows)",
     !s.hooks?.installed ? "  hooks    non installés : npm run hooks:install" : s.hooks.outdated ? "  hooks    installés, script ancien : npm run hooks:install" : "  hooks    installés",
     `  agents   ${s.agents?.total} (au travail ${s.agents?.working}, en attente ${s.agents?.blocked}, en lecture seule ${s.agents?.readOnly})`,
     ...(s.servers?.length ? s.servers.map((v) => `  relié à  ${v.url}`) : ["  serveur  aucun (rien ne sort de la machine)"]),

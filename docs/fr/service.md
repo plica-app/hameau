@@ -1,6 +1,6 @@
 # Hameau en service
 
-Pour que Hameau tourne sans terminal ouvert, et reparte tout seul à l'ouverture de session. Sous macOS, `npm run service:install` s'en charge avec launchd. Sous Linux, lance `npm start` avec l'outil de ton choix.
+Pour que Hameau tourne sans terminal ouvert, et reparte tout seul à l'ouverture de session. `npm run service:install` s'en charge, avec launchd sous macOS et une tâche planifiée sous [Windows](#windows). Sous Linux, lance `npm start` avec l'outil de ton choix.
 
 ## launchd (macOS)
 
@@ -24,6 +24,28 @@ Pour que Hameau tourne sans terminal ouvert, et reparte tout seul à l'ouverture
 
 **Journaux** : `~/Library/Logs/hameau/` (`hameau.log`, et `herdr-server.log` avec herdr).
 
+## Windows
+
+`npm run service:install` build l'interface, enregistre une tâche planifiée à ton nom, la lance et attend que le démon réponde. Elle démarre ensuite à chaque ouverture de ta session Windows, pour toi seul, avec tes droits ordinaires : **aucune demande d'administrateur, aucune fenêtre**. Le relancer est sans risque : il remplace la tâche.
+
+- **Relance** : un démon qui s'arrête est relancé, au plus une fois toutes les 10 secondes. Si c'est le service entier qui est tué, la tâche le relance dans les 5 minutes.
+- **Le nom de la tâche** est `Hameau-` suivi de l'identifiant de ton compte : le Planificateur de tâches a une seule liste pour tous les comptes du PC.
+- **Les réglages** présents à l'installation sont gardés dans la tâche, les mêmes que sous macOS (la liste est dans [la référence](cli.md#variables-denvironnement)). Dans PowerShell, par exemple : `$env:HAMEAU_PORT = "7500"; npm run service:install`. Pour les changer, relance l'installation avec les nouvelles valeurs.
+- **Le binaire `node`** est celui de l'installation, par son chemin. Relance `npm run service:install` si ce fichier change de place.
+- **Le dossier de Hameau** doit rester où il est. Les espaces dans son chemin ne gênent pas ; seuls un nom entre deux `%` et `$(` sont refusés. Après un déplacement, relance l'installation depuis le nouveau dossier.
+- **Un démon lancé à la main** (`npm start`) empêche l'installation : arrête-le d'abord.
+- **herdr** : le pilotage par herdr n'est pas pris en charge sous Windows. Le service ne lance que Hameau, et tes sessions apparaissent en lecture seule.
+
+| Commande | Effet |
+|---|---|
+| `npm run service:restart` | Rebuild et relance le démon après une mise à jour. Les sessions du navigateur restent valables |
+| `npm run service:status` | Le service, le démon, les réglages gardés et le dossier des journaux |
+| `npm run service:uninstall` | Arrête le service, retire la tâche et les journaux. Tes données et les hooks restent |
+
+**Journaux** : `%LOCALAPPDATA%\hameau\logs\hameau.log`, dans un dossier que seul ton compte peut ouvrir (avec `SYSTEM` et les administrateurs). Au-delà de 5 Mo, il devient `hameau.1.log` et un nouveau commence.
+
+Après un redémarrage, les sessions Claude Code ne se rouvrent pas toutes seules : `claude --resume <id>`.
+
 ## Après un redémarrage du Mac
 
 Le démon repart tout seul. Le serveur herdr aussi, mais vide : les sessions Claude ne se rouvrent pas toutes seules. Reprends-les avec `claude --resume <id>` ; elles gardent leur prénom.
@@ -35,7 +57,7 @@ Toutes les données de Hameau sont dans **un seul dossier**, `HAMEAU_HOME` : par
 | Fichier | Contenu |
 |---|---|
 | `token` | le jeton local |
-| `hameau.sock` | le socket Unix du démon |
+| `hameau.sock` | le socket Unix du démon (sous Windows, l'[adresse de son pipe](security.md#sous-windows--un-pipe-et-une-preuve-mutuelle)) |
 | `config.json` | tes tableaux de missions, le nom du bâtiment, la langue |
 | `cloud.json` | les liaisons aux serveurs d'équipe, avec leurs jetons d'appareil |
 | `roster.json` | les prénoms et les sessions terminées déjà vues |
@@ -58,4 +80,4 @@ npm run build
 npm start
 ```
 
-Garde-le en marche avec l'outil de ton choix (tmux, une unité systemd que tu écris…). `scripts/service.sh` ne sert que sous macOS : aucune unité systemd n'est encore fournie, elle est prévue. Les hooks (`npm run hooks:install`) et la commande `hameau` marchent comme sous macOS ; `hameau open` utilise `xdg-open`.
+Garde-le en marche avec l'outil de ton choix (tmux, une unité systemd que tu écris…). `npm run service:install` ne sert que sous macOS et Windows : aucune unité systemd n'est encore fournie, elle est prévue. Les hooks (`npm run hooks:install`) et la commande `hameau` marchent comme sous macOS ; `hameau open` utilise `xdg-open`.

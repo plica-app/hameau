@@ -33,7 +33,9 @@ Node ne sait pas ouvrir de socket Unix sous Windows : le démon y écoute sur un
 
 - un autre compte peut faire perdre des événements en occupant les connexions, et voir qu'un hook s'est connecté, mais pas ce qu'il transporte ;
 - après un plantage, un programme qui a le privilège Windows d'emprunter l'identité de ses clients (les services et les administrateurs, pas les comptes ordinaires) pourrait prendre l'ancien nom et agir à ta place quand un hook se connecte. Un nouveau nom à chaque démarrage et la vérification que le démon est vivant réduisent cette fenêtre sans la fermer. Un module natif la fermerait, au prix d'un binaire à livrer et auquel se fier ;
-- tes hooks risquent de ne pas joindre un démon lancé en administrateur : lance-le normalement.
+- tes hooks risquent de ne pas joindre un démon lancé en administrateur : lance-le normalement. Le [service](service.md#windows), lui, tourne toujours avec tes droits ordinaires.
+
+**Le service** est une tâche planifiée à ton nom : ni mot de passe enregistré, ni droits administrateur. Ses réglages sont dans la tâche elle-même, que les comptes ordinaires autres que le tien ne peuvent pas modifier, et son dossier de journaux est fermé comme le dossier de données.
 
 L'échange exact, les délais et les cas limites sont dans [la spec de l'API locale](../spec/local-api.md#the-windows-transport).
 

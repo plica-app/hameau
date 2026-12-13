@@ -2,8 +2,8 @@
 // confirmed (a question on a terminal, `--yes` otherwise). `--dry-run` lists and touches nothing.
 //
 // What it removes, in this order (the service first: a running daemon would recreate its files):
-// the launchd agents, Hameau's hooks in ~/.claude/settings.json (the other hooks stay) and the
-// backups it made of that file, the `hameau` link in ~/.local/bin (only if it points to our copy;
+// the launchd agents or the Windows scheduled task, Hameau's hooks in ~/.claude/settings.json (the
+// other hooks stay) and the backups it made of that file, the `hameau` link in ~/.local/bin (only if it points to our copy;
 // under Windows, the two files that take its place),
 // the data folder (HAMEAU_HOME) and the files placed outside it by their own variable, the uploads,
 // the dev folder, the logs. Never the checkout itself, never herdr, never ~/.claude/projects.
@@ -16,9 +16,11 @@ import { hameauHome, paths } from "./paths.ts";
 import { WINDOWS } from "./private.ts";
 import { COMMAND, SETTINGS_FILE, hooksInstalled, uninstallHooks } from "./sources/install.ts";
 import { windowsLinks } from "./sources/windows-install.ts";
+import { installedTask, logsToRemove, removeService } from "./windows-service.ts";
 
 export type Step =
   | { kind: "service"; label: string; plists: string[]; script: string }
+  | { kind: "task"; label: string }
   | { kind: "hooks"; label: string; file: string }
   | { kind: "remove"; label: string; path: string };
 
@@ -32,6 +34,11 @@ export function uninstallPlan(root: string): Step[] {
 
   const plists = LABELS.map((l) => path.join(home, "Library", "LaunchAgents", `${l}.plist`)).filter(exists);
   if (plists.length) steps.push({ kind: "service", label: `services launchd (${plists.map((p) => path.basename(p, ".plist")).join(", ")}) ; le serveur herdr déjà lancé continue`, plists, script: path.join(root, "scripts", "service.sh") });
+
+  if (WINDOWS) {
+    const name = installedTask();
+    if (name) steps.push({ kind: "task", label: `service Hameau (tâche planifiée ${name}) et ses journaux` });
+  }
 
   if (hooksInstalled()) steps.push({ kind: "hooks", label: `hooks Hameau dans ${SETTINGS_FILE} (les autres hooks restent)`, file: SETTINGS_FILE });
   const settingsDir = path.dirname(SETTINGS_FILE);
@@ -62,6 +69,10 @@ export function uninstallPlan(root: string): Step[] {
   if (paths.uploads() === path.join(cacheDir, "uploads")) add(cacheDir, "cache de Hameau");
   add(path.join(home, ".config", "hameau-dev"), "dossier de données du mode dev");
   add(path.join(home, "Library", "Logs", "hameau"), "journaux du service");
+  if (WINDOWS) {
+    const logs = logsToRemove();
+    if (logs) add(logs, "journaux du service");
+  }
   return steps;
 }
 
@@ -76,6 +87,7 @@ export function runUninstall(steps: Step[], log: (m: string) => void = console.l
   for (const s of steps) {
     try {
       if (s.kind === "service") execFileSync("zsh", [s.script, "uninstall"], { stdio: "inherit" });
+      else if (s.kind === "task") removeService();
       else if (s.kind === "hooks") uninstallHooks(s.file);
       // Windows refuses to remove a file while another process has it open: tried again for a moment.
       else fs.rmSync(s.path, { recursive: true, force: true, maxRetries: WINDOWS ? 5 : 0 });

@@ -99,22 +99,29 @@ foreach ($line in $env:HAMEAU_ACCESS.Split('|')) {
 `;
 const PROTECTED = 0x1000;
 
+/**
+ * Runs a script in Windows PowerShell, found in the system folder, never in the PATH. What it needs
+ * goes through the environment, never in the command. PSModulePath, set by a PowerShell 7 parent,
+ * would point this one at the wrong modules.
+ */
+export function runPowerShell(script: string, vars: Record<string, string>, timeout = 20_000) {
+  const exe = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const env: NodeJS.ProcessEnv = { ...process.env, ...vars };
+  for (const k of Object.keys(env)) if (k.toLowerCase() === "psmodulepath") delete env[k];
+  return spawnSync(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+    env,
+    windowsHide: true,
+    encoding: "latin1",
+    timeout,
+  });
+}
+
 /** Runs the operations in one PowerShell. Throws if it can't run or doesn't answer for every path. */
 function powershell(ops: { op: Op; path: string }[]): { me: Me; results: (Access | Error)[] } {
   // "|" and ">" can't be in a Windows path; NUL and a newline neither.
   const bad = ops.find((o) => /[|<>\0\r\n]/.test(o.path));
   if (bad) throw new Error(`chemin refusé : ${JSON.stringify(bad.path)}`);
-  // From the system folder, never from the PATH. The paths go through the environment, never in the
-  // command. PSModulePath, set by a PowerShell 7 parent, would point this one at the wrong modules.
-  const exe = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const env: NodeJS.ProcessEnv = { ...process.env, HAMEAU_ACCESS: ops.map((o) => `${o.op}>${path.resolve(o.path)}`).join("|") };
-  for (const k of Object.keys(env)) if (k.toLowerCase() === "psmodulepath") delete env[k];
-  const r = spawnSync(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(SCRIPT, "utf16le").toString("base64")], {
-    env,
-    windowsHide: true,
-    encoding: "latin1",
-    timeout: 20_000,
-  });
+  const r = runPowerShell(SCRIPT, { HAMEAU_ACCESS: ops.map((o) => `${o.op}>${path.resolve(o.path)}`).join("|") });
   const cannot = (why: string) => new Error(`droits d'accès Windows non vérifiables (${why})`);
   if (r.error) throw cannot(r.error.message);
   const lines = r.stdout.split(/\r?\n/).filter(Boolean);

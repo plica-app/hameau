@@ -53,11 +53,15 @@ server/cli.ts          npm run hooks:*, village:*, open, token:rotate
 server/uninstall.ts    npm run uninstall
 server/sources/windows-install.ts  Windows: the hook entry, the installed copies, the command in the PATH
 hooks/hameau-hook.sh   the hook Claude Code calls
+server/windows-service.ts  Windows: the service (scheduled task, daemon restarts, log)
 hooks/hameau-hook.mjs  Windows: the same hook
 hooks/pipe-client.mjs  Windows: reaching the daemon from a tool (no dependency, types in pipe-client.d.mts)
 hooks/hameau           the hameau command
 hooks/hameau.mjs       Windows: the same command (started by hameau.cmd, or hameau-gitbash in Git Bash)
 hooks/open-page.mjs    Windows: opens the Bureau through a private page
+scripts/service.ts     npm run service:*: service.sh on macOS, windows-service.ts on Windows
+scripts/windows-service-run.ts  what the Windows scheduled task runs
+scripts/dev.ts         npm run dev
 scripts/service.sh     launchd agents (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schemas generated from shared/protocol.ts (spec:gen, spec:check)
 scripts/licenses.ts    production dependencies' licenses against an allow-list
@@ -102,6 +106,8 @@ npm run licenses       # production dependencies' licenses against the allow-lis
 The CI runs the type check, the tests, the build, the schema check and the conformance suite on Ubuntu, macOS and Windows, then the license check, plus a secret scan and a DCO check on pull requests.
 
 A test that only means something on macOS and Linux says so with `posixOnly("reason")` (`server/testkit.ts`): the reason tells where the same guarantee is checked under Windows. To check that a file is private, use `assertPrivate`, which reads modes or access lists depending on the system.
+
+The Windows service is tested without touching the Task Scheduler. `HAMEAU_TEST_SERVICE=1` adds a run that registers a real task, under a name of its own and in a temporary profile, then removes it: it needs a person logged on to Windows.
 
 Line endings are set by `.gitattributes`. An older checkout under Windows keeps its own: `git rm -rq --cached .`, then `git reset --hard`, with no work in progress.
 

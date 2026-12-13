@@ -22,12 +22,13 @@ claude (your subscription) ── hooks ──▶ Hameau daemon ◀── socket
 
 | Page | What you find there |
 |---|---|
-| [Quick start](quickstart.md) | Install on macOS, see your first session, update, fix an empty Bureau |
+| [Quick start](quickstart.md) | Install on macOS or Windows, see your first session, update, fix an empty Bureau |
 | [Concepts](concepts.md) | The daemon, the Bureau, sources, statuses, orchestrators and teams, interns, first names, missions |
 | [The Bureau](bureau.md) | The 3D office, messaging, the terminal, notifications, hiring, the interface language |
 | [Declare your workflow](declare.md) | Tell Hameau what a session is: environment variables, the `hameau mission` command, `POST /api/declare`, mission boards |
 | [Reference](cli.md) | The `hameau` command, npm scripts, environment variables, dev mode |
-| [Running as a service](service.md) | launchd agents on macOS, the data folder, Linux |
+| [Running as a service](service.md) | macOS, Windows, Linux, the data folder |
+| [With Francois](francois.md) | The sessions Francois starts, in the Bureau |
 | [Team server](team-server.md) | Publishing to a team server: what is sent, what never is, folder scope, the "direct" option |
 | [Security and privacy](security.md) | How the local service is protected, what leaves the machine, reporting a vulnerability |
 | [Uninstall](uninstall.md) | Remove everything Hameau put on your machine |

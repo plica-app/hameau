@@ -32,6 +32,7 @@ const ENV: Record<string, string> = {
   USERPROFILE: HOME,
   HOME,
   CLAUDE_SETTINGS: SETTINGS,
+  HAMEAU_SERVICE_NAME: "Hameau-test-none", // never this account's real task
 };
 const SESSION = "0000000c-0000-0000-0000-000000000000";
 const TOKEN = "T0KEN".repeat(9).slice(0, 43);
