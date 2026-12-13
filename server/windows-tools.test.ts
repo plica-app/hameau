@@ -337,6 +337,33 @@ test("in Git Bash, `hameau` runs the same command, and a text that starts with /
   assert.deepEqual([form.get("title"), form.get("link")], ["/login échoue", "https://x.example/1"]);
 });
 
+/** NODE_OPTIONS that write down in `log` every program a script starts, instead of starting it. */
+function spyOn(log: string): string {
+  const spy = `import cp from "node:child_process"; import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+    const note = (file, args, o) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ file, args, page: o?.env?.HAMEAU_PAGE ?? null, env: JSON.stringify(o?.env ?? {}) }) + "\\n");
+    cp.spawnSync = (...a) => (note(...a), { status: 0 }); cp.spawn = (...a) => (note(...a), { unref() {} });
+    for (const f of ["exec", "execSync", "execFile", "execFileSync", "fork"]) cp[f] = (...a) => { note(f, a); throw new Error("not expected"); };
+    syncBuiltinESMExports();`;
+  return `--import data:text/javascript,${encodeURIComponent(spy).replace(/'/g, "%27")}`;
+}
+
+test("no program is started, so no value is ever on a command line: the hook, mission, forget, status", options, async () => {
+  await install();
+  const log = path.join(tmp, "none.jsonl");
+  const d = await daemon((s) => [200, s.url === "/api/status" ? '{"hameau":true,"agents":{},"hooks":{}}' : '{"ok":true}']);
+  const env = { HAMEAU_SOCKET: d.file, CLAUDE_CODE_SESSION_ID: SESSION, HAMEAU_MISSION: "Titre caché", NODE_OPTIONS: spyOn(log) };
+  // The spy does see what a script starts.
+  await run(process.execPath, ["-e", "require('node:child_process').spawnSync('x', ['y'])"], env);
+  assert.match(fs.readFileSync(log, "utf8"), /"file":"x"/);
+  fs.rmSync(log);
+  silent(await hook(JSON.stringify({ session_id: SESSION, hook_event_name: "Stop" }), env));
+  const script = path.join(DATA, "bin", "hameau.mjs");
+  for (const args of [["mission", "--title", "Mission secrète"], ["forget"], ["status"]]) assert.equal((await run(process.execPath, [script, ...args], env)).code, 0, args[0]);
+  d.close();
+  assert.deepEqual(d.seen.map((s) => s.url), ["/api/hook", "/api/declare", "/api/declare", "/api/status"]);
+  assert.ok(!fs.existsSync(log), "nothing started");
+});
+
 test("link: the code, then the confirmation; a refusal says why", options, async () => {
   await install();
   const script = path.join(DATA, "bin", "hameau.mjs");
@@ -369,10 +396,7 @@ test("open: the code is in a page next to the address file, on no command line; 
   const url = `http://127.0.0.1:7477/#open=${code}`;
   // Every program the command starts is written down instead.
   const log = path.join(tmp, "started.jsonl");
-  const spy = `import cp from "node:child_process"; import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
-    const note = (file, args, o) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ file, args, page: o?.env?.HAMEAU_PAGE ?? null, env: JSON.stringify(o?.env ?? {}) }) + "\\n");
-    cp.spawnSync = (...a) => (note(...a), { status: 0 }); cp.spawn = (...a) => (note(...a), { unref() {} }); syncBuiltinESMExports();`;
-  const NODE_OPTIONS = `--import data:text/javascript,${encodeURIComponent(spy).replace(/'/g, "%27")}`;
+  const NODE_OPTIONS = spyOn(log);
   for (const args of [[path.join(DATA, "bin", "hameau.mjs"), "open"], [CLI, "open"]]) {
     fs.rmSync(log, { force: true });
     const d = await daemon(() => [200, JSON.stringify({ code, url })]);

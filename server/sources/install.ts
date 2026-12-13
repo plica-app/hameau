@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { readJsonCached, readTextCached, writeFileAtomic } from "../files.ts";
 import { paths } from "../paths.ts";
-import { WINDOWS } from "../private.ts";
+import { WINDOWS, isClosedFile } from "../private.ts";
 import { WINDOWS_HOOK, installWindowsCopies, linkWindowsCommand, refreshWindowsCopies, windowsHook, windowsHookOutdated } from "./windows-install.ts";
 
 export const HOOK_EVENTS = [
@@ -127,8 +127,9 @@ export function installHooks(source: string, file = SETTINGS_FILE): string {
   }
   const backup = `${file}.hameau-backup-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  // The settings may hold secrets (env): the backup is readable by this user only.
-  writeFileAtomic(backup, original, { mode: 0o600, force: true });
+  // The settings may hold secrets (env): the backup is readable by this user only. Windows: no more
+  // open than the settings themselves, which either follow their folder or were closed by their owner.
+  writeFileAtomic(backup, original, { mode: 0o600, force: true, closed: WINDOWS && isClosedFile(file) });
   writeAtomic(file, settings);
   return backup;
 }
@@ -141,7 +142,16 @@ export function uninstallHooks(file = SETTINGS_FILE): boolean {
 
 /** Keeps the file's permissions, and a symlinked settings file stays a symlink. */
 function writeAtomic(file: string, data: unknown) {
-  writeFileAtomic(file, JSON.stringify(data, null, 2) + "\n");
+  const text = JSON.stringify(data, null, 2) + "\n";
+  let closed = false;
+  try {
+    closed = WINDOWS && isClosedFile(file);
+  } catch {
+    // Windows can't tell its rights (PowerShell blocked): written in place, where it keeps them.
+    // Removing the hooks must work there too; installing them stopped at the backup.
+    return fs.writeFileSync(file, text);
+  }
+  writeFileAtomic(file, text, { closed });
 }
 
 /** What a hook script that talks to the daemon over its Unix socket (Windows: its pipe) contains. */

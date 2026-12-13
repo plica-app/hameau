@@ -42,6 +42,7 @@ const port = await new Promise<number>((resolve) => {
 const env = {
   PATH: process.env.PATH!,
   HOME: home,
+  USERPROFILE: home, // what Node reads under Windows instead of HOME
   HAMEAU_PORT: String(port),
   HERDR_SOCKET: path.join(home, "no-herdr.sock"),
   CLAUDE_SETTINGS: path.join(home, ".claude", "settings.json"),

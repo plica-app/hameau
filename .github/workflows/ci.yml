@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +27,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: What the real home folder holds before the tests
+        shell: bash
+        run: ls -lAR ~/.claude ~/.config/hameau ~/.cache/hameau ~/.local/bin/hameau* > "$RUNNER_TEMP/real-before.txt" 2>/dev/null || true
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -34,6 +37,14 @@ jobs:
         run: npm run spec:check
       - name: Conformance suite (daemon and fake team server)
         run: npm run conformance
+      # What was there before the tests (normally nothing) must be there after them, unchanged.
+      - name: The tests left the real ~/.claude and ~/.config/hameau alone
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          [ -f "$RUNNER_TEMP/real-before.txt" ] || exit 0 # stopped before the tests
+          ls -lAR ~/.claude ~/.config/hameau ~/.cache/hameau ~/.local/bin/hameau* > "$RUNNER_TEMP/real-after.txt" 2>/dev/null || true
+          diff "$RUNNER_TEMP/real-before.txt" "$RUNNER_TEMP/real-after.txt" || { echo "::error::a test wrote to the real home folder"; exit 1; }
 
   package:
     name: Release archive builds and installs with Node only

@@ -4,6 +4,8 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { linkWindowsCommand } from "./sources/windows-install.ts";
+import { WINDOWS } from "./testkit.ts";
 
 // `npm run uninstall`, against a made-up installation in a temporary HOME. The CLI is only ever run
 // with --dry-run or without confirmation here: no launchd agent is ever touched.
@@ -13,20 +15,26 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const home = path.join(tmp, "home");
 const cfg = path.join(home, ".config", "hameau");
 const settings = path.join(home, ".claude", "settings.json");
+const localBin = path.join(home, ".local", "bin");
+/** What runs the command from ~/.local/bin: a link, or under Windows two files (windows-install.ts). */
+const links = (WINDOWS ? ["hameau", "hameau.cmd"] : ["hameau"]).map((f) => path.join(localBin, f));
 
 function fakeInstall() {
   fs.mkdirSync(path.join(cfg, "bin"), { recursive: true });
   fs.mkdirSync(path.join(cfg, "hooks"), { recursive: true });
   fs.writeFileSync(path.join(cfg, "token"), "T".repeat(43));
-  fs.writeFileSync(path.join(cfg, "bin", "hameau"), "#!/bin/sh\n");
-  fs.writeFileSync(path.join(cfg, "hooks", "hameau-hook.sh"), "#!/bin/sh\n");
+  const command = path.join(cfg, "bin", WINDOWS ? "hameau.cmd" : "hameau");
+  const hook = path.join(cfg, "hooks", WINDOWS ? "hameau-hook.mjs" : "hameau-hook.sh");
+  fs.writeFileSync(command, "");
+  fs.writeFileSync(hook, "");
   fs.mkdirSync(path.dirname(settings), { recursive: true });
-  const ours = { type: "command", command: `'${path.join(cfg, "hooks", "hameau-hook.sh")}'` };
+  const ours = WINDOWS ? { type: "command", command: process.execPath, args: [hook] } : { type: "command", command: `'${hook}'` };
   const theirs = { type: "command", command: "/usr/local/bin/my-own-hook" };
   fs.writeFileSync(settings, JSON.stringify({ env: { A: "1" }, hooks: { Stop: [{ hooks: [ours] }, { hooks: [theirs] }] } }));
   fs.writeFileSync(`${settings}.hameau-backup-2026-12-01T10-00-00-000Z`, "{}");
-  fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
-  fs.symlinkSync(path.join(cfg, "bin", "hameau"), path.join(home, ".local", "bin", "hameau"));
+  fs.mkdirSync(localBin, { recursive: true });
+  if (WINDOWS) linkWindowsCommand(command, localBin, home);
+  else fs.symlinkSync(command, links[0]!);
   fs.mkdirSync(path.join(home, ".cache", "hameau", "uploads"), { recursive: true });
   fs.writeFileSync(path.join(home, ".cache", "hameau", "uploads", "20261201-100000-abcdef.png"), "x");
   fs.mkdirSync(path.join(home, "Library", "Logs", "hameau"), { recursive: true });
@@ -57,7 +65,7 @@ test("--dry-run: lists everything Hameau put here, removes nothing", async () =>
   const before = snapshot();
   const r = await cli(["--dry-run"]);
   assert.equal(r.code, 0, r.out);
-  for (const want of [settings, `${settings}.hameau-backup-2026-12-01T10-00-00-000Z`, path.join(home, ".local", "bin", "hameau"), cfg, path.join(home, ".cache", "hameau", "uploads"), path.join(home, ".cache", "hameau"), path.join(home, "Library", "Logs", "hameau")]) {
+  for (const want of [settings, `${settings}.hameau-backup-2026-12-01T10-00-00-000Z`, ...links, cfg, path.join(home, ".cache", "hameau", "uploads"), path.join(home, ".cache", "hameau"), path.join(home, "Library", "Logs", "hameau")]) {
     assert.ok(r.out.includes(want), `${want} listed:\n${r.out}`);
   }
   assert.ok(!r.out.includes(path.join(home, ".claude", "projects")), "transcripts are never listed");
@@ -82,9 +90,11 @@ test("the plan: launchd agents first when present; someone else's `hameau` link 
     const agents = path.join(home, "Library", "LaunchAgents");
     fs.mkdirSync(agents, { recursive: true });
     fs.writeFileSync(path.join(agents, "local.hameau.plist"), "<plist/>");
-    const link = path.join(home, ".local", "bin", "hameau");
-    fs.rmSync(link);
-    fs.symlinkSync("/usr/local/bin/other-hameau", link);
+    for (const l of links) fs.rmSync(l);
+    const link = links.at(-1)!;
+    const someoneElses = "@C:\\other\\hameau.exe %*\r\n";
+    if (WINDOWS) fs.writeFileSync(link, someoneElses);
+    else fs.symlinkSync("/usr/local/bin/other-hameau", link);
     const { uninstallPlan, runUninstall } = await import("./uninstall.ts");
     const plan = uninstallPlan(ROOT);
     assert.equal(plan[0]!.kind, "service");
@@ -96,7 +106,8 @@ test("the plan: launchd agents first when present; someone else's `hameau` link 
     const left = JSON.parse(fs.readFileSync(settings, "utf8"));
     assert.deepEqual(left.env, { A: "1" });
     assert.deepEqual(left.hooks.Stop, [{ hooks: [{ type: "command", command: "/usr/local/bin/my-own-hook" }] }], "the other hooks stay");
-    assert.equal(fs.readlinkSync(link), "/usr/local/bin/other-hameau");
+    if (WINDOWS) assert.equal(fs.readFileSync(link, "utf8"), someoneElses);
+    else assert.equal(fs.readlinkSync(link), "/usr/local/bin/other-hameau");
     assert.ok(fs.existsSync(path.join(home, ".claude", "projects")));
   } finally {
     for (const [k, v] of Object.entries(saved)) {

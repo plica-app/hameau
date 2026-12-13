@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertPrivate } from "./testkit.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-costs-"));
 // Temporary files of this test are removed when it ends.
@@ -370,7 +371,7 @@ test("keys sent are kept on disk (0600, keys and days only); after a restart, wh
   const a = startCostPublisher({ ...base, links: () => [link({ id: "w1", direct: true, costs: true })] as never[], scanner: new CostScanner(projects), now: () => clock }, 3600_000);
   await a.tick();
   assert.equal(bodies.at(-1)!.days[0]!.cents, 400);
-  assert.equal(fs.statSync(COSTS_SENT_FILE).mode & 0o777, 0o600);
+  assertPrivate(COSTS_SENT_FILE);
   const onDisk = fs.readFileSync(COSTS_SENT_FILE, "utf8");
   assert.deepEqual(JSON.parse(onDisk), { w1: [{ ticket: "DEMO-12", day: dayOf(now) }] });
   assert.ok(!onDisk.includes("400") && !onDisk.includes("/w/app"));

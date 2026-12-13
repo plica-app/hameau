@@ -42,8 +42,8 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
 
 test("HAMEAU_HOME: every file in the one folder, uploads included", () => {
   withEnv({ HAMEAU_HOME: "/x/h" }, () => {
-    for (const [k, p] of Object.entries(all())) assert.ok(p.startsWith("/x/h/"), `${k}: ${p}`);
-    assert.equal(paths.uploads(), "/x/h/uploads");
+    for (const [k, p] of Object.entries(all())) assert.ok(p.startsWith(path.join("/x/h/")), `${k}: ${p}`);
+    assert.equal(paths.uploads(), path.join("/x/h", "uploads"));
   });
 });
 
@@ -52,7 +52,7 @@ test("each file's own variable still wins over HAMEAU_HOME", () => {
   withEnv({ HAMEAU_HOME: "/x/h", ...own }, () => {
     const p = all();
     assert.deepEqual([p.token, p.socket, p.config, p.cloud, p.roster, p.declarations, p.account, p.costsSent, p.uploads], ["/t", "/s", "/c", "/l", "/r", "/d", "/p", "/k", "/u"]);
-    assert.deepEqual([p.hooks, p.bin], ["/x/h/hooks", "/x/h/bin"]);
+    assert.deepEqual([p.hooks, p.bin], [path.join("/x/h", "hooks"), path.join("/x/h", "bin")]);
     assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t"]);
   });
 });

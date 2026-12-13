@@ -224,7 +224,10 @@ test("the installed hook and command, against the real daemon; old copies are re
   fs.writeFileSync(copy, "// an older version");
   const d = await start(s.env);
   assert.equal(d.proc.exitCode, null, d.out());
-  assert.ok(d.out().includes(`copie mise à jour depuis le dépôt : ${copy}`), d.out());
+  // Said just after "socket local", which is what start() waits for.
+  const updated = () => d.out().includes(`copie mise à jour depuis le dépôt : ${copy}`);
+  for (let i = 0; i < 100 && !updated(); i++) await sleep(50);
+  assert.ok(updated(), d.out());
   const { command, args } = JSON.parse(fs.readFileSync(s.env.CLAUDE_SETTINGS!, "utf8")).hooks.UserPromptSubmit[0].hooks[0] as { command: string; args: string[] };
   const session = "0000000a-0000-4000-8000-000000000000";
   execFileSync(command, args, { env: { ...s.env, HAMEAU_HOST: "francois", HAMEAU_MISSION: "Été 🎉" }, input: JSON.stringify({ session_id: session, hook_event_name: "UserPromptSubmit", cwd: s.profile }) });

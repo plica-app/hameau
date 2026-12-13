@@ -30,12 +30,12 @@ before(async () => {
   await request(d, "POST", "/api/declare", { session: SESSION, title: SECRET_TITLE, team: "client-x" });
 });
 after(async () => {
-  d?.stop();
+  await d?.stop();
   await srv?.close();
 });
 
 test("linking: the device flow, then /v1/me, with the token as a Bearer", async () => {
-  const r = await request(d, "POST", "/api/action", { action: "village_login", url: srv.url, name: "Atelier conformité", scope: { include: ["~/work"], exclude: [] } });
+  const r = await request(d, "POST", "/api/action", { action: "village_login", url: srv.url, name: "Atelier conformité", scope: { include: [d.scope("work")], exclude: [] } });
   assert.equal(r.status, 200, r.text);
   const res = (r.json() as { result: { code: string; uri: string } }).result;
   assert.ok(res.code && res.uri.startsWith(srv.url));

@@ -65,7 +65,8 @@ The documents come before the code: a daemon reports `1.1` once it applies these
 [`conformance/`](../../conformance/) holds a suite that checks an implementation against these documents and the
 schemas, never against the TypeScript types:
 
-- `local.test.ts` starts a daemon (this one, or yours with `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock`),
+- `local.test.ts` starts a daemon (this one, or yours with `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock`;
+  under Windows, the path of the [address file](local-api.md#the-address-file)),
   replays Claude Code hook fixtures, declares, acts, and validates every answer.
 - `publication.test.ts` links a daemon to a fake team server (`fake-server.ts`), which validates every request it
   receives and checks that nothing private leaves the machine.

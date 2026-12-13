@@ -91,9 +91,12 @@ npm run conformance   # la suite de conformité, contre le démon de ce dépôt
 npm run licenses      # licences des dépendances de production
 ```
 
-La CI lance tout cela sur Ubuntu et macOS, plus gitleaks sur l'historique.
+La CI lance les vérifications sur Ubuntu, macOS et Windows, plus le contrôle des licences et gitleaks sur l'historique.
+
+- Un test qui ne vaut que pour macOS et Linux se déclare avec `posixOnly("raison")` (`server/testkit.ts`) : la raison dit où la même garantie est vérifiée sous Windows. Pour « privé », utilise `assertPrivate`, qui lit les modes ou les listes d'accès selon le système.
+- Les fins de ligne sont fixées par `.gitattributes`. Une copie de travail plus ancienne sous Windows garde les siennes : `git rm -rq --cached .` puis `git reset --hard`, sans travail en cours.
 
 - Un changement de [`shared/protocol.ts`](../../shared/protocol.ts) s'accompagne de `npm run spec:gen`, de la spec à jour dans `docs/spec/`, et d'un numéro de version qui suit [les règles de versions](../spec/README.md#versions).
-- La suite de conformité peut viser un autre démon : `HAMEAU_CONFORMANCE_SOCKET=/chemin/vers/hameau.sock npm run conformance`. Le faux serveur d'équipe tourne aussi seul : `node conformance/fake-server.ts 8787`. Voir [Conformance](../spec/README.md#conformance).
+- La suite de conformité peut viser un autre démon : `HAMEAU_CONFORMANCE_SOCKET=/chemin/vers/hameau.sock npm run conformance`. Sous Windows, donne le fichier d'adresse que le démon écrit (`…\hameau.sock`), pas le nom du pipe. Le faux serveur d'équipe tourne aussi seul : `node conformance/fake-server.ts 8787`. Voir [Conformance](../spec/README.md#conformance).
 - Pour développer l'interface : `npm run dev` (voir [le mode dev](cli.md#le-mode-dev)).
 - Les textes de l'interface existent en français et en anglais (`web/src/i18n.ts`).

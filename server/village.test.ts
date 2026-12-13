@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertPrivate } from "./testkit.ts";
 
 // Never the real ~/.config/hameau: every file this test touches lives in a temporary folder.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-village-"));
@@ -161,7 +162,7 @@ test("default building name: neutral, never the host or account name, stable onc
   assert.ok(!a.toLowerCase().includes(os.userInfo().username.toLowerCase()));
   assert.equal(defaultBuildingName(), a, "stored, so the same name every time");
   assert.equal(JSON.parse(fs.readFileSync(process.env.HAMEAU_CONFIG!, "utf8")).defaultBuilding, a);
-  assert.equal(fs.statSync(process.env.HAMEAU_CONFIG!).mode & 0o777, 0o600);
+  assertPrivate(process.env.HAMEAU_CONFIG!);
   assert.notEqual(randomBuildingName(), randomBuildingName()); // 31^4 names: a collision here is a bug
 });
 
@@ -212,6 +213,6 @@ test("renaming a building in one village", () => {
   );
   assert.throws(() => renameLink("r", "   "), /nom vide/);
   assert.throws(() => renameLink("nope", "x"), /liaison inconnue/);
-  assert.equal(fs.statSync(process.env.HAMEAU_CLOUD_FILE!).mode & 0o777, 0o600);
+  assertPrivate(process.env.HAMEAU_CLOUD_FILE!);
   assert.equal(cleanBuildingName("a".repeat(60)).length, 40);
 });

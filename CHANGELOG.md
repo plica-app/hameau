@@ -20,7 +20,10 @@ see [docs/spec/README.md](docs/spec/README.md).
 - The hook and the `hameau` command run on Windows, without `sh` nor `curl`: `npm run hooks:install` writes an entry
   Claude Code (2.1.139 or later) starts without a shell, and installs `hameau.cmd`, found in the `PATH` through
   `~\.local\bin` when that folder is in it; otherwise the install says which folder to add. `npm run open`,
-  `npm run status` and `npm run uninstall` work there too.
+  `npm run status` and `npm run uninstall` work there too. A `settings.json` you closed to other accounts stays
+  closed, and so does its backup.
+- The CI runs the tests and the conformance suite on Windows too. `HAMEAU_CONFORMANCE_SOCKET` takes the daemon's
+  address file there.
 - Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
   and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
   `scopeFolder`, and never published.
@@ -29,6 +32,8 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 - Removing Hameau's hooks from `settings.json` leaves the other tools' empty entries as they were, and a file that
   starts with a byte order mark is read.
+- A checkout on Windows has the line endings the `sh` scripts and `npm run spec:check` need, whatever
+  `core.autocrlf` says.
 - Spec: only the publication payloads (`PublicBuilding`, `PublicCosts`) refuse unknown fields. The other JSON
   Schemas now accept fields they don't list, as the versioning rules say. A team server that sends more in
   `GET /v1/me` than `MeResponse` lists, for example, now validates.

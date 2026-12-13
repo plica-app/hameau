@@ -247,6 +247,19 @@ export function isMovedPrivateFile(file: string): boolean {
   return [...privateFiles(), paths.socket()].some((f) => same(f, file)) && !same(path.dirname(path.resolve(file)), hameauHome());
 }
 
+/**
+ * A file whose owner turned inheritance off, as `chmod 600` does elsewhere: a copy or a replacement
+ * must not go back to its folder's rights, which may let other accounts in.
+ */
+export function isClosedFile(file: string): boolean {
+  return fs.existsSync(file) && look(fs.realpathSync(file)).closed;
+}
+
+/** Why a file or folder isn't private, or null. Reads only, and throws if it is missing (the tests). */
+export function privateProblem(p: string): string | null {
+  return problemOf(look(p));
+}
+
 /** An empty file, closed to others from the moment it exists. Throws if it exists already. */
 export function createPrivateFile(file: string): void {
   const problem = problemOf(access("create", file));

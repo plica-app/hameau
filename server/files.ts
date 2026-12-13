@@ -9,9 +9,10 @@ import { WINDOWS, createPrivateFile, ensurePrivateDirWindows, isMovedPrivateFile
 /**
  * Writes `text` to `file` atomically (temporary file, then rename). A symlink is followed, so its
  * target is updated and the link stays (dotfiles setups). The file keeps its permissions; a new file
- * gets `mode`. `mode` given and `force`: applied even to an existing file.
+ * gets `mode`. `mode` given and `force`: applied even to an existing file. `closed`: under Windows,
+ * the file gets entries of its own, closed to others, instead of its folder's rights.
  */
-export function writeFileAtomic(file: string, text: string | Uint8Array, opts: { mode?: number; force?: boolean } = {}): void {
+export function writeFileAtomic(file: string, text: string | Uint8Array, opts: { mode?: number; force?: boolean; closed?: boolean } = {}): void {
   forgetCached(file);
   let target = file;
   try {
@@ -27,9 +28,9 @@ export function writeFileAtomic(file: string, text: string | Uint8Array, opts: {
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
   try {
     // Windows: a file inherits its folder's rights; a private one placed elsewhere gets its own first.
-    const moved = WINDOWS && isMovedPrivateFile(file);
-    if (moved) createPrivateFile(tmp);
-    fs.writeFileSync(tmp, text, { mode, flag: moved ? "r+" : "wx" });
+    const own = WINDOWS && (opts.closed || isMovedPrivateFile(file));
+    if (own) createPrivateFile(tmp);
+    fs.writeFileSync(tmp, text, { mode, flag: own ? "r+" : "wx" });
     fs.chmodSync(tmp, mode); // the mode given to writeFileSync goes through the umask
     rename(tmp, target);
     forgetCached(target);

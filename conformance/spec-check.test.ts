@@ -61,3 +61,17 @@ test("publication payloads are strict, every other schema accepts fields it does
     assert.doesNotMatch(text, /"additionalProperties": false/, f);
   }
 });
+
+test("line endings: LF for the sh scripts and the schemas, whatever core.autocrlf says, CRLF for cmd", () => {
+  // What git gives at a checkout (.gitattributes), not what an older checkout still holds.
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT }).toString().split("\n").filter(Boolean);
+  const files = git("ls-files", "--eol", "hooks", "scripts", "docs/spec/schema").map((l) => {
+    const [, index, eol, file] = /^i\/(\S+)\s+w\/\S*\s+attr\/(.*?)\s*\t(.*)$/.exec(l)!;
+    return { index, eol: /eol=(\w+)/.exec(eol!)?.[1], file: file! };
+  });
+  const sh = files.filter((f) => fs.readFileSync(path.join(ROOT, f.file), "utf8").startsWith("#!/"));
+  const schemas = files.filter((f) => f.file.endsWith(".schema.json"));
+  assert.ok(sh.length >= 7 && schemas.length > 10, `${sh.length} scripts, ${schemas.length} schemas`);
+  for (const f of [...sh, ...schemas]) assert.deepEqual([f.index, f.eol], ["lf", "lf"], f.file);
+  assert.deepEqual(files.filter((f) => f.file.endsWith(".cmd")).map((f) => [f.index, f.eol]), [["lf", "crlf"]]);
+});

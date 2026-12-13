@@ -23,10 +23,10 @@
     "status": "node server/cli.ts status",
     "token:rotate": "node server/cli.ts token rotate",
     "uninstall": "node server/cli.ts uninstall",
-    "test": "node --test shared/*.test.ts server/*.test.ts 'web/src/**/*.test.ts'",
+    "test": "node --test \"shared/*.test.ts\" \"server/*.test.ts\" \"web/src/**/*.test.ts\"",
     "spec:gen": "node scripts/spec.ts",
     "spec:check": "node scripts/spec.ts --check",
-    "conformance": "node --test conformance/*.test.ts",
+    "conformance": "node --test \"conformance/*.test.ts\"",
     "licenses": "node scripts/licenses.ts",
     "package": "node scripts/package.ts"
   },

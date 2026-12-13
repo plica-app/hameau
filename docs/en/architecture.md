@@ -99,11 +99,15 @@ npm run conformance    # the protocol conformance suite, against this repository
 npm run licenses       # production dependencies' licenses against the allow-list
 ```
 
-The CI runs the type check, the tests, the build, the schema check, the conformance suite and the license check, plus a secret scan and a DCO check on pull requests.
+The CI runs the type check, the tests, the build, the schema check and the conformance suite on Ubuntu, macOS and Windows, then the license check, plus a secret scan and a DCO check on pull requests.
+
+A test that only means something on macOS and Linux says so with `posixOnly("reason")` (`server/testkit.ts`): the reason tells where the same guarantee is checked under Windows. To check that a file is private, use `assertPrivate`, which reads modes or access lists depending on the system.
+
+Line endings are set by `.gitattributes`. An older checkout under Windows keeps its own: `git rm -rq --cached .`, then `git reset --hard`, with no work in progress.
 
 When you change a type in `shared/protocol.ts`, run `npm run spec:gen` to rewrite the schemas in `docs/spec/schema/`, and commit both. A change to the protocol also needs its spec document and, if it adds or changes something, its version: see [Versions](../spec/README.md#versions).
 
-The conformance suite can test another daemon: `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock npm run conformance`. The fake team server also runs on its own, to try a daemon by hand: `node conformance/fake-server.ts 8787`. See [Conformance](../spec/README.md#conformance).
+The conformance suite can test another daemon: `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock npm run conformance`. Under Windows, give the address file the daemon writes (`…\hameau.sock`), not the pipe's name. The fake team server also runs on its own, to try a daemon by hand: `node conformance/fake-server.ts 8787`. See [Conformance](../spec/README.md#conformance).
 
 To work on the interface, use [dev mode](cli.md#dev-mode): `npm run dev`, Vite on `5173` and the API on `7421`, next to the service.
 

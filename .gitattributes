@@ -1,0 +1,5 @@
+# The same line endings on every system, whatever core.autocrlf says: a `sh` script with CRLF doesn't
+# run, and the JSON Schemas of docs/spec/schema/ are compared byte for byte (`npm run spec:check`).
+# A checkout made before this file keeps its old line endings: git rm -rq --cached . && git reset --hard
+* text=auto eol=lf
+*.cmd text eol=crlf

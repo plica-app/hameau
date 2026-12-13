@@ -6,6 +6,9 @@
 // By default the suite starts this repository's daemon (server/index.ts) with a temporary home. To
 // check another implementation of the daemon, start it yourself and give its socket:
 //   HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock npm run conformance
+// Under Windows it is the address file the daemon writes, never the pipe's own name: the suite needs
+// the key in that file (docs/spec/local-api.md, "The address file"). In PowerShell:
+//   $env:HAMEAU_CONFORMANCE_SOCKET = "$HOME\.config\hameau\hameau.sock"; npm run conformance
 
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -14,7 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import AjvModule from "ajv";
-import { daemonTransport } from "../hooks/pipe-client.mjs";
+import { daemonTransport, isPipePath, readAddress } from "../hooks/pipe-client.mjs";
 
 export const ROOT = path.resolve(import.meta.dirname, "..");
 const SCHEMAS = path.join(ROOT, "docs", "spec", "schema");
@@ -36,8 +39,11 @@ export function assertSchema(type: string, data: unknown): void {
 
 export interface Daemon {
   socket: string;
+  /** A temporary folder for the suite's own files: the home of the daemon it started, not of one it was given. */
   home: string;
-  stop: () => void;
+  /** `home`, as a folder to publish. */
+  scope: (folder: string) => string;
+  stop: () => void | Promise<void>;
   log: () => string;
 }
 
@@ -49,11 +55,26 @@ async function freePort(): Promise<number> {
   return p;
 }
 
+/** Why the suite can't use this address, or null: a wrong one would only time out, test after test. */
+export function addressProblem(given: string, windows = process.platform === "win32"): string | null {
+  if (!windows) return null;
+  if (isPipePath(given)) return `${given} est le nom d'un pipe : donne le fichier d'adresse que le démon écrit (hameau.sock), il contient la clé`;
+  return readAddress(given) ? null : `${given} n'est pas un fichier d'adresse (absent, ou version inconnue) : le démon tourne-t-il ?`;
+}
+
 /** The daemon under test: the one given by HAMEAU_CONFORMANCE_SOCKET, or this repository's. */
 export async function startDaemon(extra: Record<string, string> = {}): Promise<Daemon> {
   const given = process.env.HAMEAU_CONFORMANCE_SOCKET;
-  if (given) return { socket: given, home: os.homedir(), stop: () => {}, log: () => "" };
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-"));
+  const clean = () => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  if (given) {
+    const problem = addressProblem(given);
+    if (problem) {
+      clean();
+      throw new Error(`HAMEAU_CONFORMANCE_SOCKET : ${problem}`);
+    }
+    return { socket: given, home, scope: (f) => path.join(home, f), stop: clean, log: () => "" };
+  }
   const data = path.join(home, ".config", "hameau");
   const env = {
     PATH: process.env.PATH!,
@@ -76,16 +97,18 @@ export async function startDaemon(extra: Record<string, string> = {}): Promise<D
   const socket = path.join(data, "hameau.sock");
   const t0 = Date.now();
   while (!fs.existsSync(socket) || !out.includes("socket local :")) {
-    if (exit !== null || Date.now() - t0 > 10_000) throw new Error(`le démon n'a pas démarré :\n${out}`);
+    if (exit !== null || Date.now() - t0 > 30_000) throw new Error(`le démon n'a pas démarré :\n${out}`);
     await new Promise((r) => setTimeout(r, 50));
   }
   return {
     socket,
     home,
+    scope: (f) => `~/${f}`,
     log: () => out,
-    stop: () => {
-      proc.kill();
-      fs.rmSync(home, { recursive: true, force: true });
+    stop: async () => {
+      // Windows doesn't remove the files of a process still running.
+      if (proc.kill()) await new Promise((r) => proc.once("exit", r));
+      clean();
     },
   };
 }
@@ -97,7 +120,7 @@ export interface Answer {
   json: () => unknown;
 }
 
-/** One request over the daemon's Unix socket (no token: the socket's permission is the proof). */
+/** One request over the daemon's Unix socket, or its pipe under Windows (no token: the socket's permission, or the mutual proof, is enough). */
 export function request(d: Daemon, method: string, pathname: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> {
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
   return new Promise((resolve, reject) => {

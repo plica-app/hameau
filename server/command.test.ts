@@ -6,13 +6,14 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { COMMAND, HOOK, INTERPRETER, WINDOWS, leaveStaleSocket, listenLocal, posixOnly } from "./testkit.ts";
 
-// The `hameau` command (hooks/hameau) and the hook script, run for real against fake daemons: one on
-// a Unix socket (the current daemon), one on TCP (an older daemon, or an impostor).
-const COMMAND = path.resolve(import.meta.dirname, "..", "hooks", "hameau");
-const HOOK = path.resolve(import.meta.dirname, "..", "hooks", "hameau-hook.sh");
+// The `hameau` command and the hook script, run for real against fake daemons: one on this system's
+// local transport (the current daemon), one on TCP (an older daemon, or an impostor). The sh scripts
+// on macOS and Linux, their Node versions under Windows: the same contract. What only concerns the
+// Windows ones (their installation, cmd, the pipe) is in windows-tools.test.ts.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-command-"));
-after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 }));
 const SESSION = "0000000c-0000-0000-0000-000000000000";
 // A token in the usual place: the scripts must never read it, nor send it anywhere.
 const TOKEN = "T0KEN".repeat(9).slice(0, 43);
@@ -53,7 +54,7 @@ async function run(script: string, args: string[], fake: Fake, env: Record<strin
   };
   if (fake.socket) {
     const s = http.createServer(handler("socket"));
-    await new Promise<void>((r) => s.listen(sock, r));
+    await listenLocal(s, sock);
     servers.push(s);
   }
   let port = 1; // nothing listens there
@@ -76,7 +77,7 @@ async function run(script: string, args: string[], fake: Fake, env: Record<strin
   const t0 = Date.now();
   const out = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
     const p = execFile(
-      "/bin/sh",
+      INTERPRETER,
       [script, ...args],
       { cwd: tmp, env: { PATH: process.env.PATH!, HOME, USERPROFILE: HOME, HAMEAU_PORT: String(port), HAMEAU_SOCKET: sock, CLAUDE_CODE_SESSION_ID: SESSION, ...env } },
       (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, stdout, stderr }),
@@ -124,9 +125,10 @@ test("a value spanning several lines is sent whole, and none of its lines is eve
   const bin = path.join(tmp, "bin");
   fs.mkdirSync(bin, { recursive: true });
   const marker = path.join(tmp, "ran");
-  fs.writeFileSync(path.join(bin, "pwned"), `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+  if (WINDOWS) fs.writeFileSync(path.join(bin, "pwned.cmd"), `@echo ran> "${marker}"\r\n`);
+  else fs.writeFileSync(path.join(bin, "pwned"), `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
   const title = "Titre\npwned";
-  const r = await run(COMMAND, ["mission", "--title", title], { socket: true }, { PATH: `${bin}:${process.env.PATH}` });
+  const r = await run(COMMAND, ["mission", "--title", title], { socket: true }, { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
   assert.ok(!fs.existsSync(marker), "a line of the title was run as a command");
   assert.equal(r.form!.get("title"), title);
 });
@@ -140,12 +142,14 @@ test("forget, clear, and an option without its value", async () => {
 });
 
 test("the scripts never read the token, never eval", () => {
-  for (const f of [COMMAND, HOOK]) {
+  // Every system's, on every system.
+  for (const f of ["hameau", "hameau-hook.sh", "hameau.mjs", "hameau-hook.mjs", "hameau.cmd", "hameau-gitbash"].map((n) => path.join(path.dirname(HOOK), n))) {
     const text = fs.readFileSync(f, "utf8");
     assert.ok(!text.includes("x-hameau-token"), f);
-    assert.ok(!/HAMEAU_TOKEN_FILE|\.config\/hameau\/token/.test(text), `${f} must not read the token file`);
-    assert.ok(text.includes("--unix-socket"), f);
-    assert.ok(!/(^|[;&|(]) *eval /m.test(text), "no eval");
+    assert.ok(!/HAMEAU_TOKEN_FILE|\.config\/hameau\/token|["'`]token["'`]/.test(text), `${f} must not read the token file`);
+    // The two others only start hameau.mjs.
+    if (!/hameau\.cmd$|gitbash$/.test(f)) assert.ok(text.includes(f.endsWith(".mjs") ? "pipe-client.mjs" : "--unix-socket"), f);
+    assert.ok(!/(^|[;&|(]) *eval |\beval\(|new Function/m.test(text), "no eval");
   }
 });
 
@@ -166,10 +170,7 @@ test("IMPOSTOR: daemon down, someone listens on the TCP port: the command, the h
 
 test("a socket file nobody answers on (daemon crashed): the hook drops the event silently and fast, the command says so", async () => {
   const stale = path.join(tmp, "stale.sock");
-  const child = (await import("node:child_process")).spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(stale)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
-  await new Promise((r, no) => child.stdout!.once("data", r).once("end", () => no(new Error("no socket was opened"))));
-  child.kill("SIGKILL");
-  await new Promise((r) => child.once("exit", r));
+  leaveStaleSocket(stale);
   const hook = await run(HOOK, [], { tcp: true }, { HAMEAU_SOCKET: stale }, JSON.stringify({ session_id: SESSION, hook_event_name: "Stop" }));
   assert.equal(hook.code, 0);
   assert.equal(hook.stdout + hook.stderr, "");
@@ -209,7 +210,7 @@ test("the hook goes over the socket when it is there", async () => {
   noToken(r);
 });
 
-test("open: asks a one-time code over the socket, never puts it on a command line", async () => {
+test("open: asks a one-time code over the socket, never puts it on a command line", posixOnly("a made-up `open` in sh, and the page's mode; windows-tools.test.ts, \"open: the code is in a page next to the address file…\""), async () => {
   const bin = path.join(tmp, "openbin");
   fs.mkdirSync(bin, { recursive: true });
   const log = path.join(tmp, "open-args");
@@ -238,7 +239,7 @@ test("open: an address that isn't the daemon's loopback one-time address is refu
   }
 });
 
-test("nothing but fixed options on curl's command line: values travel on stdin or a file descriptor", async () => {
+test("nothing but fixed options on curl's command line: values travel on stdin or a file descriptor", posixOnly("curl's arguments; without curl: windows-tools.test.ts, \"no program is started, so no value is ever on a command line…\""), async () => {
   // A curl that writes down its arguments, then does the real work.
   const bin = path.join(tmp, "spybin");
   fs.mkdirSync(bin, { recursive: true });
