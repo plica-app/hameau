@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import type { Agent, BoardRow } from "../../shared/protocol.ts";
 import type { Activity } from "./thread.ts";
-import { postAction, setUploadsDir } from "./lib.ts";
+import { postAction, setHome, setUploadsDir } from "./lib.ts";
 import { t, useLang } from "./i18n.ts";
 import { useHameauState } from "./hooks/useHameauState.ts";
 import { useLangSync } from "./hooks/useLangSync.ts";
@@ -93,6 +93,7 @@ export function App() {
 
   // Before the conversations render: which attachment paths the service can serve back.
   setUploadsDir(state?.uploadsDir);
+  setHome(state?.home);
   // The panels read it while they render, to explain in place what needs herdr.
   setHostDown(!!state && !state.connected);
   const [bannerHidden, setBannerHidden] = useState(() => readHidden(localStorage));

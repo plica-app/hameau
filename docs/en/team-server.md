@@ -44,6 +44,8 @@ A machine can be linked to several team servers (your company's, a personal one�
 
 Change a link's folders in **Settings → My villages → Folders…**. The rule lives in [`shared/scope.ts`](../../shared/scope.ts), with no dependency, so other tools can reuse it.
 
+Under Windows, write a folder `E:\projects`, `E:/projects` or `~\dev`: case doesn't matter. Network folders (`\\server\…`, `\\wsl$\…`), paths with `..` and `E:folder` are refused, and a session working in one is never published. As on macOS and Linux, links are not followed: exclude a junction's or a `subst` drive's own path too.
+
 ## The "direct" option
 
 Off by default, set per link: **Also send each agent's ticket, wait and consumption**. When you turn it on, that server also receives, for each published agent:

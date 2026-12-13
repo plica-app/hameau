@@ -6,7 +6,7 @@
 import os from "node:os";
 import path from "node:path";
 import type { AgentStatus, WaitKind } from "../../shared/protocol.ts";
-import { tildePath } from "../../shared/scope.ts";
+import { pathKey, tildePath } from "../../shared/scope.ts";
 import { summarizeTool } from "../transcripts.ts";
 import type { RawAgent } from "./types.ts";
 
@@ -340,7 +340,8 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
     .filter((s) => !s.ended && !claimed.has(s.sessionId))
     .filter((s) => alive(s.pid) === true || now - s.lastEventAt < SHOW_MS)
     .map((s): RawAgent => {
-      const project = s.cwd ? path.basename(s.cwd) : "claude";
+      // A drive's root has no name of its own: show it whole ("E:\").
+      const project = s.cwd ? path.basename(s.cwd) || path.parse(s.cwd).root.replace(/^\/$/, "") : "claude";
       const where = s.cwd ? tildePath(s.cwd, os.homedir()) : null;
       return {
         id: `session:${s.sessionId}`,
@@ -351,7 +352,7 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
         subtitle: where ?? "",
         status: s.status,
         cwd: s.cwd,
-        group: { key: `cwd:${s.cwd ?? ""}`, label: project, order: 1000 },
+        group: { key: `cwd:${pathKey(s.cwd ?? "")}`, label: project, order: 1000 },
         place: where ? `${where} (hors hôte)` : "hors hôte",
         caps: { prompt: false, keys: false, terminal: false, focus: false },
         activeAt: s.lastEventAt,

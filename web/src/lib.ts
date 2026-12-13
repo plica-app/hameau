@@ -9,6 +9,7 @@ import type {
 } from "../../shared/protocol.ts";
 import { liveRecord, t, tCode } from "./i18n.ts";
 import { authFetch } from "./auth.ts";
+import { tildePath } from "../../shared/scope.ts";
 
 const STATUS_KEYS: AgentStatus[] = ["blocked", "working", "done", "idle", "unknown"];
 /** Labels follow the current language. */
@@ -20,7 +21,14 @@ export const STATUSES: { key: AgentStatus; label: string }[] = STATUS_KEYS.map((
   },
 }));
 
+let home = "";
+/** The service's home folder, from its state (HameauState.home): Windows paths are shown from it. */
+export function setHome(dir: string | null | undefined) {
+  home = dir ?? "";
+}
+
 export function shortPath(p?: string | null): string {
+  if (p && /^[A-Za-z]:[\\/]/.test(p)) return tildePath(p, home);
   return p ? p.replace(/^\/Users\/[^/]+/, "~") : "";
 }
 

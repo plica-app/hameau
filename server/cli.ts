@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./sources/install.ts";
 import { login, logout, readLinks, serverUrlMissing } from "./publish.ts";
-import { describeScope } from "../shared/scope.ts";
+import { describeScope, unreadableFolders } from "../shared/scope.ts";
 import { TOKEN_FILE, writeToken } from "./auth.ts";
 import { SOCKET_FILE, socketAnswers } from "./socket.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
@@ -124,6 +124,8 @@ async function main() {
         else rest.push(args[i]!);
       }
       if (!include.length) fail("choisis les dossiers à publier : --include ~/dev/mon-projet (plusieurs possibles), --exclude pour en retirer");
+      const [bad] = unreadableFolders({ include, exclude }, os.homedir());
+      if (bad !== undefined) fail(`dossier non accepté : ${bad}`);
       const url = rest[0]?.includes("://") ? rest.shift()! : null;
       if (!url) fail(serverUrlMissing(url)!);
       const insecure = await checkVillageUrl(url);

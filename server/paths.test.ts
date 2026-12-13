@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { hameauHome, paths, privateFiles } from "./paths.ts";
+import { expandHome, hameauHome, paths, privateFiles } from "./paths.ts";
 
 const VARS = ["HAMEAU_HOME", "HAMEAU_TOKEN_FILE", "HAMEAU_SOCKET", "HAMEAU_CONFIG", "HAMEAU_CLOUD_FILE", "HAMEAU_STATE", "HAMEAU_DECLARATIONS", "HAMEAU_ACCOUNT_FILE", "HAMEAU_COSTS_SENT_FILE", "HAMEAU_UPLOADS"];
 function withEnv(env: Record<string, string>, fn: () => void) {
@@ -55,4 +55,12 @@ test("each file's own variable still wins over HAMEAU_HOME", () => {
     assert.deepEqual([p.hooks, p.bin], ["/x/h/hooks", "/x/h/bin"]);
     assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t"]);
   });
+});
+
+test("~ is the home folder; ~\\ only under Windows, where a file can't be called that", () => {
+  const W = "C:\\Users\\a$&b";
+  for (const p of ["~/dev", "~\\dev", "~"]) assert.equal(expandHome(p, W, true), W + p.slice(1));
+  assert.equal(expandHome("~/dev", "/Users/me", false), "/Users/me/dev");
+  for (const p of ["~\\dev", "~me/dev", "/x/~/y"]) assert.equal(expandHome(p, "/Users/me", false), p);
+  for (const p of ["~me\\dev", "E:\\~\\y"]) assert.equal(expandHome(p, W, true), p);
 });

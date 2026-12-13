@@ -80,7 +80,7 @@ type Part = { type?: string; text?: string; name?: string; id?: string; input?: 
 
 function shortPath(p: unknown): string {
   if (typeof p !== "string") return "";
-  return p.startsWith("/") ? tildePath(p, os.homedir()) : p;
+  return path.isAbsolute(p) ? tildePath(p, os.homedir()) : p;
 }
 
 function oneLine(s: unknown, max = 110): string {

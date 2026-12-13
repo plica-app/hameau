@@ -1,5 +1,7 @@
 // Shared between the bridge and the web app: how attachments travel inside a prompt.
 
+import { pathKey } from "./scope.ts";
+
 export const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 
 export const ATTACHMENT_EXT = new Set([
@@ -11,9 +13,11 @@ export const ATTACHMENT_EXT = new Set([
 /**
  * Attachments travel as text: the message keeps references like "[Image #1]" where the
  * user put them, and ends with one "[Image #1] : /abs/path" line per file, which the
- * agent reads. "Pièce jointe : /path" is the older format, still parsed.
+ * agent reads. "Pièce jointe : /path" is the older format, still parsed. A Windows path may hold
+ * spaces: the profile folder often does.
  */
-const LINE_RE = /^(?:\[(Image|Fichier) #(\d+)\] : |Pièce jointe : )(\S+)\s*$/;
+const LINE_RE = /^(?:\[(Image|Fichier) #(\d+)\] : |Pièce jointe : )(\S+|[A-Za-z]:[\\/].*\S)\s*$/;
+const DRIVE = /^[A-Za-z]:[\\/]/;
 export const REF_RE = /\[(?:Image|Fichier) #\d+\]/g;
 
 export interface Attachment {
@@ -50,9 +54,18 @@ export function splitAttachments(text: string, uploadsDir?: string | null): { te
       continue;
     }
     const p = m[3]!;
-    const file = p.slice(p.lastIndexOf("/") + 1);
+    const windows = DRIVE.test(p);
+    const cut = windows ? Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) : p.lastIndexOf("/");
+    const file = p.slice(cut + 1);
     const ext = file.includes(".") ? file.slice(file.lastIndexOf(".")).toLowerCase() : "";
-    const upload = (dir ? p.startsWith(dir) && !p.slice(dir.length).includes("/") : p.includes("/hameau/uploads/")) ? file : null;
+    const inUploads = windows
+      ? uploadsDir
+        ? pathKey(p.slice(0, cut)) === pathKey(uploadsDir)
+        : p.replace(/\\/g, "/").includes("/hameau/uploads/")
+      : dir
+        ? p.startsWith(dir) && !p.slice(dir.length).includes("/")
+        : p.includes("/hameau/uploads/");
+    const upload = inUploads ? file : null;
     // Uploaded names are "<stamp>-<rand>-<original>.<ext>": show the original part.
     const label = upload ? file.replace(/^\d{8}-\d{6}-[0-9a-f]{6}-?/, "") || file : file;
     attachments.push({ path: p, ref: m[1] ? `[${m[1]} #${m[2]}]` : null, upload, label, image: IMAGE_EXT.has(ext) });

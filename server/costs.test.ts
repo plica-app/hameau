@@ -10,6 +10,8 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 process.env.HAMEAU_CLOUD_FILE = path.join(tmp, "cloud.json");
 process.env.HAMEAU_ACCOUNT_FILE = path.join(tmp, "account.json");
 process.env.HAMEAU_COSTS_SENT_FILE = path.join(tmp, "costs-sent.json");
+// The folders below are POSIX ones: so is the home folder that says how to read them (shared/scope.ts).
+if (process.platform === "win32") process.env.USERPROFILE = "/home/x";
 const { costMicros, normalizeModel, priceOf, PRICES_DATE, PRICES_SOURCE } = await import("./prices.ts");
 const { IDLE_CAP_MS, CostScanner, costDays, dayOf, ingestEntry, ingestText, newFileState, payloadFor, sendsCosts, startCostPublisher, unionMs, addInterval, readSent, COSTS_SENT_FILE } = await import("./costs.ts");
 const { readLinks, setDirect, villageState } = await import("./publish.ts");
@@ -186,6 +188,10 @@ test("per ticket and day: only allowed prefixes, in scope, in the window; two se
   assert.ok(!JSON.stringify(days).includes("feature"));
   // Nothing allowed: nothing at all.
   assert.deepEqual(costDays(all, { allowed: new Set(), scope: ALL, now: T0 }), []);
+  // Windows folders, whatever the case: the same numbers, and nothing from the neighbour.
+  const at = (cwd: string) => bucketsOf([human(T0, { cwd }), reply(T0 + MIN, undefined, { cwd })]).buckets.values();
+  const windows = (cwd: string) => costDays(at(cwd), { allowed: new Set(["DEMO"]), scope: { include: ["E:\\w"], exclude: [] }, home: "C:\\Users\\x", now: T0 + 3600_000 }).length;
+  assert.deepEqual([windows("e:\\W\\app"), windows("E:\\w-perso"), windows("E:\\w\\..\\x")], [1, 0, 0]);
 });
 
 test("numbers stay within the protocol bounds", () => {

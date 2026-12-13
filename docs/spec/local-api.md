@@ -418,6 +418,11 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/action -H 'content-ty
 is accepted, or `http://` on `localhost`, `127.0.0.1` or `[::1]` (`400 insecureVillage`). At least one folder
 is required in `scope.include` (`400 scopeEmpty`).
 
+Scope folders are absolute, or start with `~`. Under Windows they are written `C:\…`, `C:/…`, `~\…` or `~/…`, and
+compared without case. Any other form (a network path, `C:folder`, a `.` or `..` segment) is refused by
+`village_login` and `village_scope`: `400 scopeFolder`, with the folder in `params.path`. A session whose own
+folder has such a form is never published.
+
 ## Errors
 
 Every error is JSON (`ErrorResponse`):

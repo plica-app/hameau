@@ -2,6 +2,7 @@
 // who pilots whom, subagents and the conversation summary. The front end only renders these.
 
 import type { Agent, BoardRow, Control, ConversationMeta, Mission, Subagent } from "../shared/protocol.ts";
+import { isUnder } from "../shared/scope.ts";
 import { ticketsOf } from "./git.ts";
 import type { RawAgent } from "./sources/types.ts";
 import { nameKey } from "./roster.ts";
@@ -47,7 +48,7 @@ export function buildAgents({ raws, names, boards, metas, subagents, withTickets
   const leadFor = (r: RawAgent, team: string): RawAgent | undefined => {
     const leads = teamLeads.get(team.toLowerCase()) ?? [];
     if (leads.length < 2) return leads[0];
-    const under = (a: string | null, b: string | null) => !!a && !!b && (a === b || a.startsWith(b + "/"));
+    const under = (a: string | null, b: string | null) => !!a && !!b && isUnder(a, b);
     return leads.find((l) => l.group.key === r.group.key) ?? leads.find((l) => under(r.cwd, l.cwd)) ?? leads[0];
   };
   const fallbackManager = raws.find((r) => r.label === "orchestrator" && isPinned(r)) ?? pinnedRaws.find((r) => !teamOf(r));

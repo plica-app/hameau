@@ -16,6 +16,11 @@ export function hameauHome(): string {
   return process.env.HAMEAU_HOME || path.join(os.homedir(), ".config", "hameau");
 }
 
+/** "~/x" (under Windows "~\x" too) -> the home folder's x. Anything else is kept as is. */
+export function expandHome(p: string, home = os.homedir(), windows = process.platform === "win32"): string {
+  return p.replace(windows ? /^~(?=$|[\\/])/ : /^~(?=$|\/)/, () => home);
+}
+
 /** A file of the data folder, unless its own variable says otherwise. */
 const inHome = (variable: string, name: string) => () => process.env[variable] || path.join(hameauHome(), name);
 

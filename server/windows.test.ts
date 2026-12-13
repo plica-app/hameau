@@ -70,15 +70,15 @@ async function end(p: ChildProcess) {
   await gone;
 }
 
-function ask(sock: string, method: string, pathname: string): Promise<{ status: number; json: Record<string, unknown> }> {
+function ask(sock: string, method: string, pathname: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({ ...daemonTransport(sock), method, path: pathname }, (res) => {
+    const req = http.request({ ...daemonTransport(sock), method, path: pathname, headers: body ? { "content-type": "application/json" } : {} }, (res) => {
       let text = "";
       res.on("data", (c) => (text += c));
       res.on("end", () => resolve({ status: res.statusCode!, json: JSON.parse(text) }));
     });
     req.on("error", reject);
-    req.end();
+    req.end(body ? JSON.stringify(body) : undefined);
   });
 }
 
@@ -190,4 +190,29 @@ test("refused, with the path: a pipe's address, or a folder others can open, giv
   assert.equal(shared.proc.exitCode, 1, shared.out());
   assert.ok(shared.out().includes(`${open} n'est pas privé`), shared.out());
   assert.deepEqual(fs.readdirSync(open), []);
+});
+
+test("sessions are shown from ~\\, with their folder's name, one group per folder; a doubtful scope is refused", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  const dir = path.join(s.profile, "dev", "projet");
+  fs.mkdirSync(dir, { recursive: true });
+  const d = await start(s.env);
+  assert.equal(d.proc.exitCode, null, d.out());
+  const id = (k: number) => k + "0000000-0000-4000-8000-000000000000";
+  const flipped = dir[0] === dir[0]!.toLowerCase() ? dir[0]!.toUpperCase() + dir.slice(1) : dir[0]!.toLowerCase() + dir.slice(1);
+  for (const [k, cwd] of [dir, flipped].entries()) {
+    const r = await ask(s.sock, "POST", "/api/hook", { session_id: id(k + 1), hook_event_name: "SessionStart", cwd });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+  }
+  type Shown = { sessionId: string; name: string; subtitle: string; group: { key: string; label: string } };
+  let agents: Shown[] = [];
+  for (let i = 0; i < 100 && agents.length < 2; i++, await sleep(50)) agents = (await ask(s.sock, "GET", "/api/state")).json.agents as Shown[];
+  assert.equal(agents.length, 2);
+  for (const a of agents) assert.deepEqual([a.name, a.subtitle, a.group.label], ["projet", "~\\dev\\projet", "projet"]);
+  assert.equal(agents[0]!.group.key, agents[1]!.group.key);
+
+  for (const scope of [{ include: ["\\\\serveur\\x"], exclude: [] }, { include: ["~"], exclude: ["~\\dev\\..\\prive"] }]) {
+    const r = await ask(s.sock, "POST", "/api/action", { action: "village_login", url: "http://127.0.0.1:9", scope });
+    assert.deepEqual([r.status, r.json.code], [400, "scopeFolder"]);
+  }
 });

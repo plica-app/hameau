@@ -13,6 +13,9 @@ see [docs/spec/README.md](docs/spec/README.md).
 - The daemon starts on Windows: it listens on a named pipe, keeps its data folder closed to other accounts with
   access lists, and serves the Bureau. The hooks, the `hameau` command and the background service don't run there
   yet. Nothing changes on macOS and Linux.
+- Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
+  and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
+  `scopeFolder`, and never published.
 
 ### Fixed
 

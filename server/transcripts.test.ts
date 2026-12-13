@@ -76,7 +76,7 @@ test("a session with no transcript yet is not searched for on every refresh", ()
 });
 
 test("paths under the home folder are shortened, whatever the platform", () => {
-  assert.equal(summarizeTool("Read", { file_path: path.join(os.homedir(), "dev", "x.ts") }), "~/dev/x.ts");
+  assert.equal(summarizeTool("Read", { file_path: path.join(os.homedir(), "dev", "x.ts") }), path.join("~", "dev", "x.ts"));
   assert.equal(summarizeTool("Read", { file_path: "/tmp/x.ts" }), "/tmp/x.ts");
 });
 
