@@ -98,6 +98,7 @@ Each agent gets a first name, given by the server and stored in `roster.json`, t
 
 - The **Terminal** button in a conversation, or a click on an agent's screen: the pane's output **in color**, read in ANSI and replayed in xterm.js with **the pane's real number of columns**.
 - A session Hameau doesn't drive (followed by its hooks only) is read-only: no reply box, no keys, no terminal.
+- A session started by an application that answers it ([`HAMEAU_HOST`](declare.md#your-application-starts-the-sessions-and-answers-them)) says where to answer, for example "in francois".
 
 ## Notifications
 
@@ -106,6 +107,8 @@ The browser notifies you when an agent becomes *blocked* or finishes, and the nu
 - "Turn on notifications" asks for permission, then sends a test notification;
 - "Notifications on": a click sends another test;
 - "Notifications off": a click explains how to allow them.
+
+A session with a host application never triggers a notification, a message or a sound: that application tells you.
 
 In the desktop app, the app asks macOS for permission and sends the notifications. While the macOS banner waits for an answer, the button says "Waiting for your answer…" and a box shows where to click ("Options" → "Allow"). If you refused, the box offers "Open Settings".
 

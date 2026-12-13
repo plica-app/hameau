@@ -111,7 +111,8 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
       },
     );
     req.on("error", reject);
-    req.end(payload);
+    // Bytes: with a string, Node would write the headers in UTF-8 too, and they are latin1 on the wire.
+    req.end(payload === undefined ? undefined : Buffer.from(payload));
   });
 }
 

@@ -137,7 +137,13 @@ export class Live {
       nameSubagents([...subagents.values()].flat(), Object.values(names));
       // Acting is free for everyone (HAM-18): only a session started outside a host Hameau drives is read-only.
       const agents = buildAgents({ raws, names, boards, metas, subagents, withTickets: readLinks().some((l) => l.direct) }).map((a) =>
-        a.caps.prompt ? a : { ...a, readOnly: "Session en lecture seule : lancée hors d'un hôte que Hameau pilote.", readOnlyCode: "host" as const },
+        a.caps.prompt
+          ? a
+          : {
+              ...a,
+              readOnly: a.host ? `Session en lecture seule : on lui répond dans ${a.host}.` : "Session en lecture seule : lancée hors d'un hôte que Hameau pilote.",
+              readOnlyCode: "host" as const,
+            },
       );
       this.set({
         protocol: PROTOCOL_VERSION,

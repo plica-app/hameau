@@ -130,7 +130,7 @@ export function ChatView({
     () => (lastBubble?.kind === "assistant" ? suggestReplies(lastBubble.text) : []),
     [lastBubble],
   );
-  const showReplies = replies.length > 0 && !pending.length && c.status !== "working" && c.status !== "blocked";
+  const showReplies = !c.host && replies.length > 0 && !pending.length && c.status !== "working" && c.status !== "blocked";
 
   return (
     <section className="chat" aria-label={t("chat.aria", { name: c.name })}>
@@ -142,7 +142,7 @@ export function ChatView({
             <FirstName c={c} onError={(m) => onToast(m, "error")} />
             <span className="chat-mission">{c.name}</span>
           </strong>
-          <span className="chat-status" data-status={c.status}>{STATUS_PHRASE[c.status]}</span>
+          <span className="chat-status" data-status={c.status}>{STATUS_PHRASE[c.status]}{c.host && ` · ${t("hosted.in", { host: c.host })}`}</span>
         </div>
         <span className="spacer" />
         {c.caps.terminal && <button type="button" className="ghost" onClick={onTerminal} title={t("chat.terminalTitle")}>{t("chat.terminal")}</button>}

@@ -1,0 +1,1 @@
+{ "session_id": "{{session}}", "hook_event_name": "SessionStart", "source": "resume", "cwd": "{{cwd}}", "transcript_path": "{{cwd}}/.no-transcript.jsonl" }

@@ -36,6 +36,20 @@ HAMEAU_ROLE=orchestrator HAMEAU_TEAM=acme claude
 HAMEAU_TEAM=acme HAMEAU_CONTROL=piloted HAMEAU_MISSION="Release 1.1" claude
 ```
 
+## Your application starts the sessions and answers them
+
+If your application shows Claude Code sessions in its own window and answers them there, set one more variable, `HAMEAU_HOST`, to its short name:
+
+```bash
+HAMEAU_HOST=francois claude -p "Fix the login test"
+```
+
+- The session stays visible between two turns, even if each turn is its own process, as *done*, with "to review" when files changed. It leaves after 30 minutes without news, 12 hours when it waits for you.
+- The Bureau says where to answer ("in francois"). It doesn't write to the session, even in herdr.
+- Hameau doesn't notify for it: your application does.
+
+It isn't a declaration: only the environment sets it, each event says it again, and it never leaves the machine. The exact rules are in [the spec](../spec/declarations.md#sessions-with-a-host-application).
+
 ## Along the way: the hameau command
 
 The `hameau` command is installed with the hooks in `~/.config/hameau/bin`, and linked from `~/.local/bin` when possible. Run it from inside the session itself: it reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every session.

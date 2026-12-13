@@ -193,13 +193,14 @@ test("nothing listens anywhere: the hook stays silent and fast, the command says
 
 test("the hook goes over the socket when it is there", async () => {
   const payload = JSON.stringify({ session_id: SESSION, hook_event_name: "PreToolUse" });
-  const r = await run(HOOK, [], { socket: true, tcp: true }, { HAMEAU_MISSION: "M" }, payload);
+  const r = await run(HOOK, [], { socket: true, tcp: true }, { HAMEAU_MISSION: "M", HAMEAU_HOST: "francois" }, payload);
   assert.deepEqual(
     r.seen.map((s) => s.via),
     ["socket"],
   );
   assert.equal(r.seen[0]!.raw, payload);
   assert.equal(r.seen[0]!.headers["x-hameau-mission"], "M");
+  assert.equal(r.seen[0]!.headers["x-hameau-host"], "francois");
   // When the event happened, for the daemon to put late events back in order (review A2): the
   // script's clock in nanoseconds where `date` has them, else whatever `date` printed (ignored).
   const at = String(r.seen[0]!.headers["x-hameau-at"] ?? "");
@@ -250,14 +251,15 @@ test("nothing but fixed options on curl's command line: values travel on stdin o
   assert.equal(cmd.code, 0, cmd.stderr);
   assert.equal(cmd.form!.get("title"), title, "the value still arrives whole");
   assert.equal(cmd.form!.get("field"), "Branche=feat/z");
-  const hook = await run(HOOK, [], { socket: true }, { PATH, HAMEAU_MISSION: "Titre caché\nx-hameau-team: injectée", HAMEAU_TEAM: "équipe-y" }, JSON.stringify({ session_id: SESSION, hook_event_name: "Stop" }));
+  const hook = await run(HOOK, [], { socket: true }, { PATH, HAMEAU_MISSION: "Titre caché\nx-hameau-team: injectée", HAMEAU_TEAM: "équipe-y", HAMEAU_HOST: "mon\r\nappli é" }, JSON.stringify({ session_id: SESSION, hook_event_name: "Stop" }));
   assert.equal(hook.seen[0]!.headers["x-hameau-mission"], Buffer.from("Titre cachéx-hameau-team: injectée").toString("latin1"), "line breaks removed: no header injection");
   assert.equal(hook.seen[0]!.headers["x-hameau-team"], Buffer.from("équipe-y").toString("latin1"));
+  assert.equal(hook.seen[0]!.headers["x-hameau-host"], Buffer.from("monappli é").toString("latin1"));
   const args = fs.readFileSync(argsLog, "utf8").split("\n").filter(Boolean);
   const fixed = new Set(["-s", "-m", "2", "3", "--connect-timeout", "1", "-o", "/dev/null", "-w", "\\n%{http_code}", "%{http_code}", "--unix-socket", "-X", "POST", "-H", "--data-binary", "@-", "@/dev/fd/3", "content-type: application/json", "content-type: application/x-www-form-urlencoded", "http://localhost/api/hook", "http://localhost/api/declare"]);
   const odd = args.filter((a) => !fixed.has(a) && !a.endsWith(".sock"));
   assert.deepEqual(odd, [], `unexpected curl arguments: ${odd.join(" | ")}`);
-  for (const v of [title, "équipe-y", "Branche", SESSION, "Titre caché"]) assert.ok(!args.some((a) => a.includes(v)), v);
+  for (const v of [title, "équipe-y", "Branche", SESSION, "Titre caché", "monappli"]) assert.ok(!args.some((a) => a.includes(v)), v);
 });
 
 test("link: asks the daemon over the socket, prints the code, waits for the link; values go on stdin", async () => {

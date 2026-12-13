@@ -307,6 +307,10 @@
             }
           ],
           "description": "Why it waits for a human and since when; null when it does not (piloted sessions never do)."
+        },
+        "host": {
+          "type": "string",
+          "description": "The application that starts this session and answers it (HAMEAU_HOST, \"francois\"), cleaned, at most 40 characters. Absent when there is none: never null, never empty. Not the terminal host (HameauState.host). Clients don't notify for such an agent. Local only: never published."
         }
       },
       "required": [

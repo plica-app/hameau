@@ -8,8 +8,12 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 ### Added
 
-- Spec 1.1 (declarations and local API), documents only for now: sessions with a host application (`HAMEAU_HOST`),
-  and the Windows transport, a named pipe with a mutual proof.
+- Protocol 1.1 (declarations and local API): sessions with a host application (`HAMEAU_HOST`), and the Windows
+  transport, a named pipe with a mutual proof.
+- Sessions with a host application: an application that starts Claude Code sessions and answers them sets
+  `HAMEAU_HOST`. Such a session stays visible between two turns, with its review, even though each turn is its own
+  process. The Bureau says where to answer it ("in francois") and shows no notification for it. Nothing changes
+  without the variable. The installed hook script is updated when the daemon starts.
 - The daemon starts on Windows: it listens on a named pipe, keeps its data folder closed to other accounts with
   access lists, and serves the Bureau. The hooks, the `hameau` command and the background service don't run there
   yet. Nothing changes on macOS and Linux.

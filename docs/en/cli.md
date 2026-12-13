@@ -126,7 +126,7 @@ All of Hameau's data lives in one folder, `HAMEAU_HOME`. Every file below derive
 | `HAMEAU_COSTS_SENT_FILE` | `$HAMEAU_HOME/costs-sent.json` |
 | `HAMEAU_UPLOADS` | `~/.cache/hameau/uploads` (attachments); `$HAMEAU_HOME/uploads` when `HAMEAU_HOME` is set |
 
-Declarations at launch use their own variables: `HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `HAMEAU_MANAGER`, `HAMEAU_MISSION`. See [Declare your workflow](declare.md#at-launch-environment-variables).
+Declarations at launch use their own variables: `HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `HAMEAU_MANAGER`, `HAMEAU_MISSION`. See [Declare your workflow](declare.md#at-launch-environment-variables). An application that starts sessions and answers them sets [`HAMEAU_HOST`](declare.md#your-application-starts-the-sessions-and-answers-them).
 
 The service, the hook script and the `hameau` command all read `HAMEAU_SOCKET` (or `HAMEAU_HOME`). If you change it for the service, set it in your Claude Code sessions' environment too.
 

@@ -125,7 +125,7 @@ The value:
 - **Each event says it again.** An accepted event of the main session sets the host from its header, and one
   without the header removes it. A session started by the application, then resumed in a plain terminal, goes back
   to the ordinary rules with its first event there. Subagent events and [late events](#late-events) leave it as it
-  is.
+  is (a subagent event sets it only for a session never seen).
 - It can't be declared otherwise: `DeclareRequest` doesn't change, and `host` in `POST /api/declare` is an unknown
   key, ignored. Only the process itself knows who started it. It isn't kept in `declarations.json`, and
   `hameau forget` doesn't clear it.
@@ -170,7 +170,7 @@ together. For a session with a host:
 
 - A `Stop` or `StopFailure` that arrives after the `SessionEnd` of its own turn **still finishes that turn**, even
   when `x-hameau-at` says it is older than the `SessionEnd`. It is dropped only if it is older than the turn's
-  opening.
+  opening, or comes from another process than the open turn's (it isn't that turn's).
 - After a `SessionEnd`, any other event is late if `x-hameau-at` says it is older, or, without that clock, if it has
   the `x-hameau-pid` of the process that ended. It is dropped. `SessionStart` and `UserPromptSubmit` without a clock
   are always accepted.

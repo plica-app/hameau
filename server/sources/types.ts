@@ -21,6 +21,8 @@ export interface RawAgent {
   activeAt: number | null;
   /** Why it waits for a human, as the hooks saw it (before control is considered). */
   wait?: { kind: WaitKind; since: number } | null;
+  /** The application that starts the session and answers it (HAMEAU_HOST); absent when there is none. */
+  host?: string;
 }
 
 export interface HireOptions {

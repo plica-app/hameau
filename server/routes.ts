@@ -175,9 +175,10 @@ async function choices({ app, res, url }: RouteContext) {
 
 function hook({ app, req, res, body }: RouteContext) {
   const h = req.headers;
-  let changed = ingestHook(body!, { agent: one(h["x-hameau-agent"]), pane: one(h["x-hameau-pane"]), pid: one(h["x-hameau-pid"]), at: one(h["x-hameau-at"]) });
-  // HAMEAU_* declarations set when the session was launched (headers are latin1: decode UTF-8).
+  // Headers are latin1: decode UTF-8.
   const utf8 = (v: string | string[] | undefined) => (one(v) ? Buffer.from(one(v)!, "latin1").toString("utf8") : undefined);
+  let changed = ingestHook(body!, { agent: one(h["x-hameau-agent"]), pane: one(h["x-hameau-pane"]), pid: one(h["x-hameau-pid"]), at: one(h["x-hameau-at"]), host: utf8(h["x-hameau-host"]) });
+  // HAMEAU_* declarations set when the session was launched.
   const env = {
     role: utf8(h["x-hameau-role"]),
     team: utf8(h["x-hameau-team"]),

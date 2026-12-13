@@ -24,7 +24,7 @@ before(async () => {
   const elsewhere = path.join(d.home, "private");
   fs.mkdirSync(elsewhere, { recursive: true });
   for (const name of ["SessionStart", "UserPromptSubmit", "PreToolUse"]) {
-    await request(d, "POST", "/api/hook", hookFixture(name, { session: SESSION, cwd }));
+    await request(d, "POST", "/api/hook", hookFixture(name, { session: SESSION, cwd }), { "x-hameau-host": "conformance-app" });
     await request(d, "POST", "/api/hook", hookFixture(name, { session: OUTSIDE, cwd: elsewhere }));
   }
   await request(d, "POST", "/api/declare", { session: SESSION, title: SECRET_TITLE, team: "client-x" });
@@ -59,7 +59,7 @@ test("publishing: valid buildings, only the agents in scope, nothing private", a
   assert.equal(building.name, "Atelier conformité");
   assert.equal(building.agents.length, 1, "the session outside ~/work is not published");
   for (const x of srv.received.filter((y) => y.method === "POST" && y.path.startsWith("/v1/"))) {
-    for (const leak of [SECRET_TITLE, "client-x", SESSION, OUTSIDE, cwd, d.home, "demo-137-dashboard", "npm test"]) {
+    for (const leak of [SECRET_TITLE, "client-x", SESSION, OUTSIDE, cwd, d.home, "demo-137-dashboard", "npm test", "conformance-app"]) {
       assert.ok(!x.body.includes(leak), `${x.path} leaks ${leak}`);
     }
   }

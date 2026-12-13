@@ -3,6 +3,7 @@
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { assertSchema, firstEvent, hookFixture, request, startDaemon, until, type Daemon } from "./lib.ts";
@@ -19,7 +20,7 @@ before(async () => {
 });
 after(() => d?.stop());
 
-type State = { protocol: string; agents: { id: string; sessionId: string | null; status: string; team: string | null; control: string; mission: { title: string; fields: [string, string][] } | null; source: string; wait?: { kind: string } | null }[] };
+type State = { protocol: string; agents: { id: string; sessionId: string | null; status: string; team: string | null; control: string; mission: { title: string; fields: [string, string][] } | null; source: string; wait?: { kind: string } | null; host?: string; first: string; readOnlyCode?: string; caps: { prompt: boolean; keys: boolean } }[] };
 const state = async () => {
   const r = await request(d, "GET", "/api/state");
   assert.equal(r.status, 200);
@@ -77,6 +78,55 @@ test("hooks: a session seen by its hooks only appears, read-only, and follows it
   await hook("PostToolUse");
   await hook("Stop");
   await until("done", async () => (await agentOf(SESSION))?.status === "done");
+});
+
+test("sessions with a host application: the turn counts, not the process", async (t) => {
+  const { protocol } = (await request(d, "GET", "/api/health")).json() as { protocol: string };
+  if (protocol === "1.0") return t.skip("added in protocol 1.1");
+  assert.ok(!("host" in (await agentOf(SESSION))!), "no host without x-hameau-host");
+  const session = "c0ffee00-0000-4000-8000-000000000003";
+  // UTF-8 bytes, as the hook script sends them.
+  const headers = { "x-hameau-host": Buffer.from(`  Éditeur\t${"x".repeat(60)}`).toString("latin1") };
+  const name = `Éditeur ${"x".repeat(32)}`;
+  const send = async (fixture: string, h = headers) => assert.equal((await request(d, "POST", "/api/hook", hookFixture(fixture, { session, cwd }), h)).status, 200);
+  const is = (status: string, wait: string | null) =>
+    until(`${status}, wait ${wait}`, async () => {
+      const a = await agentOf(session);
+      return a?.status === status && (a.wait?.kind ?? null) === wait ? a : null;
+    });
+
+  for (const f of ["SessionStart", "UserPromptSubmit", "PermissionRequest.edit"]) await send(f);
+  const asks = await is("blocked", "permission");
+  assert.equal(asks.host, name, "cleaned, 40 characters at most");
+  assert.deepEqual([asks.readOnlyCode, asks.caps.prompt, asks.caps.keys], ["host", false, false]);
+  for (const f of ["PostToolUse.edit", "Stop", "SessionEnd"]) await send(f);
+  const rests = await is("done", "review");
+
+  await send("SessionStart.resume");
+  await send("UserPromptSubmit");
+  const again = await is("working", null);
+  assert.deepEqual([again.id, again.first], [rests.id, rests.first], "the same agent");
+  await send("SessionEnd"); // no Stop: interrupted
+  await is("idle", null);
+
+  // Resumed in a plain terminal: an ordinary session, hidden at its end.
+  await send("SessionStart.resume", {} as typeof headers);
+  await until("no host any more", async () => {
+    const a = await agentOf(session);
+    return !!a && !("host" in a);
+  });
+  await send("SessionEnd", {} as typeof headers);
+  await until("hidden", async () => !(await agentOf(session)));
+});
+
+test("sessions with a host application: a killed turn doesn't stay at work", async (t) => {
+  const { protocol } = (await request(d, "GET", "/api/health")).json() as { protocol: string };
+  if (protocol === "1.0") return t.skip("added in protocol 1.1");
+  const session = "c0ffee00-0000-4000-8000-000000000004";
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  await request(d, "POST", "/api/hook", hookFixture("UserPromptSubmit", { session, cwd }), { "x-hameau-host": "francois", "x-hameau-pid": String(gone) });
+  await until("working", async () => (await agentOf(session))?.status === "working");
+  await until("idle once its process is known to be dead", async () => (await agentOf(session))?.status === "idle");
 });
 
 test("declarations by environment: the hook's x-hameau-* headers", async () => {

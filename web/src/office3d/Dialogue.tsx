@@ -197,6 +197,7 @@ export function Dialogue({ c, manager, prefill, onClose, onTerminal, onChat, onA
         <span>{c.name}</span>
         <em>
           {STATUS_PHRASE[c.status]}
+          {c.host && ` · ${t("hosted.in", { host: c.host })}`}
           {!c.pinned && `${t("dlg.session", { control: CONTROL_LABEL[c.control] })}${piloted && manager ? t("dlg.by", { first: manager.first }) : ""}`}
           {last ? ` · ${formatTime(last.ts)}` : ""}
         </em>

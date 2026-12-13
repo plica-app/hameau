@@ -59,7 +59,7 @@ function Row({ c, active, unread, onSelect }: { c: Contact; active: boolean; unr
   const last = c.meta?.last;
   const preview =
     c.status === "blocked"
-      ? STATUS_PHRASE.blocked
+      ? `${STATUS_PHRASE.blocked}${c.host ? ` ${t("hosted.in", { host: c.host })}` : ""}`
       : last
         ? `${last.kind === "user" ? t("convs.you") : ""}${last.text}`
         : c.meta?.hasTranscript === false

@@ -108,7 +108,7 @@ Le démon, le script de hook et la commande `hameau` lisent `HAMEAU_SOCKET` (ou 
 
 `npm run service:install` reporte dans le service launchd les variables `HAMEAU_HOME`, `HAMEAU_HTTP`, `HAMEAU_MISSIONS`, `HAMEAU_PIN_SPACE`, `HAMEAU_HIRE_SPACE`, `HAMEAU_CONFIG`, `HAMEAU_TOKEN_FILE`, `HAMEAU_SOCKET` et `HAMEAU_PORT` présentes au moment de l'installation.
 
-Les variables de déclaration (`HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `HAMEAU_MANAGER`, `HAMEAU_MISSION`) se posent dans l'environnement d'une session : voir [Brancher un flux agentique](declare.md#au-lancement--les-variables-denvironnement).
+Les variables de déclaration (`HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `HAMEAU_MANAGER`, `HAMEAU_MISSION`) se posent dans l'environnement d'une session : voir [Brancher un flux agentique](declare.md#au-lancement--les-variables-denvironnement). Une application qui lance des sessions et leur répond pose [`HAMEAU_HOST`](declare.md#ton-application-lance-les-sessions-et-leur-répond).
 
 ## Où sont copiés le hook et la commande
 

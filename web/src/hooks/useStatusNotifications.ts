@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Agent, AgentStatus } from "../../../shared/protocol.ts";
+import type { Agent } from "../../../shared/protocol.ts";
 import { askApp, inDesktopApp, onAppPermission, type NotifPermission } from "../desktopApp.ts";
 import { t } from "../i18n.ts";
+import { statusNews, type Statuses } from "../statusNews.ts";
 
 export type { NotifPermission };
 
@@ -9,7 +10,8 @@ const browserPermission = (): NotifPermission => ("Notification" in window ? Not
 
 /**
  * Fires a notification when an agent becomes blocked, or finishes after working.
- * System notification when the tab is hidden, in-page toast otherwise.
+ * System notification when the tab is hidden, in-page toast otherwise. Neither for a session with a
+ * host application: that application tells the person (statusNews.ts).
  *
  * In the desktop app the web view cannot show system notifications: the app asks macOS for the
  * permission, sends the trial notification and notifies blocked agents itself; the page only
@@ -22,7 +24,7 @@ export function useStatusNotifications(
 ) {
   const desktop = inDesktopApp();
   const [permission, setPermission] = useState<NotifPermission | null>(() => (desktop ? null : browserPermission()));
-  const prev = useRef<Map<string, AgentStatus> | null>(null);
+  const prev = useRef<Statuses | null>(null);
 
   useEffect(() => {
     if (desktop) {
@@ -38,16 +40,10 @@ export function useStatusNotifications(
 
   useEffect(() => {
     if (!agents) return;
-    const next = new Map<string, AgentStatus>();
-    for (const a of agents) {
-      const s = a.status;
-      next.set(a.id, s);
-      const before = prev.current?.get(a.id);
-      if (!before || before === s) continue;
-      if (s !== "blocked" && !(s === "done" && before === "working")) continue;
-
+    const { news, next } = statusNews(prev.current, agents);
+    for (const a of news) {
       const who = `${a.first} (${a.name})`;
-      const title = s === "blocked" ? t("notif.blocked", { who }) : t("notif.done", { who });
+      const title = a.status === "blocked" ? t("notif.blocked", { who }) : t("notif.done", { who });
       if (!desktop && permission === "granted" && document.hidden) {
         const n = new Notification(title, { body: a.place ?? a.subtitle, tag: a.id });
         n.onclick = () => {

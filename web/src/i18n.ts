@@ -284,6 +284,10 @@ const fr = {
   "err.fileType": "type de fichier non accepté : {name}",
   "err.codeExpired": "code expiré, recommence",
   "err.configUnreadable": "{path} n'est pas un objet JSON valide : le fichier est laissé tel quel, corrige-le pour enregistrer ce réglage",
+  "hosted.in": "dans {host}",
+  "hosted.reply": "Réponds dans {host} : cette session y a été lancée, Hameau la montre sans lui écrire.",
+  "hosted.screen": "Écran non lisible depuis Hameau : cette session se suit dans {host}.",
+  "info.app": "Application",
   "readonly.host": "Session en lecture seule : lancée hors d'un hôte que Hameau pilote.",
 
   // --- 3D office
@@ -686,6 +690,10 @@ const en: Record<Key, Entry> = {
   "err.fileType": "file type not accepted: {name}",
   "err.codeExpired": "code expired, try again",
   "err.configUnreadable": "{path} is not a valid JSON object: the file is left as it is, fix it to save this setting",
+  "hosted.in": "in {host}",
+  "hosted.reply": "Reply in {host}: this session was started there, Hameau shows it and doesn't write to it.",
+  "hosted.screen": "This screen can't be read from Hameau: follow this session in {host}.",
+  "info.app": "Application",
   "readonly.host": "Read-only session: started outside a host Hameau drives.",
 
   "o3.unavailable": "3D unavailable: {error}",

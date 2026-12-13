@@ -74,7 +74,7 @@ export function Bubbles({ engine, tick, contacts, unread, selected, onOpen, host
           className="o3-status"
           data-kind={kind}
           onClick={() => onOpen(c.id)}
-          title={kind === "ask" ? tr("bubble.ask", { first: c.first }) : tr("bubble.msg", { first: c.first })}
+          title={kind === "ask" ? `${tr("bubble.ask", { first: c.first })}${c.host ? ` ${tr("hosted.in", { host: c.host })}` : ""}` : tr("bubble.msg", { first: c.first })}
         >
           {kind === "ask" ? "!" : "💬"}
         </button>,

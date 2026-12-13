@@ -12,7 +12,19 @@ import type { Scope } from "./scope.ts";
  * A field or a route added: minor. A field or a route removed, renamed or changed in meaning: major.
  * See docs/spec/README.md, "Versions".
  */
-export const PROTOCOL_VERSION = "1.0";
+export const PROTOCOL_VERSION = "1.1";
+
+/** Sessions with a host application (HAMEAU_HOST): docs/spec/declarations.md. */
+export const HOSTED = {
+  /** Longest name kept, in characters. */
+  maxName: 40,
+  /** Shown this long without an event while it waits for a review or an answer. */
+  waitingMs: 12 * 3600_000,
+  /** Shown this long without an event otherwise. */
+  quietMs: 30 * 60_000,
+  /** A dead process is believed after this long without an event. */
+  deadGraceMs: 5_000,
+} as const;
 
 /** GET /api/health: open to anyone on the machine, says nothing private. */
 export interface HealthResponse {
@@ -94,6 +106,12 @@ export interface Agent {
   tickets?: string[];
   /** Why it waits for a human and since when; null when it does not (piloted sessions never do). */
   wait?: { kind: WaitKind; since: number } | null;
+  /**
+   * The application that starts this session and answers it (HAMEAU_HOST, "francois"), cleaned, at most
+   * 40 characters. Absent when there is none: never null, never empty. Not the terminal host
+   * (HameauState.host). Clients don't notify for such an agent. Local only: never published.
+   */
+  host?: string;
 }
 
 /** Why a session waits for a human: a permission, a decision (question, plan), a review of its work. */

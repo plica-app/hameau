@@ -56,6 +56,7 @@ export function InfoPanel({ contact: c, onTerminal, onFocus, activity, onCloseAc
       <section className="info-section">
         <h4>{t("info.sessionTitle")}</h4>
         <dl>
+          {c.host && <div><dt>{t("info.app")}</dt><dd>{c.host}</dd></div>}
           {c.place && <div><dt>{t("info.place")}</dt><dd>{c.place}</dd></div>}
           {c.cwd && <div><dt>{t("info.folder")}</dt><dd className="mono">{shortPath(c.cwd)}</dd></div>}
           <div><dt>{t("info.source")}</dt><dd>{c.source === "herdr" ? "herdr" : t("info.hooks")}</dd></div>
