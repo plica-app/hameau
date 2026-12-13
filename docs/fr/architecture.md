@@ -47,9 +47,13 @@ server/account.ts      le compte tel que le serveur relié le décrit (GET /v1/m
 server/costs.ts        consommation et temps actif par ticket et par jour (lus dans les transcripts), envoi au serveur
 server/prices.ts       grille de prix des modèles Claude (un seul fichier, datée et sourcée)
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate, uninstall
+server/sources/windows-install.ts  Windows : l'entrée du hook, les copies installées, la commande dans le PATH
 hooks/hameau-hook.sh   le hook appelé par Claude Code
+hooks/hameau-hook.mjs  Windows : le même hook
 hooks/pipe-client.mjs  Windows : joindre le démon depuis un outil (sans dépendance, types dans pipe-client.d.mts)
 hooks/hameau           la commande hameau (mission, forget, whoami, open, status, link)
+hooks/hameau.mjs       Windows : la même commande (lancée par hameau.cmd, ou hameau-gitbash dans Git Bash)
+hooks/open-page.mjs    Windows : ouvre le Bureau par une page privée
 scripts/service.sh     installation des agents launchd (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schema générés depuis shared/protocol.ts (spec:gen, spec:check)
 scripts/licenses.ts    licences autorisées pour les dépendances de production

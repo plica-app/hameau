@@ -51,9 +51,13 @@ server/prices.ts       Claude model prices (one file, dated and sourced)
 server/errors.ts       errors with a stable code the interface translates
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate
 server/uninstall.ts    npm run uninstall
+server/sources/windows-install.ts  Windows: the hook entry, the installed copies, the command in the PATH
 hooks/hameau-hook.sh   the hook Claude Code calls
+hooks/hameau-hook.mjs  Windows: the same hook
 hooks/pipe-client.mjs  Windows: reaching the daemon from a tool (no dependency, types in pipe-client.d.mts)
 hooks/hameau           the hameau command
+hooks/hameau.mjs       Windows: the same command (started by hameau.cmd, or hameau-gitbash in Git Bash)
+hooks/open-page.mjs    Windows: opens the Bureau through a private page
 scripts/service.sh     launchd agents (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schemas generated from shared/protocol.ts (spec:gen, spec:check)
 scripts/licenses.ts    production dependencies' licenses against an allow-list

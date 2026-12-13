@@ -141,7 +141,20 @@ The service, the hook script and the `hameau` command all read `HAMEAU_SOCKET` (
 | The hook script (`hooks/hameau-hook.sh`) | `$HAMEAU_HOME/hooks/hameau-hook.sh` |
 | The `hameau` command (`hooks/hameau`) | `$HAMEAU_HOME/bin/hameau`, linked from `~/.local/bin/hameau` when that is free and writable |
 
+Windows gets its own files, see [On Windows](#on-windows).
+
 Reinstalling is safe: Hameau's entries in `settings.json` are replaced, not added a second time. The daemon rewrites both copies from the repository's version each time it starts.
+
+## On Windows
+
+The same subcommands, options and exit codes, through the [pipe](security.md#under-windows-a-pipe-and-a-mutual-proof) instead of the socket. What differs:
+
+- **Claude Code 2.1.139 or later** is needed: Hameau's entry in `settings.json` gives the full path of Node and of the script in `args`, so Claude Code starts it without a shell, with or without Git Bash, whatever is in the path. If you move or remove that Node, the Bureau and `hameau status` say the hook is outdated: run `npm run hooks:install` again.
+- **Copies**: `$HAMEAU_HOME\hooks\hameau-hook.mjs`, and in `$HAMEAU_HOME\bin`, `hameau.cmd` (cmd, PowerShell, other programs) and `hameau` (Git Bash, the shell Claude uses), which both run `hameau.mjs` with the `node` of your `PATH`.
+- **The `PATH`**: when `~\.local\bin` is in it (Claude Code's own installer puts itself there) and holds no other `hameau`, two small files there run the command. Otherwise the install prints the folder to add to your `PATH`: Windows settings, "Edit environment variables for your account", `Path`. Hameau never changes your `PATH` itself. `where hameau` tells whether it is found.
+- **Through `hameau.cmd`**, cmd reads the line first: it replaces `%NAME%` by the variable and stops at a line break. A program that passes free text should run `node %USERPROFILE%\.config\hameau\bin\hameau.mjs mission --title …` without a shell.
+- **`hameau open`** writes its page next to `hameau.sock`, a folder closed to other accounts, and not in the temporary folder.
+- **`npm run uninstall`** refuses to go on while the daemon runs: stop it first.
 
 ## Dev mode
 

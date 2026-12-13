@@ -216,3 +216,23 @@ test("sessions are shown from ~\\, with their folder's name, one group per folde
     assert.deepEqual([r.status, r.json.code], [400, "scopeFolder"]);
   }
 });
+
+test("the installed hook and command, against the real daemon; old copies are replaced at its start", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  execFileSync(process.execPath, [path.join(ROOT, "server", "cli.ts"), "hooks", "install"], { env: s.env, stdio: "pipe" });
+  const copy = path.join(s.data, "hooks", "hameau-hook.mjs");
+  fs.writeFileSync(copy, "// an older version");
+  const d = await start(s.env);
+  assert.equal(d.proc.exitCode, null, d.out());
+  assert.ok(d.out().includes(`copie mise à jour depuis le dépôt : ${copy}`), d.out());
+  const { command, args } = JSON.parse(fs.readFileSync(s.env.CLAUDE_SETTINGS!, "utf8")).hooks.UserPromptSubmit[0].hooks[0] as { command: string; args: string[] };
+  const session = "0000000a-0000-4000-8000-000000000000";
+  execFileSync(command, args, { env: { ...s.env, HAMEAU_HOST: "francois", HAMEAU_MISSION: "Été 🎉" }, input: JSON.stringify({ session_id: session, hook_event_name: "UserPromptSubmit", cwd: s.profile }) });
+  type Shown = { sessionId: string; status: string; host?: string; mission: { title?: string } | null };
+  let agent: Shown | undefined;
+  for (let i = 0; i < 100 && !agent; i++, await sleep(50)) agent = ((await ask(s.sock, "GET", "/api/state")).json.agents as Shown[]).find((a) => a.sessionId === session);
+  assert.deepEqual([agent?.status, agent?.host, agent?.mission?.title], ["working", "francois", "Été 🎉"]);
+  const out = execFileSync(`"${path.join(s.data, "bin", "hameau.cmd")}" status --json`, { env: s.env, shell: path.join(process.env.SystemRoot!, "System32", "cmd.exe") }).toString();
+  const status = JSON.parse(out) as { hooks: { installed: boolean; outdated: boolean }; agents: { total: number } };
+  assert.deepEqual([status.hooks.installed, status.hooks.outdated, status.agents.total], [true, false, 1]);
+});

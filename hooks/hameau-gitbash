@@ -1,0 +1,10 @@
+#!/bin/sh
+# hameau, under Windows, for Git Bash (the shell Claude Code gives to Claude): it finds no .cmd by
+# its bare name. Runs hameau.mjs, next to this file. macOS and Linux use the `hameau` script instead.
+dir="$(cd "$(dirname "$0")" && pwd -W)" || exit 1
+case "${1:-}" in
+  # Folders: Git Bash's own spelling (/e/projects) becomes E:/projects on the way.
+  link) exec node "$dir/hameau.mjs" "$@" ;;
+  # Texts: a title such as "/login fails" stays as it is.
+  *) MSYS2_ARG_CONV_EXCL='*' MSYS_NO_PATHCONV=1 exec node "$dir/hameau.mjs" "$@" ;;
+esac

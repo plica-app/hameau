@@ -3,7 +3,8 @@
 //
 // What it removes, in this order (the service first: a running daemon would recreate its files):
 // the launchd agents, Hameau's hooks in ~/.claude/settings.json (the other hooks stay) and the
-// backups it made of that file, the `hameau` link in ~/.local/bin (only if it points to our copy),
+// backups it made of that file, the `hameau` link in ~/.local/bin (only if it points to our copy;
+// under Windows, the two files that take its place),
 // the data folder (HAMEAU_HOME) and the files placed outside it by their own variable, the uploads,
 // the dev folder, the logs. Never the checkout itself, never herdr, never ~/.claude/projects.
 
@@ -12,7 +13,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hameauHome, paths } from "./paths.ts";
+import { WINDOWS } from "./private.ts";
 import { COMMAND, SETTINGS_FILE, hooksInstalled, uninstallHooks } from "./sources/install.ts";
+import { windowsLinks } from "./sources/windows-install.ts";
 
 export type Step =
   | { kind: "service"; label: string; plists: string[]; script: string }
@@ -41,6 +44,7 @@ export function uninstallPlan(root: string): Step[] {
   const link = path.join(home, ".local", "bin", "hameau");
   const st = fs.lstatSync(link, { throwIfNoEntry: false });
   if (st?.isSymbolicLink() && path.resolve(path.dirname(link), fs.readlinkSync(link)) === COMMAND) steps.push({ kind: "remove", label: "lien de la commande hameau", path: link });
+  if (WINDOWS) for (const f of windowsLinks(COMMAND)) steps.push({ kind: "remove", label: "renvoi vers la commande hameau", path: f });
 
   const data = hameauHome();
   const removed = new Set<string>();
@@ -73,7 +77,8 @@ export function runUninstall(steps: Step[], log: (m: string) => void = console.l
     try {
       if (s.kind === "service") execFileSync("zsh", [s.script, "uninstall"], { stdio: "inherit" });
       else if (s.kind === "hooks") uninstallHooks(s.file);
-      else fs.rmSync(s.path, { recursive: true, force: true });
+      // Windows refuses to remove a file while another process has it open: tried again for a moment.
+      else fs.rmSync(s.path, { recursive: true, force: true, maxRetries: WINDOWS ? 5 : 0 });
       log(`retiré : ${s.kind === "remove" ? s.path : s.label}`);
     } catch (e) {
       failed++;

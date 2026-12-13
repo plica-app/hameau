@@ -14,7 +14,7 @@ Dans l'ordre, et seulement ce qui existe :
 
 1. les services launchd `local.hameau` et `local.herdr.server` (comme `npm run service:uninstall` ; le serveur herdr déjà lancé continue de tourner) ;
 2. les hooks de Hameau dans `~/.claude/settings.json` (`CLAUDE_SETTINGS`), les autres hooks restent, et les sauvegardes `settings.json.hameau-backup-*` faites à chaque installation ;
-3. le lien `~/.local/bin/hameau`, seulement s'il pointe vers la copie de Hameau ;
+3. le lien `~/.local/bin/hameau`, seulement s'il pointe vers la copie de Hameau (sous Windows, les fichiers `hameau.cmd` et `hameau` qui le remplacent) ;
 4. le dossier de données (`HAMEAU_HOME`, par défaut `~/.config/hameau` : jeton, socket, liaisons aux serveurs d'équipe, prénoms, déclarations, `account.json`, copies du hook et de la commande) et les fichiers placés ailleurs par leur propre variable ;
 5. les pièces jointes (`~/.cache/hameau`), le dossier du mode dev (`~/.config/hameau-dev`), les journaux (`~/Library/Logs/hameau`).
 

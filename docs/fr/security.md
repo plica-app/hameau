@@ -19,7 +19,7 @@ Le démon écoute sur `127.0.0.1:7420` (et `[::1]:7420`) pour le navigateur, et 
 
 ## Sous Windows : un pipe et une preuve mutuelle
 
-*Le démon suit ces règles depuis la version qui suit la 0.6.0, laquelle ne démarre pas sous Windows. Le hook et la commande `hameau` n'y tournent pas encore.*
+*Le démon, le hook et la commande `hameau` suivent ces règles depuis la version qui suit la 0.6.0, laquelle ne tourne pas sous Windows.*
 
 Node ne sait pas ouvrir de socket Unix sous Windows : le démon y écoute sur un named pipe. Aucun dossier ne protège le nom d'un pipe : n'importe quel compte peut le voir, et le prendre quand le démon est arrêté. Le démon et chaque outil **se prouvent donc l'un à l'autre qu'ils savent lire le même fichier privé**, avant d'envoyer quoi que ce soit d'autre :
 

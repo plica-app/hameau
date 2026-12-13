@@ -247,7 +247,7 @@ Known limits:
 | Two instances, two folders (`HAMEAU_HOME`) | Two files, two names, two keys: they don't see each other. Their TCP ports must differ, or be off |
 | Daemon restarted while a hook is running | The hook has the old name or key: it drops that event. The next one reads the new file |
 | Token rotated | Nothing changes on the pipe: the key is separate |
-| The POSIX hook script run under Windows (Git Bash) | It looks for a real socket, finds a regular file, and drops the event |
+| The POSIX hook script run under Windows (Git Bash) | It looks for a real socket, finds a regular file, and drops the event. The daemon reports it as an outdated hook |
 
 Edge cases of sessions (interrupted turn, resumed session, session also in herdr) are in
 [Declarations](declarations.md#edge-cases-of-a-session-with-a-host).
@@ -366,8 +366,9 @@ others. Optional headers:
 | `x-hameau-role`, `-team`, `-control`, `-manager`, `-mission` | [Declarations](declarations.md#1-the-environment-at-launch) from the environment |
 | `x-hameau-host` | *1.1.* The application that starts the session and answers it (`HAMEAU_HOST`), UTF-8 bytes with line breaks removed. It changes what `SessionEnd`, `SessionStart` and a dead process do: see [Declarations](declarations.md#sessions-with-a-host-application) |
 
-`hooks/hameau-hook.sh` is the reference sender: it never blocks Claude Code (2 s cap, in the background, always
-exits 0) and only ever uses the socket.
+`hooks/hameau-hook.sh` is the reference sender, and `hooks/hameau-hook.mjs` is the same one for Windows: they never
+block Claude Code (2 s cap, in the background, always exit 0) and only ever use the socket. Claude Code gives its
+process id to a hook in `CLAUDE_PID`, under Windows too. Header values are UTF-8 bytes; an empty one is not sent.
 
 ## Actions
 

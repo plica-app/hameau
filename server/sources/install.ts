@@ -1,11 +1,14 @@
 // Installation of Hameau's hooks in ~/.claude/settings.json, and of the `hameau` command.
-// Other tools' hooks and every other setting are kept as they are.
+// Other tools' hooks and every other setting are kept as they are. macOS and Linux run the sh scripts;
+// what Windows runs instead is in windows-install.ts.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readJsonCached, readTextCached, writeFileAtomic } from "../files.ts";
 import { paths } from "../paths.ts";
+import { WINDOWS } from "../private.ts";
+import { WINDOWS_HOOK, installWindowsCopies, linkWindowsCommand, refreshWindowsCopies, windowsHook, windowsHookOutdated } from "./windows-install.ts";
 
 export const HOOK_EVENTS = [
   "SessionStart",
@@ -28,14 +31,15 @@ export const SETTINGS_FILE = process.env.CLAUDE_SETTINGS || path.join(os.homedir
 
 interface HookEntry {
   matcher?: string;
-  /** `command` is absent from prompt and agent hooks. */
-  hooks?: { type: string; command?: string; timeout?: number; async?: boolean }[];
+  /** `command` is absent from prompt and agent hooks. `args`: started without a shell. */
+  hooks?: { type: string; command?: string; args?: string[]; timeout?: number; async?: boolean }[];
 }
 type Settings = { hooks?: Record<string, HookEntry[]> } & Record<string, unknown>;
 
 function readSettings(file: string): Settings {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as Settings;
+    // Some Windows editors put a byte order mark first.
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Settings;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw new Error(`${file} illisible : ${(e as Error).message}`);
@@ -44,10 +48,23 @@ function readSettings(file: string): Settings {
 
 /** Asked at every refresh: settings.json is read again only when it changed (server/files.ts). */
 export function hooksInstalled(file = SETTINGS_FILE): boolean {
-  return readTextCached(file)?.includes(MARK) ?? false;
+  const text = readTextCached(file);
+  return !!text && (text.includes(MARK) || text.includes(WINDOWS_HOOK));
 }
 
-const isOurs = (h: unknown) => typeof (h as { command?: unknown } | null)?.command === "string" && (h as { command: string }).command.includes(MARK);
+/** The script a hook of ours runs (the sh one, or the Windows one, in `args`), or null if it isn't ours. */
+function ourScript(h: unknown): string | null {
+  const { command, args } = (h ?? {}) as { command?: unknown; args?: unknown };
+  if (typeof command !== "string") return null;
+  if (command.includes(MARK)) {
+    // The quoted script path ('/a/b/hameau-hook.sh', quotes escaped as '\'').
+    const cmd = command.trim();
+    return cmd.startsWith("'") && cmd.endsWith("'") ? cmd.slice(1, -1).replace(/'\\''/g, "'") : cmd;
+  }
+  const script = Array.isArray(args) ? args.find((a) => typeof a === "string" && /[^\\/]*$/.exec(a)![0] === WINDOWS_HOOK) : undefined;
+  return (script as string | undefined) ?? null;
+}
+const isOurs = (h: unknown) => ourScript(h) !== null;
 
 /** Removes Hameau's entries, keeping everything else (other tools' hooks included, even malformed). */
 function strip(settings: Settings): Settings {
@@ -55,16 +72,17 @@ function strip(settings: Settings): Settings {
   for (const [event, entries] of Object.entries(hooks)) {
     if (!Array.isArray(entries)) continue; // not ours to fix
     const kept = entries
-      .map((e) => (e && Array.isArray(e.hooks) ? { ...e, hooks: e.hooks.filter((h) => !isOurs(h)) } : e))
-      .filter((e) => !e || !Array.isArray(e.hooks) || e.hooks.length);
-    if (kept.length) hooks[event] = kept;
+      .map((e) => (e && Array.isArray(e.hooks) && e.hooks.some(isOurs) ? { ...e, hooks: e.hooks.filter((h) => !isOurs(h)) } : e))
+      // Only what removing ours emptied: an entry of someone else's that was already empty stays.
+      .filter((e, i) => e === entries[i] || e.hooks!.length);
+    if (kept.length || !entries.length) hooks[event] = kept;
     else delete hooks[event];
   }
   return { ...settings, hooks };
 }
 
 /** The `hameau` command (declarations), next to the hook, and linked from ~/.local/bin if free. */
-export const COMMAND = path.join(paths.bin(), "hameau");
+export const COMMAND = path.join(paths.bin(), WINDOWS ? "hameau.cmd" : "hameau");
 
 function installCommand(source: string) {
   if (!fs.existsSync(source)) return;
@@ -82,24 +100,30 @@ function installCommand(source: string) {
 }
 
 /** Where the hook script is copied: stable even when the app or the checkout moves. */
-export const HOOK_SCRIPT = path.join(paths.hooks(), MARK);
+export const HOOK_SCRIPT = path.join(paths.hooks(), WINDOWS ? WINDOWS_HOOK : MARK);
 
 /**
  * Copies the hook script to HOOK_SCRIPT and adds (or refreshes) Hameau's hooks pointing at it;
- * returns the backup file path.
+ * returns the backup file path. `source`: hooks/hameau-hook.sh in the repository; Windows takes its
+ * own files from the same folder.
  */
 export function installHooks(source: string, file = SETTINGS_FILE): string {
-  writeFileAtomic(HOOK_SCRIPT, fs.readFileSync(source), { mode: 0o755, force: true });
-  installCommand(path.join(path.dirname(source), "hameau"));
+  if (WINDOWS) {
+    installWindowsCopies(path.dirname(source), { hook: HOOK_SCRIPT, command: COMMAND });
+    linkWindowsCommand(COMMAND);
+  } else {
+    writeFileAtomic(HOOK_SCRIPT, fs.readFileSync(source), { mode: 0o755, force: true });
+    installCommand(path.join(path.dirname(source), "hameau"));
+  }
   const script = HOOK_SCRIPT;
   const original = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "{}\n";
   const settings = strip(readSettings(file));
   settings.hooks ??= {};
-  const command = `'${script.replace(/'/g, "'\\''")}'`;
+  const hook = WINDOWS ? windowsHook(script) : { type: "command", command: `'${script.replace(/'/g, "'\\''")}'`, timeout: 5, async: true };
   for (const event of HOOK_EVENTS) {
     const entries = (settings.hooks[event] ??= []);
     if (!Array.isArray(entries)) throw new Error(`${file} : hooks.${event} n'est pas une liste, corrige-le avant d'installer`);
-    entries.push({ hooks: [{ type: "command", command, timeout: 5, async: true }] });
+    entries.push({ hooks: [hook] });
   }
   const backup = `${file}.hameau-backup-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -120,8 +144,8 @@ function writeAtomic(file: string, data: unknown) {
   writeFileAtomic(file, JSON.stringify(data, null, 2) + "\n");
 }
 
-/** What a hook script or `hameau` command that talks to the daemon over its Unix socket contains. */
-export const SOCKET_MARK = "--unix-socket";
+/** What a hook script that talks to the daemon over its Unix socket (Windows: its pipe) contains. */
+export const SOCKET_MARK = WINDOWS ? "pipe-client.mjs" : "--unix-socket";
 
 /**
  * The daemon-managed copies of the hook script and of the `hameau` command are always rewritten from
@@ -130,6 +154,7 @@ export const SOCKET_MARK = "--unix-socket";
  * the user's choice); ~/.claude/settings.json is never touched. Returns the files rewritten.
  */
 export function refreshInstalledCopies(sourceDir: string, targets = { hook: HOOK_SCRIPT, command: COMMAND }): string[] {
+  if (WINDOWS) return refreshWindowsCopies(sourceDir, targets);
   const done: string[] = [];
   for (const [target, name] of [
     [targets.hook, MARK],
@@ -154,28 +179,30 @@ export function refreshInstalledCopies(sourceDir: string, targets = { hook: HOOK
 
 /**
  * Hook scripts that ~/.claude/settings.json runs and that don't use the socket (an older version,
- * or a copy somewhere else than HOOK_SCRIPT): the settings say to reinstall the hooks. Read from the
- * user's own files, so no other account can turn the warning on or off.
+ * or a copy somewhere else than HOOK_SCRIPT), or that can't run on this system (settings.json shared
+ * between machines): the settings say to reinstall the hooks. Read from the user's own files, so no
+ * other account can turn the warning on or off.
  */
 export function outdatedHookScripts(file = SETTINGS_FILE): string[] {
   // At every refresh too: parsed once per version of the file.
   const settings = readJsonCached(file);
   const hooks = (settings as Settings | null)?.hooks;
   if (!hooks || typeof hooks !== "object") return [];
-  const scripts = new Set<string>();
+  /** Each script, and the program that runs it. */
+  const scripts = new Map<string, string>();
   for (const entries of Object.values(hooks)) {
     if (!Array.isArray(entries)) continue;
     for (const e of entries) {
       for (const h of Array.isArray(e?.hooks) ? e.hooks : []) {
-        if (!isOurs(h)) continue;
-        // Our command is the quoted script path ('/a/b/hameau-hook.sh', quotes escaped as '\'').
-        const cmd = (h as { command: string }).command.trim();
-        scripts.add(cmd.startsWith("'") && cmd.endsWith("'") ? cmd.slice(1, -1).replace(/'\\''/g, "'") : cmd);
+        const script = ourScript(h);
+        if (script !== null) scripts.set(script, (h as { command: string }).command);
       }
     }
   }
-  return [...scripts].filter((f) => {
+  return [...scripts.keys()].filter((f) => {
     try {
+      if (WINDOWS) return windowsHookOutdated(scripts.get(f)!, f);
+      if (f.endsWith(WINDOWS_HOOK)) return true;
       const text = readTextCached(f);
       return text !== null && !text.includes(SOCKET_MARK);
     } catch {

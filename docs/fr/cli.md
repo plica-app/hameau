@@ -115,7 +115,20 @@ Les variables de déclaration (`HAMEAU_ROLE`, `HAMEAU_TEAM`, `HAMEAU_CONTROL`, `
 - Le script de hook : `$HAMEAU_HOME/hooks/hameau-hook.sh` (par défaut `~/.config/hameau/hooks/`), un emplacement stable même si le dépôt bouge.
 - La commande : `$HAMEAU_HOME/bin/hameau`, liée depuis `~/.local/bin/hameau` si cette place est libre. Si un autre `hameau` y est déjà, il est laissé tel quel et la commande reste dans `~/.config/hameau/bin`.
 
+Windows a ses propres fichiers, voir [Sous Windows](#sous-windows).
+
 Réinstaller est sans risque : les entrées de Hameau dans `settings.json` sont remplacées, pas ajoutées une seconde fois. À son démarrage, le démon réécrit ses copies depuis la version du dépôt. Si `settings.json` lance encore un vieux script ailleurs, les réglages du Bureau le signalent et `npm run hooks:install` règle la question.
+
+## Sous Windows
+
+Les mêmes sous-commandes, options et codes de sortie, par le [pipe](security.md#sous-windows--un-pipe-et-une-preuve-mutuelle) au lieu du socket. Ce qui change :
+
+- **Claude Code 2.1.139 ou plus récent** est nécessaire : l'entrée de Hameau dans `settings.json` donne le chemin complet de Node, et celui du script dans `args`. Claude Code le lance donc sans shell, avec ou sans Git Bash, quels que soient les caractères du chemin. Si ce Node est déplacé ou retiré, le Bureau et `hameau status` signalent un script ancien : relance `npm run hooks:install`.
+- **Les copies** : `$HAMEAU_HOME\hooks\hameau-hook.mjs`, et dans `$HAMEAU_HOME\bin`, `hameau.cmd` (cmd, PowerShell, autres programmes) et `hameau` (Git Bash, le shell qu'utilise Claude), qui lancent tous deux `hameau.mjs` avec le `node` de ton `PATH`.
+- **Le `PATH`** : quand `~\.local\bin` y est (l'installeur de Claude Code s'y met lui-même) et ne contient pas d'autre `hameau`, deux petits fichiers y renvoient vers la commande. Sinon, l'installation affiche le dossier à ajouter à ton `PATH` : Paramètres Windows, « Modifier les variables d'environnement pour votre compte », `Path`. Hameau ne modifie jamais ton `PATH`. `where hameau` dit si la commande est trouvée.
+- **Par `hameau.cmd`**, cmd lit la ligne d'abord : il remplace `%NOM%` par la variable et s'arrête à un saut de ligne. Un programme qui passe du texte libre devrait lancer `node %USERPROFILE%\.config\hameau\bin\hameau.mjs mission --title …` sans shell.
+- **`hameau open`** écrit sa page à côté de `hameau.sock`, dans un dossier fermé aux autres comptes, et non dans le dossier temporaire.
+- **`npm run uninstall`** refuse de continuer tant que le démon tourne : arrête-le d'abord.
 
 ## Le mode dev
 

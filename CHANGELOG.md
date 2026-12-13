@@ -15,14 +15,20 @@ see [docs/spec/README.md](docs/spec/README.md).
   process. The Bureau says where to answer it ("in francois") and shows no notification for it. Nothing changes
   without the variable. The installed hook script is updated when the daemon starts.
 - The daemon starts on Windows: it listens on a named pipe, keeps its data folder closed to other accounts with
-  access lists, and serves the Bureau. The hooks, the `hameau` command and the background service don't run there
-  yet. Nothing changes on macOS and Linux.
+  access lists, and serves the Bureau. The background service doesn't run there yet. Nothing changes on macOS and
+  Linux.
+- The hook and the `hameau` command run on Windows, without `sh` nor `curl`: `npm run hooks:install` writes an entry
+  Claude Code (2.1.139 or later) starts without a shell, and installs `hameau.cmd`, found in the `PATH` through
+  `~\.local\bin` when that folder is in it; otherwise the install says which folder to add. `npm run open`,
+  `npm run status` and `npm run uninstall` work there too.
 - Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
   and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
   `scopeFolder`, and never published.
 
 ### Fixed
 
+- Removing Hameau's hooks from `settings.json` leaves the other tools' empty entries as they were, and a file that
+  starts with a byte order mark is read.
 - Spec: only the publication payloads (`PublicBuilding`, `PublicCosts`) refuse unknown fields. The other JSON
   Schemas now accept fields they don't list, as the versioning rules say. A team server that sends more in
   `GET /v1/me` than `MeResponse` lists, for example, now validates.

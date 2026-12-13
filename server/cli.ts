@@ -5,16 +5,21 @@
 //   node server/cli.ts village login [url] [building name] --include <dir> [--exclude <dir>]
 //   node server/cli.ts village logout [link id]|status
 //   node server/cli.ts open [--print]        open the interface in the browser (one-time code)
+//   node server/cli.ts status [--json]       what `hameau status` prints, from the repository's copy
 //   node server/cli.ts token rotate|path     new local token (ends every browser session)
 //   node server/cli.ts uninstall [--dry-run] [--yes]   remove everything Hameau put on the machine
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./sources/install.ts";
+import { openPage } from "../hooks/open-page.mjs";
+import { daemonTransport } from "../hooks/pipe-client.mjs";
+import { COMMAND, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./sources/install.ts";
+import { inPath, windowsCommandNote } from "./sources/windows-install.ts";
+import { WINDOWS } from "./private.ts";
 import { login, logout, readLinks, serverUrlMissing } from "./publish.ts";
 import { describeScope, unreadableFolders } from "../shared/scope.ts";
 import { TOKEN_FILE, writeToken } from "./auth.ts";
@@ -45,16 +50,16 @@ function writeOpenPage(target: string): string {
 }
 
 /**
- * Asks the daemon for a one-time code over its Unix socket (only this user can connect: no token
- * travels, and nothing is sent to whatever might listen on the TCP port) and returns the address
- * to open.
+ * Asks the daemon for a one-time code over its Unix socket, or its pipe under Windows (only this user
+ * can connect: no token travels, and nothing is sent to whatever might listen on the TCP port), and
+ * returns the address to open.
  */
 async function openAddress(socketPath = SOCKET_FILE): Promise<string> {
-  if (!fs.lstatSync(socketPath, { throwIfNoEntry: false })?.isSocket()) {
+  if (!WINDOWS && !fs.lstatSync(socketPath, { throwIfNoEntry: false })?.isSocket()) {
     throw new Error(`Hameau ne répond pas (socket ${socketPath}) : lancez-le ou mettez-le à jour`);
   }
   const { status, body } = await new Promise<{ status: number; body: { code?: string; url?: string; error?: string } }>((resolve, reject) => {
-    const req = http.request({ socketPath, path: "/api/open", method: "POST", headers: { host: "localhost" }, timeout: 3_000 }, (res) => {
+    const req = http.request({ ...daemonTransport(socketPath), path: "/api/open", method: "POST", headers: { host: "localhost" }, timeout: 3_000 }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (c) => (text += c));
@@ -92,14 +97,15 @@ async function main() {
   if (group === "hooks") {
     if (cmd === "install") {
       if (!fs.existsSync(SCRIPT)) fail(`script introuvable : ${SCRIPT}`);
-      fs.chmodSync(SCRIPT, 0o755);
+      if (!WINDOWS) fs.chmodSync(SCRIPT, 0o755);
       const backup = installHooks(SCRIPT);
       console.log(`Hooks Hameau ajoutés à ${SETTINGS_FILE} (les autres hooks sont conservés), script : ${HOOK_SCRIPT}`);
       console.log(`Sauvegarde : ${backup}`);
+      if (WINDOWS) console.log(windowsCommandNote(COMMAND));
       console.log("Les sessions Claude Code déjà ouvertes les prendront au prochain démarrage.");
       // The hook only talks to the daemon's socket: an older daemon (or none) gets nothing.
       if (!(await socketAnswers(SOCKET_FILE))) {
-        console.log(`Attention : rien ne répond sur ${SOCKET_FILE}. Le hook ne parle qu'au socket du service : les événements sont perdus tant que Hameau n'est pas lancé à jour (npm run service:restart, qui installe aussi les hooks lui-même).`);
+        console.log(`Attention : rien ne répond sur ${SOCKET_FILE}. Le hook ne parle qu'au socket du service : les événements sont perdus tant que Hameau n'est pas lancé à jour (${WINDOWS ? "npm start" : "npm run service:restart, qui installe aussi les hooks lui-même"}).`);
       }
       return;
     }
@@ -148,6 +154,12 @@ async function main() {
   }
   if (group === "open") {
     const address = await openAddress();
+    if (WINDOWS && cmd !== "--print") {
+      // The folder of the address file: closed to other accounts by the daemon that just answered.
+      const { page, opened } = openPage(address, path.dirname(path.resolve(SOCKET_FILE)));
+      console.log(opened ? "Hameau s'ouvre dans le navigateur." : `ouvre ce fichier dans ton navigateur (dans la minute) : ${page}`);
+      return;
+    }
     if (cmd === "--print" || !(process.platform === "darwin" || process.platform === "linux")) {
       // Asked for, or no known opener: the code is single-use and dies in 60 s.
       console.log(address);
@@ -162,6 +174,15 @@ async function main() {
     // The page holds a code that is dead in 60 s anyway: removed a bit after, without keeping this process.
     spawn("/bin/sh", ["-c", 'sleep 60; rm -rf "$0"', path.dirname(page)], { detached: true, stdio: "ignore" }).unref();
     console.log("Hameau s'ouvre dans le navigateur.");
+    return;
+  }
+  if (group === "status") {
+    const rest = process.argv.slice(3);
+    const hooks = path.join(ROOT, "hooks");
+    const r = WINDOWS
+      ? spawnSync(process.execPath, [path.join(hooks, "hameau.mjs"), "status", ...rest], { stdio: "inherit" })
+      : spawnSync("sh", [path.join(hooks, "hameau"), "status", ...rest], { stdio: "inherit" });
+    process.exitCode = r.status ?? 1;
     return;
   }
   if (group === "token") {
@@ -200,12 +221,16 @@ async function main() {
         return;
       }
     }
+    // No service to stop there: a daemon left running would write its files again behind us.
+    if (WINDOWS && (await socketAnswers(SOCKET_FILE))) fail("Hameau tourne encore : arrête-le (Ctrl+C dans son terminal), puis relance la désinstallation. Rien n'a été retiré.");
+    const addedToPath = WINDOWS && inPath(COMMAND);
     const failed = runUninstall(steps);
+    if (addedToPath) console.log(`À retirer toi-même de ton PATH : ${path.dirname(COMMAND)}`);
     if (failed) fail(`${failed} élément(s) n'ont pas pu être retirés (voir ci-dessus).`);
     console.log("Hameau est désinstallé. Tu peux supprimer le dépôt.");
     return;
   }
-  fail("usage : cli.ts hooks install|uninstall|status — cli.ts village login <url> [nom]|logout|status — cli.ts open [--print] — cli.ts token rotate|path — cli.ts uninstall [--dry-run] [--yes]");
+  fail("usage : cli.ts hooks install|uninstall|status — cli.ts village login <url> [nom]|logout|status — cli.ts open [--print] — cli.ts status [--json] — cli.ts token rotate|path — cli.ts uninstall [--dry-run] [--yes]");
 }
 
 main().catch((e: Error) => fail(e.message));

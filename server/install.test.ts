@@ -9,7 +9,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-install-"));
 process.env.HOME = home;
 process.env.USERPROFILE = home; // what Node reads under Windows instead of HOME
 after(() => fs.rmSync(home, { recursive: true, force: true }));
-const { HOOK_SCRIPT, installHooks, uninstallHooks, hooksInstalled } = await import("./sources/install.ts");
+const { HOOK_SCRIPT, SOCKET_MARK, installHooks, uninstallHooks, hooksInstalled } = await import("./sources/install.ts");
 
 const SOURCE = path.resolve(import.meta.dirname, "..", "hooks", "hameau-hook.sh");
 const mode = (f: string) => fs.statSync(f).mode & 0o777;
@@ -95,7 +95,8 @@ test("installing twice leaves one Hameau hook per event (idempotent)", () => {
   installHooks(SOURCE, f);
   const s = JSON.parse(fs.readFileSync(f, "utf8"));
   for (const entries of Object.values(s.hooks) as unknown[][]) assert.equal(entries.length, 1);
-  assert.ok(fs.readFileSync(HOOK_SCRIPT, "utf8").includes("--unix-socket"));
+  assert.equal(SOCKET_MARK, process.platform === "win32" ? "pipe-client.mjs" : "--unix-socket");
+  assert.ok(fs.readFileSync(HOOK_SCRIPT, "utf8").includes(SOCKET_MARK));
 });
 
 test("outdated hook scripts are found from settings.json and the script files themselves", async () => {
@@ -109,4 +110,15 @@ test("outdated hook scripts are found from settings.json and the script files th
   installHooks(SOURCE, f); // replaces our entries with the current script
   assert.deepEqual(outdatedHookScripts(f), []);
   assert.deepEqual(outdatedHookScripts(path.join(home, "missing.json")), []);
+});
+
+test("uninstalling leaves the other tools' entries exactly as they were, empty ones included; either system's hook is recognized", () => {
+  const theirs = { Stop: [{ hooks: [] }, { matcher: "x", hooks: [{ type: "command", command: "node", args: ["/a/other-hook.mjs"] }] }], PreCompact: [] };
+  const sh = { type: "command", command: "'/Users/lou/.config/hameau/hooks/hameau-hook.sh'", timeout: 5, async: true };
+  const win = { type: "command", command: "C:\\node\\node.exe", args: ["C:\\Users\\lou\\.config\\hameau\\hooks\\hameau-hook.mjs"], timeout: 5, async: true };
+  const f = settingsFile({ hooks: { ...theirs, Stop: [...theirs.Stop, { hooks: [sh] }, { hooks: [win] }], SessionEnd: [{ hooks: [win] }] } });
+  assert.ok(hooksInstalled(f));
+  assert.equal(uninstallHooks(f), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")).hooks, theirs);
+  assert.equal(uninstallHooks(f), false);
 });

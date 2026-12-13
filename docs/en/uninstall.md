@@ -16,7 +16,7 @@ In this order, and only what exists:
 
 1. the launchd agents `local.hameau` and `local.herdr.server` (like `npm run service:uninstall`; a herdr server already running keeps running);
 2. Hameau's hooks in `~/.claude/settings.json` (`CLAUDE_SETTINGS`), leaving your other hooks, and the backups `settings.json.hameau-backup-*` made at each install;
-3. the link `~/.local/bin/hameau`, only if it points to Hameau's copy;
+3. the link `~/.local/bin/hameau`, only if it points to Hameau's copy (under Windows, the files `hameau.cmd` and `hameau` that take its place);
 4. the data folder (`HAMEAU_HOME`, by default `~/.config/hameau`: token, socket, links to team servers, account, first names, declarations, copies of the hook and the command), and the files placed elsewhere by their own variable;
 5. the attachments (`~/.cache/hameau`), the dev mode folder (`~/.config/hameau-dev`) and the logs (`~/Library/Logs/hameau`).
 

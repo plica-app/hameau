@@ -20,7 +20,7 @@
     "village:logout": "node server/cli.ts village logout",
     "village:status": "node server/cli.ts village status",
     "open": "node server/cli.ts open",
-    "status": "sh hooks/hameau status",
+    "status": "node server/cli.ts status",
     "token:rotate": "node server/cli.ts token rotate",
     "uninstall": "node server/cli.ts uninstall",
     "test": "node --test shared/*.test.ts server/*.test.ts 'web/src/**/*.test.ts'",
