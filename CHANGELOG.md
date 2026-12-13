@@ -6,6 +6,11 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 ## [Unreleased]
 
+### Added
+
+- Spec 1.1 (declarations and local API), documents only for now: sessions with a host application (`HAMEAU_HOST`),
+  and the Windows transport, a named pipe with a mutual proof.
+
 ### Fixed
 
 - Spec: only the publication payloads (`PublicBuilding`, `PublicCosts`) refuse unknown fields. The other JSON

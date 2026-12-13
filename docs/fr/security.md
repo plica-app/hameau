@@ -17,6 +17,26 @@ Le démon écoute sur `127.0.0.1:7420` (et `[::1]:7420`) pour le navigateur, et 
 
 **Pourquoi jamais le port TCP** : quand le démon est arrêté (redémarrage, Mac qui vient de démarrer, plantage, Hameau arrêté avec ses hooks encore installés), n'importe quel compte de la machine peut écouter sur `127.0.0.1:7420` et recevrait ce que les hooks envoient : un jeton, ou à défaut les événements eux-mêmes (session, et pour un outil ce qu'il reçoit : du code, des prompts). Nos outils ne parlent donc **qu'au socket**. Pas de socket, ou personne pour y répondre : le hook abandonne l'événement sans bruit et tout de suite, sans rien envoyer nulle part ; la commande `hameau` et `npm run open` disent « Hameau ne répond pas (socket …) : lancez-le ou mettez-le à jour ».
 
+## Sous Windows : un pipe et une preuve mutuelle
+
+*Ce sont les règles que suit la prise en charge de Windows. La version 0.6.0 ne tourne pas sous Windows.*
+
+Node ne sait pas ouvrir de socket Unix sous Windows : le démon y écoute sur un named pipe. Aucun dossier ne protège le nom d'un pipe : n'importe quel compte peut le voir, et le prendre quand le démon est arrêté. Le démon et chaque outil **se prouvent donc l'un à l'autre qu'ils savent lire le même fichier privé**, avant d'envoyer quoi que ce soit d'autre :
+
+- à chaque démarrage, le démon tire un nouveau nom de pipe et une nouvelle clé de 32 octets, et les écrit dans `hameau.sock`, dans son dossier de données (un fichier ordinaire sous Windows). `HAMEAU_HOME` et `HAMEAU_SOCKET` le déplacent, comme ailleurs ;
+- le hook envoie un nombre aléatoire. Le démon doit répondre par une signature faite avec la clé ; alors seulement le hook fait sa propre preuve et envoie son événement. Un programme qui a pris le nom ne sait pas signer : il reçoit un nombre aléatoire, jamais un prompt ni du code. Enregistrer l'échange, ou le relayer au vrai démon, ne l'aide pas non plus ;
+- pas de fichier, personne pour répondre, une mauvaise signature ou une attente trop longue : le hook abandonne l'événement sans bruit, et ne se rabat jamais sur TCP.
+
+**Ce que « privé » veut dire ici.** Windows n'a ni `0700` ni `0600`. Le dossier de données n'hérite plus des droits de ton profil et ne laisse entrer que ton compte, `SYSTEM` et les administrateurs ; ses fichiers suivent. Le démon le vérifie à chaque démarrage, resserre ce qui est ouvert, remplace le jeton si d'autres pouvaient le lire, et refuse de démarrer s'il n'y arrive pas (un disque en FAT, par exemple). Être dans ton profil ne suffit pas : un profil peut être ouvert à un autre compte.
+
+**Ce que cela ne couvre pas**, en plus [des limites générales](#contre-quoi-cela-ne-protège-pas) :
+
+- un autre compte peut faire perdre des événements en occupant les connexions, et voir qu'un hook s'est connecté, mais pas ce qu'il transporte ;
+- après un plantage, un programme qui a le privilège Windows d'emprunter l'identité de ses clients (les services et les administrateurs, pas les comptes ordinaires) pourrait prendre l'ancien nom et agir à ta place quand un hook se connecte. Un nouveau nom à chaque démarrage et la vérification que le démon est vivant réduisent cette fenêtre sans la fermer. Un module natif la fermerait, au prix d'un binaire à livrer et auquel se fier ;
+- tes hooks risquent de ne pas joindre un démon lancé en administrateur : lance-le normalement.
+
+L'échange exact, les délais et les cas limites sont dans [la spec de l'API locale](../spec/local-api.md#the-windows-transport).
+
 ## Le jeton local
 
 Un secret aléatoire (32 octets) dans `~/.config/hameau/token`, en `0600`, créé au premier démarrage. Il signe les sessions du navigateur et les codes d'ouverture. Il ne figure dans aucun journal, aucune adresse, aucune ligne de commande, et il n'est jamais envoyé à un serveur d'équipe. Un fichier lisible par d'autres comptes, abîmé ou supprimé est remplacé ; un disque plein ou en lecture seule ne fait pas tomber le démon (le jeton reste en mémoire et il réessaie).
