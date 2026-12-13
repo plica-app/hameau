@@ -19,7 +19,7 @@ The service listens on `127.0.0.1:7420` (and `[::1]:7420`) for the browser, and 
 
 ## Under Windows: a pipe and a mutual proof
 
-*These are the rules Windows support follows. Version 0.6.0 doesn't run on Windows.*
+*The service follows these rules since the version after 0.6.0, which doesn't start on Windows. The hook and the `hameau` command don't run there yet.*
 
 Node can't open a Unix socket under Windows, so the service listens on a named pipe there. No folder protects a pipe's name: any account can see it, and can take it while the service is stopped. So the service and each tool **prove to each other that they can read the same private file** before anything else is sent:
 

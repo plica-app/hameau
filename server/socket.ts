@@ -5,18 +5,25 @@
 // Why not TCP with the token: when the daemon is down (restart, reboot, crash, Hameau stopped with
 // its hooks left installed), anyone on the machine can listen on 127.0.0.1:PORT and would receive
 // the token from every hook that fires. A socket path in a private folder can't be taken over.
+//
+// Windows: Node has no Unix socket there. The same path holds the address of a named pipe, where each
+// side proves itself first (server/pipe.ts for the daemon, hooks/pipe-client.mjs for the tools).
 
 import fs from "node:fs";
 import type http from "node:http";
 import net from "node:net";
 import path from "node:path";
+import { daemonAnswers } from "../hooks/pipe-client.mjs";
 import { ensurePrivateDir } from "./files.ts";
 import { paths } from "./paths.ts";
+import { listenPipe } from "./pipe.ts";
+import { WINDOWS } from "./private.ts";
 
 export const SOCKET_FILE = paths.socket();
 
-/** True if something accepts connections on this socket path. */
+/** True if something accepts connections on this socket path (Windows: if a daemon proves itself there). */
 export function socketAnswers(file: string, timeoutMs = 1000): Promise<boolean> {
+  if (WINDOWS) return daemonAnswers(file, timeoutMs);
   return new Promise((resolve) => {
     const c = net.connect(file);
     const done = (v: boolean) => {
@@ -63,6 +70,19 @@ export function listenSocket(server: http.Server, file = SOCKET_FILE): Promise<v
       }
     });
   });
+}
+
+/**
+ * Opens the local transport of this system on `file` and returns what removes it at exit. Throws if
+ * another instance answers there. `onReplaced` (Windows only): another instance, started at the same
+ * moment, has taken the place; this one must exit.
+ */
+export async function openLocal(server: http.Server, file: string, opts: { checkMs: number; onReplaced: () => void }): Promise<() => void> {
+  if (WINDOWS) return (await listenPipe(server, file, opts)).remove;
+  await prepareSocket(file);
+  await listenSocket(server, file);
+  const ino = fs.lstatSync(file).ino;
+  return () => removeSocket(file, ino);
 }
 
 /** Removes the socket at exit, if it is still the one this process created. */

@@ -10,6 +10,9 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 - Spec 1.1 (declarations and local API), documents only for now: sessions with a host application (`HAMEAU_HOST`),
   and the Windows transport, a named pipe with a mutual proof.
+- The daemon starts on Windows: it listens on a named pipe, keeps its data folder closed to other accounts with
+  access lists, and serves the Bureau. The hooks, the `hameau` command and the background service don't run there
+  yet. Nothing changes on macOS and Linux.
 
 ### Fixed
 

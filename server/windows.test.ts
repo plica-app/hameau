@@ -1,0 +1,193 @@
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { daemonTransport, readAddress } from "../hooks/pipe-client.mjs";
+
+// The real daemon (server/index.ts) under Windows, with a temporary profile and data folder: nothing
+// here reads or writes the real ones. The other systems are covered by daemon.test.ts.
+const options = { skip: process.platform === "win32" ? false : "Windows only" };
+const ROOT = path.resolve(import.meta.dirname, "..");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-windows-"));
+const spawned: ChildProcess[] = [];
+after(async () => {
+  for (const p of spawned) if (p.exitCode === null && p.signalCode === null) await end(p);
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
+});
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function freePort(): Promise<number> {
+  const s = net.createServer();
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const p = (s.address() as net.AddressInfo).port;
+  await new Promise((r) => s.close(r));
+  return p;
+}
+
+let n = 0;
+async function setup(extra: Record<string, string> = {}) {
+  const profile = path.join(tmp, `p${++n}`);
+  fs.mkdirSync(profile);
+  const data = path.join(profile, ".config", "hameau");
+  const port = await freePort();
+  const env: Record<string, string> = {
+    PATH: process.env.PATH!,
+    SystemRoot: process.env.SystemRoot!,
+    USERPROFILE: profile,
+    HOME: profile,
+    HAMEAU_PORT: String(port),
+    HAMEAU_POLL_MS: "100",
+    HERDR_SOCKET: path.join(profile, "no-herdr.sock"),
+    CLAUDE_SETTINGS: path.join(profile, ".claude", "settings.json"),
+    CLAUDE_PROJECTS_DIR: path.join(profile, ".claude", "projects"),
+    ...extra,
+  };
+  return { profile, data, port, env, sock: path.join(data, "hameau.sock"), token: () => fs.readFileSync(path.join(data, "token"), "utf8").trim() };
+}
+
+/** Starts a daemon; resolves once it is ready, or once it has refused to start. */
+async function start(env: Record<string, string>, node: string[] = []) {
+  const proc = spawn(process.execPath, [...node, path.join(ROOT, "server", "index.ts")], { env, stdio: ["pipe", "pipe", "pipe"] });
+  spawned.push(proc);
+  let out = "";
+  proc.stdout!.on("data", (c) => (out += c));
+  proc.stderr!.on("data", (c) => (out += c));
+  const t0 = Date.now();
+  while (!out.includes("socket local :") && proc.exitCode === null) {
+    if (Date.now() - t0 > 30_000) throw new Error(`daemon did not start:\n${out}`);
+    await sleep(20);
+  }
+  return { proc, out: () => out };
+}
+/** Under Windows this ends the process at once, whatever the signal: no handler runs. */
+async function end(p: ChildProcess) {
+  const gone = new Promise((r) => p.once("exit", r));
+  p.kill();
+  await gone;
+}
+
+function ask(sock: string, method: string, pathname: string): Promise<{ status: number; json: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ ...daemonTransport(sock), method, path: pathname }, (res) => {
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode!, json: JSON.parse(text) }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same token and session after a brutal stop", options, async () => {
+  const s = await setup();
+  const first = await start(s.env);
+  assert.equal(first.proc.exitCode, null, first.out());
+  assert.equal((await ask(s.sock, "GET", "/api/health")).json.hameau, true);
+  assert.equal((await ask(s.sock, "GET", "/api/status")).json.socket, s.sock);
+  const base = `http://127.0.0.1:${s.port}`;
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+  // 503 when dist/ isn't built: the interface's route answers either way.
+  assert.ok([200, 503].includes((await fetch(`${base}/`)).status));
+  assert.equal((await fetch(`${base}/api/state`)).status, 401, "no proof over TCP");
+  const { code } = (await ask(s.sock, "POST", "/api/open")).json;
+  const { session } = (await (await fetch(`${base}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })).json()) as { session: string };
+  const state = () => fetch(`${base}/api/state`, { headers: { "x-hameau-session": session } });
+  assert.equal((await state()).status, 200);
+
+  const token = s.token();
+  const address = readAddress(s.sock)!;
+  for (const secret of [token, address.key]) assert.ok(!first.out().includes(secret), "no secret in the log");
+  await end(first.proc);
+  assert.ok(fs.existsSync(s.sock), "killed: the address stays");
+
+  const second = await start(s.env);
+  assert.equal(second.proc.exitCode, null, second.out());
+  assert.equal(s.token(), token);
+  assert.equal((await state()).status, 200, "the browser's session is still valid");
+  assert.notEqual(readAddress(s.sock)!.pipe, address.pipe);
+  assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+
+  // Refused whatever makes it notice first: the port, or the pipe.
+  const third = await start(s.env);
+  assert.equal(third.proc.exitCode, 1, third.out());
+  assert.match(third.out(), /une autre instance/);
+  assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200, "the first one is untouched");
+});
+
+test("HAMEAU_HTTP=off: the pipe only; a second instance refuses and says so; no herdr, no noise; a clean stop", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  // What Ctrl+Break does: no signal can be sent from here to a process of another console.
+  const d = await start(s.env, ["--import", "data:text/javascript,process.stdin.once('data',()=>process.emit('SIGBREAK'))"]);
+  assert.equal(d.proc.exitCode, null, d.out());
+  assert.equal((await ask(s.sock, "GET", "/api/health")).json.http, false);
+  await assert.rejects(fetch(`http://127.0.0.1:${s.port}/api/health`));
+  const second = await start(s.env);
+  assert.equal(second.proc.exitCode, 1, second.out());
+  assert.match(second.out(), /une autre instance de Hameau répond déjà/);
+
+  const log = d.out();
+  await sleep(2500); // some 25 refreshes, and two tries at herdr's events
+  assert.equal(d.out(), log, "herdr missing: nothing more in the log");
+  assert.deepEqual((await ask(s.sock, "GET", "/api/status")).json.herdr, { connected: false, version: null });
+
+  const gone = new Promise((r) => d.proc.once("exit", r));
+  d.proc.stdin!.write("stop\n");
+  assert.equal(await gone, 0);
+  assert.ok(!fs.existsSync(s.sock), "a clean stop removes the address");
+});
+
+test("two daemons started at the same moment: one stays, and it is the one the file gives", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  const both = await Promise.all([start(s.env), start(s.env)]);
+  for (let i = 0; i < 100 && both.every((d) => d.proc.exitCode === null); i++) await sleep(50);
+  const left = both.filter((d) => d.proc.exitCode === null);
+  assert.equal(left.length, 1, both.map((d) => d.out()).join("\n---\n"));
+  assert.match(both.find((d) => d.proc.exitCode !== null)!.out(), /une autre instance/);
+  assert.equal(readAddress(s.sock)!.pid, left[0]!.proc.pid);
+  assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+});
+
+test("a data folder others can open is closed and its token replaced, once", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  fs.mkdirSync(s.data, { recursive: true });
+  const old = "O".repeat(43);
+  fs.writeFileSync(path.join(s.data, "token"), old);
+  fs.writeFileSync(path.join(s.data, "config.json"), "{}");
+  const icacls = path.join(process.env.SystemRoot!, "System32", "icacls.exe");
+  execFileSync(icacls, [s.data, "/grant", "*S-1-1-0:(OI)(CI)R"], { stdio: "pipe" });
+  const first = await start(s.env);
+  assert.equal(first.proc.exitCode, null, first.out());
+  assert.match(first.out(), /était ouvert à d'autres comptes : fermé, jeton local remplacé/);
+  const token = s.token();
+  assert.notEqual(token, old);
+  // Everyone's entry is gone, from the folder and from its files.
+  const sddl = path.join(tmp, "sddl.txt");
+  for (const f of [s.data, path.join(s.data, "token"), path.join(s.data, "config.json"), s.sock]) {
+    execFileSync(icacls, [f, "/save", sddl], { stdio: "pipe" });
+    const text = fs.readFileSync(sddl, "utf16le");
+    assert.match(text, /;;;SY\)/, f);
+    assert.ok(!text.includes(";;;WD)"), `${f} : ${text}`);
+  }
+  await end(first.proc);
+  const second = await start(s.env);
+  assert.equal(s.token(), token, "not replaced again");
+  assert.doesNotMatch(second.out(), /remplacé/);
+});
+
+test("refused, with the path: a pipe's address, or a folder others can open, given by HAMEAU_SOCKET", options, async () => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  const pipe = await start({ ...s.env, HAMEAU_SOCKET: "\\\\.\\pipe\\hameau" });
+  assert.equal(pipe.proc.exitCode, 1, pipe.out());
+  assert.match(pipe.out(), /HAMEAU_SOCKET est l'adresse d'un pipe/);
+  const open = path.join(s.profile, "open");
+  fs.mkdirSync(open);
+  execFileSync(path.join(process.env.SystemRoot!, "System32", "icacls.exe"), [open, "/grant", "*S-1-1-0:(OI)(CI)R"], { stdio: "pipe" });
+  const shared = await start({ ...s.env, HAMEAU_SOCKET: path.join(open, "hameau.sock") });
+  assert.equal(shared.proc.exitCode, 1, shared.out());
+  assert.ok(shared.out().includes(`${open} n'est pas privé`), shared.out());
+  assert.deepEqual(fs.readdirSync(open), []);
+});

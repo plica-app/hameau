@@ -1,6 +1,7 @@
-// Shared pieces of the conformance suite: a daemon to talk to, requests over its Unix socket, and
-// validators built from the published JSON Schemas (docs/spec/schema/), never from the TypeScript
-// types: a client or a server in another language checks itself against exactly these files.
+// Shared pieces of the conformance suite: a daemon to talk to, requests over its Unix socket
+// (under Windows, its pipe), and validators built from the published JSON Schemas (docs/spec/schema/),
+// never from the TypeScript types: a client or a server in another language checks itself against
+// exactly these files.
 //
 // By default the suite starts this repository's daemon (server/index.ts) with a temporary home. To
 // check another implementation of the daemon, start it yourself and give its socket:
@@ -13,6 +14,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import AjvModule from "ajv";
+import { daemonTransport } from "../hooks/pipe-client.mjs";
 
 export const ROOT = path.resolve(import.meta.dirname, "..");
 const SCHEMAS = path.join(ROOT, "docs", "spec", "schema");
@@ -56,6 +58,7 @@ export async function startDaemon(extra: Record<string, string> = {}): Promise<D
   const env = {
     PATH: process.env.PATH!,
     HOME: home,
+    USERPROFILE: home, // what Node reads under Windows instead of HOME
     HAMEAU_HOME: data,
     HAMEAU_PORT: String(await freePort()),
     HAMEAU_POLL_MS: "300",
@@ -99,7 +102,7 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { socketPath: d.socket, method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
+      { ...daemonTransport(d.socket), method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
       (res) => {
         let text = "";
         res.setEncoding("utf8");
@@ -115,7 +118,7 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
 /** The first event of the state stream (GET /api/events), then the stream is closed. */
 export function firstEvent(d: Daemon): Promise<{ event: string; data: unknown; contentType: string }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({ socketPath: d.socket, method: "GET", path: "/api/events" }, (res) => {
+    const req = http.request({ ...daemonTransport(d.socket), method: "GET", path: "/api/events" }, (res) => {
       let buf = "";
       res.setEncoding("utf8");
       res.on("data", (c) => {

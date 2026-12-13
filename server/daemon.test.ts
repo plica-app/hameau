@@ -6,6 +6,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { daemonTransport } from "../hooks/pipe-client.mjs";
 
 // The real daemon (server/index.ts), started on a free port with a temporary home: nothing here
 // reads or writes the real ~/.config/hameau, and no village is ever called.
@@ -23,6 +24,7 @@ const spawned: ChildProcess[] = [];
 const envFor = (h: string, p: number, extra: Record<string, string> = {}) => ({
   PATH: process.env.PATH!,
   HOME: h,
+  USERPROFILE: h, // what Node reads under Windows instead of HOME
   HAMEAU_PORT: String(p),
   HAMEAU_POLL_MS: "300",
   HERDR_SOCKET: path.join(h, "no-herdr.sock"),
@@ -123,7 +125,7 @@ const codeOf = (r: { body: string }) => {
 /** A request over the daemon's Unix socket, as our own tools make it. */
 function viaSocket(method: string, pathname: string, body?: unknown, socketPath = SOCK): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({ socketPath, method, path: pathname, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) } }, (res) => {
+    const req = http.request({ ...daemonTransport(socketPath), method, path: pathname, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) } }, (res) => {
       let text = "";
       res.on("data", (c) => (text += c));
       res.on("end", () => resolve({ status: res.statusCode!, json: (() => { try { return JSON.parse(text); } catch { return {}; } })() }));
@@ -406,6 +408,7 @@ test("IMPOSTOR: daemon down, a dummy server on the port: the hook, the command a
     c.destroy();
   });
   await new Promise<void>((r) => dummy.listen(0, "127.0.0.1", r));
+  dummy.unref(); // a failure below must not keep this file running
   const p = (dummy.address() as net.AddressInfo).port;
   const e = { ...envFor(h, p), CLAUDE_CODE_SESSION_ID: "0000000f-0000-0000-0000-000000000000" };
   const runIt = (file: string, args: string[], stdin = "") =>
@@ -433,7 +436,7 @@ test("socket: a stale one is replaced; a live one (another instance) or an open 
   const stale = path.join(dir, "h.sock");
   // A socket left by a daemon that was killed: the file stays, nobody answers.
   const child = spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(stale)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
-  await new Promise((r) => child.stdout!.once("data", r));
+  await new Promise((r, no) => child.stdout!.once("data", r).once("end", () => no(new Error("no socket was opened"))));
   child.kill("SIGKILL");
   await new Promise((r) => child.once("exit", r));
   assert.ok(fs.lstatSync(stale).isSocket());

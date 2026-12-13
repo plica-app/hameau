@@ -11,6 +11,7 @@ import path from "node:path";
 // Nothing here touches the real ~/.config/hameau nor ~/.claude, and no village is ever called.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-lang-"));
 process.env.HOME = tmp;
+process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_HOME = path.join(tmp, "data");
 for (const v of ["HAMEAU_CONFIG", "HAMEAU_STATE", "HAMEAU_CLOUD_FILE", "HAMEAU_DECLARATIONS", "HAMEAU_ACCOUNT_FILE", "HAMEAU_TOKEN_FILE", "HAMEAU_MISSIONS", "HAMEAU_PIN_SPACE"]) delete process.env[v];
 process.env.CLAUDE_SETTINGS = path.join(tmp, "claude", "settings.json");

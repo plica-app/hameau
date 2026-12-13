@@ -3,6 +3,7 @@
 //
 // - A random secret in ~/.config/hameau/token (HAMEAU_TOKEN_FILE), mode 0600, created at the first
 //   start. Whoever can read that file is this user (or root): that is the boundary.
+//   Windows has no modes: the owner and the access list say the same thing there (server/private.ts).
 // - Our own tools never send it over TCP: whatever listens on 127.0.0.1:PORT while the daemon is
 //   down (another account can) would catch it. The hook script, the `hameau` command, `npm run open`
 //   and the desktop app talk to the daemon over its Unix socket (~/.config/hameau/hameau.sock, in a
@@ -24,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensurePrivateDir, writeFileAtomic } from "./files.ts";
 import { paths } from "./paths.ts";
+import { WINDOWS, fileProblemWindows } from "./private.ts";
 
 export const TOKEN_FILE = paths.token();
 
@@ -59,7 +61,10 @@ export function tokenProblem(file = TOKEN_FILE): string | null {
     return "absent";
   }
   if (!st.isFile()) return "pas un fichier";
-  if (st.mode & 0o077) return "lisible par d'autres comptes";
+  if (WINDOWS) {
+    const problem = fileProblemWindows(file);
+    if (problem) return problem;
+  } else if (st.mode & 0o077) return "lisible par d'autres comptes";
   if (typeof process.getuid === "function" && st.uid !== process.getuid()) return "appartient à un autre compte";
   const text = fs.readFileSync(file, "utf8").trim();
   return TOKEN_RE.test(text) ? null : "contenu invalide";
@@ -73,6 +78,9 @@ export function readToken(file = TOKEN_FILE): string | null {
     return null;
   }
 }
+
+/** What tells one version of the token file from another. Under Windows, a change of its access list too. */
+const versionOf = (st: fs.Stats) => `${st.ino}:${st.mtimeMs}:${st.size}:${WINDOWS ? st.ctimeMs : st.mode}`;
 
 /** Compares two secrets in constant time (hashing first: equal lengths whatever was sent). */
 export function sameSecret(given: string, expected: string): boolean {
@@ -121,7 +129,7 @@ export class LocalAuth {
     } catch {
       st = undefined;
     }
-    const key = st ? `${st.ino}:${st.mtimeMs}:${st.size}:${st.mode}` : "";
+    const key = st ? versionOf(st) : "";
     if (key && key === this.seen && this.token) return this.token;
     const before = this.token;
     const problem = tokenProblem(this.file);
@@ -149,7 +157,7 @@ export class LocalAuth {
       this.token = next;
     }
     const after = fs.statSync(this.file, { throwIfNoEntry: false });
-    this.seen = after ? `${after.ino}:${after.mtimeMs}:${after.size}:${after.mode}` : "";
+    this.seen = after ? versionOf(after) : "";
     this.codes.clear(); // codes belong to the token they were issued under
     if (before && before !== this.token) for (const fn of this.changed) fn();
     return this.token;

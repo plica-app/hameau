@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { WINDOWS, createPrivateFile, ensurePrivateDirWindows, isMovedPrivateFile, tightenPrivateFilesWindows } from "./private.ts";
 
 /**
  * Writes `text` to `file` atomically (temporary file, then rename). A symlink is followed, so its
@@ -25,13 +26,28 @@ export function writeFileAtomic(file: string, text: string | Uint8Array, opts: {
   // ("wx" fails if anything already exists there, a symlink included).
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
   try {
-    fs.writeFileSync(tmp, text, { mode, flag: "wx" });
+    // Windows: a file inherits its folder's rights; a private one placed elsewhere gets its own first.
+    const moved = WINDOWS && isMovedPrivateFile(file);
+    if (moved) createPrivateFile(tmp);
+    fs.writeFileSync(tmp, text, { mode, flag: moved ? "r+" : "wx" });
     fs.chmodSync(tmp, mode); // the mode given to writeFileSync goes through the umask
-    fs.renameSync(tmp, target);
+    rename(tmp, target);
     forgetCached(target);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") fs.rmSync(tmp, { force: true });
     throw e;
+  }
+}
+
+/** Windows refuses to replace a file another process has open (the daemon, an antivirus): tried again for 0.5 s. */
+function rename(from: string, to: string): void {
+  for (let left = WINDOWS ? 25 : 0; ; left--) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (e) {
+      if (!left || !["EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   }
 }
 
@@ -45,8 +61,10 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
  * a real folder owned by this user, else this throws. One others could read or write is tightened to
  * 0700 (it holds the token and the socket); returns "wasWritable" when others could write to it, so
  * the caller replaces what may have been swapped or read (the token). Throws if the chmod fails.
+ * Windows has no such modes: "wasOpen" there, whatever others could do (server/private.ts).
  */
-export function ensurePrivateDir(dir: string): "ok" | "tightened" | "wasWritable" {
+export function ensurePrivateDir(dir: string): "ok" | "tightened" | "wasWritable" | "wasOpen" {
+  if (WINDOWS) return ensurePrivateDirWindows(dir);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const st = fs.lstatSync(dir);
   if (!st.isDirectory()) throw new Error(`${dir} n'est pas un dossier`);
@@ -62,9 +80,11 @@ export function ensurePrivateDir(dir: string): "ok" | "tightened" | "wasWritable
 
 /**
  * Files holding secrets or personal data (device tokens, names, missions): made 0600 if others could
- * read them, as long as they belong to this user. Returns the files tightened.
+ * read them, as long as they belong to this user. Returns the files tightened. Under Windows, throws
+ * if one can't be (server/private.ts).
  */
 export function tightenPrivateFiles(files: string[]): string[] {
+  if (WINDOWS) return tightenPrivateFilesWindows(files);
   const done: string[] = [];
   for (const f of files) {
     try {

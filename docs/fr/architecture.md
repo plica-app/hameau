@@ -22,7 +22,9 @@ server/sse.ts          flux /api/events
 server/static.ts       fichiers de l'interface (dist/) et leur CSP
 server/uploads.ts      pièces jointes : enregistrement, relecture
 server/auth.ts         jeton local, sessions du navigateur, garde de chaque requête
-server/socket.ts       socket Unix du démon
+server/socket.ts       socket Unix du démon, ou son pipe sous Windows
+server/pipe.ts         Windows : le named pipe, son fichier d'adresse, la preuve avant tout HTTP
+server/private.ts      Windows : fichiers et dossiers privés, par listes d'accès au lieu de 0700 et 0600
 server/mode.ts         HAMEAU_HTTP=off : socket seul, sans port TCP ni Bureau
 server/version.ts      version du démon (lue dans package.json), donnée par /api/health et hameau status
 server/paths.ts        tous les chemins, dérivés de HAMEAU_HOME
@@ -46,6 +48,7 @@ server/costs.ts        consommation et temps actif par ticket et par jour (lus d
 server/prices.ts       grille de prix des modèles Claude (un seul fichier, datée et sourcée)
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate, uninstall
 hooks/hameau-hook.sh   le hook appelé par Claude Code
+hooks/pipe-client.mjs  Windows : joindre le démon depuis un outil (sans dépendance, types dans pipe-client.d.mts)
 hooks/hameau           la commande hameau (mission, forget, whoami, open, status, link)
 scripts/service.sh     installation des agents launchd (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schema générés depuis shared/protocol.ts (spec:gen, spec:check)

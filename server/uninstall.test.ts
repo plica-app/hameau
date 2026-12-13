@@ -48,7 +48,7 @@ const snapshot = () => {
 
 const cli = (args: string[]) =>
   new Promise<{ code: number; out: string }>((resolve) => {
-    const env = { PATH: process.env.PATH!, HOME: home, CLAUDE_SETTINGS: settings };
+    const env = { PATH: process.env.PATH!, HOME: home, USERPROFILE: home, CLAUDE_SETTINGS: settings };
     const p = execFile(process.execPath, [path.join(ROOT, "server", "cli.ts"), "uninstall", ...args], { env }, (err, stdout, stderr) => resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, out: stdout + stderr }));
     p.stdin!.end();
   });
@@ -74,8 +74,9 @@ test("no terminal and no --yes: refuses, removes nothing", async () => {
 });
 
 test("the plan: launchd agents first when present; someone else's `hameau` link is left alone", async () => {
-  const saved = process.env.HOME;
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = home;
+  process.env.USERPROFILE = home; // what Node reads under Windows instead of HOME
   process.env.CLAUDE_SETTINGS = settings;
   try {
     const agents = path.join(home, "Library", "LaunchAgents");
@@ -98,6 +99,9 @@ test("the plan: launchd agents first when present; someone else's `hameau` link 
     assert.equal(fs.readlinkSync(link), "/usr/local/bin/other-hameau");
     assert.ok(fs.existsSync(path.join(home, ".claude", "projects")));
   } finally {
-    process.env.HOME = saved;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

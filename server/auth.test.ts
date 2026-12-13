@@ -142,7 +142,7 @@ test("disk full or read-only: the daemon keeps a token in memory instead of cras
 
 test("a deleted token rotates even when its folder can't be written: a new token in memory", () => {
   const dir = path.join(tmp, "ro-rotate");
-  fs.mkdirSync(dir, { mode: 0o700 });
+  ensurePrivateDir(dir); // 0700, or closed by its access list under Windows
   const file = path.join(dir, "token");
   const auth = new LocalAuth(file, () => {});
   const before = auth.current();

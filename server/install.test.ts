@@ -7,6 +7,7 @@ import path from "node:path";
 // Everything the installer writes (hook script, `hameau` command, settings) goes to a fake home.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-install-"));
 process.env.HOME = home;
+process.env.USERPROFILE = home; // what Node reads under Windows instead of HOME
 after(() => fs.rmSync(home, { recursive: true, force: true }));
 const { HOOK_SCRIPT, installHooks, uninstallHooks, hooksInstalled } = await import("./sources/install.ts");
 

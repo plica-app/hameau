@@ -3,7 +3,6 @@
 // plus the optional one-way publication to the village.
 // Runs directly with Node >= 24 (native TypeScript type stripping).
 
-import fs from "node:fs";
 import path from "node:path";
 import { SOCKET } from "./herdr.ts";
 import { costsAcceptedBy, startAccountWatch, ticketPrefixesFor } from "./account.ts";
@@ -13,14 +12,15 @@ import { herdrHost } from "./sources/herdr.ts";
 import { startPublisher } from "./publish.ts";
 import { LocalAuth, TOKEN_FILE, UPDATE_HOOKS } from "./auth.ts";
 import { refreshInstalledCopies } from "./sources/install.ts";
-import { SOCKET_FILE, listenSocket, prepareSocket, removeSocket } from "./socket.ts";
+import { SOCKET_FILE, openLocal } from "./socket.ts";
 import { EventStreams } from "./sse.ts";
 import { Live } from "./live.ts";
 import { runAction } from "./actions.ts";
 import { HOST, type App } from "./routes.ts";
 import { makeServer } from "./router.ts";
 import { ROOT } from "./static.ts";
-import { privateFiles } from "./paths.ts";
+import { hameauHome, privateFiles } from "./paths.ts";
+import { WINDOWS, lookAhead } from "./private.ts";
 import { cleanUploads, referencedUploads } from "./uploads.ts";
 import { httpEnabled } from "./mode.ts";
 import { locate } from "./transcripts.ts";
@@ -36,20 +36,32 @@ const HTTP = httpEnabled();
 // The token's folder: private. One left open by an older version or a umask of 002 (0775, common on
 // Linux) is tightened rather than refused (refusing would loop under launchd while hooks drop
 // everything); if others could write to it, the token is replaced, it may have been read or swapped.
+// Windows: the same with access lists (server/private.ts), read in one go since each read takes time.
 let configDir: ReturnType<typeof ensurePrivateDir>;
 try {
+  if (WINDOWS) lookAhead([hameauHome(), path.dirname(TOKEN_FILE), path.dirname(SOCKET_FILE), ...privateFiles()]);
   configDir = ensurePrivateDir(path.dirname(TOKEN_FILE));
+  if (WINDOWS) ensurePrivateDir(hameauHome()); // the other files' folder, when the token is elsewhere
 } catch (e) {
   console.error(`dossier de configuration refusé : ${(e as Error).message}`);
   process.exit(1);
 }
 const auth = new LocalAuth(TOKEN_FILE);
-if (configDir === "wasWritable") {
+if (configDir === "wasWritable" || configDir === "wasOpen") {
   auth.rotate();
-  console.error(`${path.dirname(TOKEN_FILE)} était modifiable par d'autres comptes : resserré en 0700, jeton local remplacé`);
+  console.error(
+    configDir === "wasOpen"
+      ? `${path.dirname(TOKEN_FILE)} était ouvert à d'autres comptes : fermé, jeton local remplacé`
+      : `${path.dirname(TOKEN_FILE)} était modifiable par d'autres comptes : resserré en 0700, jeton local remplacé`,
+  );
 }
 // Files with device tokens, names and missions: 0600, whatever older versions or the umask left.
-for (const f of tightenPrivateFiles(privateFiles())) console.log(`fichier resserré en 0600 : ${f}`);
+try {
+  for (const f of tightenPrivateFiles(privateFiles())) console.log(WINDOWS ? `fichier fermé aux autres comptes : ${f}` : `fichier resserré en 0600 : ${f}`);
+} catch (e) {
+  console.error(`fichier refusé : ${(e as Error).message}`);
+  process.exit(1);
+}
 
 /** The daemon also holds [::1]:PORT: only then are `localhost` and `[::1]` accepted as Host. */
 let ipv6 = false;
@@ -97,22 +109,31 @@ if (HTTP) listenTcp();
 else console.log(`hameau → socket seul (HAMEAU_HTTP=off) : pas de port TCP, pas de Bureau  (herdr : ${SOCKET})`);
 
 const serverSock = makeServer(app, { socket: true, ipv6: () => ipv6 });
-let socketIno: number | undefined;
+let removeLocal = () => {};
 try {
-  await prepareSocket(SOCKET_FILE);
-  await listenSocket(serverSock, SOCKET_FILE);
-  socketIno = fs.lstatSync(SOCKET_FILE).ino;
+  removeLocal = await openLocal(serverSock, SOCKET_FILE, {
+    checkMs: POLL_MS,
+    onReplaced: () => {
+      console.error(`une autre instance de Hameau répond déjà sur ${SOCKET_FILE} : celle-ci s'arrête`);
+      process.exit(1);
+    },
+  });
   console.log(`socket local : ${SOCKET_FILE}`);
 } catch (e) {
   console.error(`socket local impossible (${SOCKET_FILE}) : ${(e as Error).message}`);
   process.exit(1);
 }
-for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+// Windows: Ctrl+C (SIGINT), Ctrl+Break (SIGBREAK) and a closed console (SIGHUP, which leaves a few
+// seconds) come here. Another process can only end this one at once (SIGTERM never arrives): the
+// address file then stays, and the next start replaces it.
+for (const sig of WINDOWS ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGTERM", "SIGINT", "SIGHUP"] as const)) {
   process.on(sig, () => {
-    removeSocket(SOCKET_FILE, socketIno);
+    removeLocal();
     process.exit(0);
   });
 }
+// Windows: an exit for any other reason (the port taken, say) doesn't leave the address behind either.
+if (WINDOWS) process.on("exit", () => removeLocal());
 
 // Hook scripts and `hameau` commands copied by an older version send no token and would be refused
 // from now on: replace those copies (only Hameau's own files, never ~/.claude/settings.json).
@@ -124,7 +145,7 @@ try {
 
 function listenTcp() {
   // 127.0.0.1:PORT for the browser; [::1]:PORT too, so that nobody else can take it and catch what a
-  // browser sends to `localhost`; the Unix socket for our own tools (server/socket.ts).
+  // browser sends to `localhost`; the local transport for our own tools (server/socket.ts).
   const tcp = { socket: false, ipv6: () => ipv6 };
   const server4 = makeServer(app, tcp);
   server4.on("error", (e: NodeJS.ErrnoException) => {

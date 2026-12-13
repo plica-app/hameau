@@ -78,7 +78,7 @@ async function run(script: string, args: string[], fake: Fake, env: Record<strin
     const p = execFile(
       "/bin/sh",
       [script, ...args],
-      { cwd: tmp, env: { PATH: process.env.PATH!, HOME, HAMEAU_PORT: String(port), HAMEAU_SOCKET: sock, CLAUDE_CODE_SESSION_ID: SESSION, ...env } },
+      { cwd: tmp, env: { PATH: process.env.PATH!, HOME, USERPROFILE: HOME, HAMEAU_PORT: String(port), HAMEAU_SOCKET: sock, CLAUDE_CODE_SESSION_ID: SESSION, ...env } },
       (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, stdout, stderr }),
     );
     // A script that refuses its options exits before reading stdin: writing to it then fails (EPIPE).
@@ -167,7 +167,7 @@ test("IMPOSTOR: daemon down, someone listens on the TCP port: the command, the h
 test("a socket file nobody answers on (daemon crashed): the hook drops the event silently and fast, the command says so", async () => {
   const stale = path.join(tmp, "stale.sock");
   const child = (await import("node:child_process")).spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(stale)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
-  await new Promise((r) => child.stdout!.once("data", r));
+  await new Promise((r, no) => child.stdout!.once("data", r).once("end", () => no(new Error("no socket was opened"))));
   child.kill("SIGKILL");
   await new Promise((r) => child.once("exit", r));
   const hook = await run(HOOK, [], { tcp: true }, { HAMEAU_SOCKET: stale }, JSON.stringify({ session_id: SESSION, hook_event_name: "Stop" }));

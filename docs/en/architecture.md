@@ -16,7 +16,9 @@ server/routes.ts       route table: method, path, required proof, body type and 
 server/router.ts       each request: guard (auth.ts), route table, errors -> HTTP codes
 server/http.ts         JSON answers, bounded bodies, parameters
 server/auth.ts         local token, browser sessions, guard of each request
-server/socket.ts       the service's Unix socket
+server/socket.ts       the service's Unix socket, or its pipe under Windows
+server/pipe.ts         Windows: the named pipe, its address file, the proof before any HTTP
+server/private.ts      Windows: private files and folders, with access lists instead of 0700 and 0600
 server/mode.ts         HAMEAU_HTTP=off: socket only, no TCP port, no Bureau
 server/version.ts      the daemon's version, read from package.json
 server/paths.ts        every path, derived from HAMEAU_HOME
@@ -50,6 +52,7 @@ server/errors.ts       errors with a stable code the interface translates
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate
 server/uninstall.ts    npm run uninstall
 hooks/hameau-hook.sh   the hook Claude Code calls
+hooks/pipe-client.mjs  Windows: reaching the daemon from a tool (no dependency, types in pipe-client.d.mts)
 hooks/hameau           the hameau command
 scripts/service.sh     launchd agents (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schemas generated from shared/protocol.ts (spec:gen, spec:check)
