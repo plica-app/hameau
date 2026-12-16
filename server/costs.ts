@@ -1,6 +1,7 @@
 // What the agents consumed, per ticket and per day: tokens by kind and by model, an API-equivalent
 // amount (server/prices.ts) and active working time. Read locally from Claude Code transcripts
-// (~/.claude/projects/<project>/<session>.jsonl, and <session>/subagents/*.jsonl for subagents).
+// (~/.claude/projects/<project>/<session>.jsonl, and <session>/subagents/*.jsonl for subagents), in every
+// account's folder (server/claude-dirs.ts).
 //
 // Everything stays on this machine except, per village link, a few numbers per ticket and per day
 // (PublicCostDay): the ticket key, the amount in cents, the token total, the active minutes. Only on
@@ -34,8 +35,8 @@ import { costMicros, normalizeModel, tokensOf, totalTokens, type Tokens, type Us
 import { writeFileAtomic, isRecord } from "./files.ts";
 import { onForgetLinks, readLinks, sendableNow, type CloudLink } from "./publish.ts";
 import { paths } from "./paths.ts";
+import { PROJECTS, linkFree, otherProjects } from "./claude-dirs.ts";
 
-const PROJECTS = process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), ".claude", "projects");
 const HOME = os.homedir();
 
 /** A silence longer than this counts as this much work at most. */
@@ -256,8 +257,9 @@ const YIELD_EVERY = 200;
 /** Reads the transcripts touched in the window, incrementally. One instance per daemon. */
 export class CostScanner {
   readonly files = new Map<string, FileState>();
-  private readonly dir: string;
-  constructor(dir = PROJECTS) {
+  private readonly dir: string | null;
+  /** `dir`: only that `projects` folder, instead of every account's. */
+  constructor(dir: string | null = null) {
     this.dir = dir;
   }
 
@@ -266,6 +268,13 @@ export class CostScanner {
    * YIELD_EVERY directory entries, so a machine with thousands of transcripts never blocks the daemon.
    */
   private async list(since: number): Promise<string[]> {
+    const out = await this.listIn(this.dir ?? PROJECTS, since);
+    // The other accounts' folders are real paths: a file that isn't where it seems to be is left out.
+    if (!this.dir) for (const dir of otherProjects()) out.push(...(await this.listIn(dir, since)).filter(linkFree));
+    return out;
+  }
+
+  private async listIn(dir: string, since: number): Promise<string[]> {
     const out: string[] = [];
     let n = 0;
     const breathe = async () => {
@@ -276,10 +285,10 @@ export class CostScanner {
       const st = await fs.promises.stat(f).catch(() => null);
       if (st && st.mtimeMs >= since) out.push(f);
     };
-    const projects = await fs.promises.readdir(this.dir).catch(() => [] as string[]);
+    const projects = await fs.promises.readdir(dir).catch(() => [] as string[]);
     for (const p of projects) {
       await breathe();
-      const pdir = path.join(this.dir, p);
+      const pdir = path.join(dir, p);
       // Folders are not skipped by their own date: appending to an old session does not change it.
       const pst = await fs.promises.stat(pdir).catch(() => null);
       if (!pst?.isDirectory()) continue;

@@ -10,11 +10,12 @@ import { setBrand } from "./brand.ts";
 import { setStoredLang } from "./lang.ts";
 import { ConfigUnreadable } from "./config.ts";
 import { codeOf } from "./errors.ts";
-import { installHooks, uninstallHooks } from "./sources/hooks.ts";
+import { installHooks, uninstallAllHooks } from "./sources/hooks.ts";
 import { logout, serverUrlMissing, renameLink, setDirect, setScope, startLogin } from "./publish.ts";
 import { checkVillageUrl } from "./village-url.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
-import { normalizeScope } from "../shared/scope.ts";
+import { normalizeScope, unreadableFolders, type Scope } from "../shared/scope.ts";
+import { expandHome } from "./paths.ts";
 import { BadRequest, str } from "./http.ts";
 import type { Live } from "./live.ts";
 import type { LocalAuth } from "./auth.ts";
@@ -42,7 +43,7 @@ export function agentWith(live: Live, id: string, cap: keyof Agent["caps"]): Age
 }
 
 function expandDir(raw: string): string {
-  const dir = path.resolve(raw.replace(/^~(?=$|\/)/, os.homedir()));
+  const dir = path.resolve(expandHome(raw));
   let st: fs.Stats;
   try {
     st = fs.statSync(dir);
@@ -51,6 +52,14 @@ function expandDir(raw: string): string {
   }
   if (!st.isDirectory()) throw new BadRequest(`ce n'est pas un dossier : ${raw}`, "notFolder", { path: raw });
   return dir;
+}
+
+/** The folders asked for. One that can't be understood is refused, never dropped in silence. */
+function scopeFrom(raw: unknown): Scope {
+  const scope = raw as Partial<Scope> | null | undefined;
+  const [bad] = unreadableFolders(scope, os.homedir());
+  if (bad !== undefined) throw new BadRequest(`dossier non accepté : ${bad}`, "scopeFolder", { path: bad });
+  return normalizeScope(scope, os.homedir());
 }
 
 /**
@@ -108,8 +117,11 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
         scheduleRefresh(0);
         return { installed: true, backup };
       }
-      const removed = uninstallHooks();
+      const removals = uninstallAllHooks();
       scheduleRefresh(0);
+      const failed = removals.find((r) => r.error);
+      if (failed) throw failed.error;
+      const removed = removals.some((r) => r.removed);
       return { installed: false, removed };
     }
     case "village_login": {
@@ -121,7 +133,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       if (insecure) throw new BadRequest(insecure, "insecureVillage");
       // Never the host or user name by default: it is published (see server/building.ts).
       const name = (typeof body.name === "string" && cleanBuildingName(body.name)) || defaultBuildingName();
-      const scope = normalizeScope(body.scope as never, os.homedir());
+      const scope = scopeFrom(body.scope);
       if (!scope.include.length) throw new BadRequest("choisis au moins un dossier à publier", "scopeEmpty");
       return startLogin(url, name, scope, () => {
         scheduleRefresh(0);
@@ -147,8 +159,9 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       }
     }
     case "village_scope": {
+      const wanted = scopeFrom(body.scope);
       try {
-        const scope = setScope(str(body.link, "link"), normalizeScope(body.scope as never, os.homedir()));
+        const scope = setScope(str(body.link, "link"), wanted);
         scheduleRefresh(0);
         d.costsTick(); // folders narrowed: what they no longer cover is withdrawn
         return { scope };

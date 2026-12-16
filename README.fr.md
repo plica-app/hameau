@@ -25,10 +25,10 @@ toi-même à un serveur d'équipe.
 
 ## Prérequis
 
-- macOS (Linux marche avec `npm start` ; Windows n'est pas pris en charge)
+- macOS ou Windows (Linux marche avec `npm start`)
 - [Node.js](https://nodejs.org) 24 ou plus, git
 - [Claude Code](https://claude.com/claude-code)
-- Facultatif : [herdr](https://herdr.dev), pour piloter les sessions et pas seulement les voir
+- Facultatif, sous macOS et Linux : [herdr](https://herdr.dev), pour piloter les sessions et pas seulement les voir
 
 ## Démarrage rapide
 
@@ -36,7 +36,7 @@ toi-même à un serveur d'équipe.
 git clone https://github.com/TheBidouilleAgency/hameau.git
 cd hameau
 npm install
-npm run service:install   # construit le Bureau, garde le démon en marche (launchd)
+npm run service:install   # construit le Bureau, garde le démon en marche (launchd, ou une tâche planifiée sous Windows)
 npm run hooks:install     # Claude Code envoie ses événements à Hameau (settings.json est sauvegardé avant)
 npm run open              # ouvre le Bureau dans le navigateur
 ```
@@ -44,11 +44,11 @@ npm run open              # ouvre le Bureau dans le navigateur
 Lance ensuite une nouvelle session Claude Code, n'importe où : elle entre dans le hameau. `npm run status` dit
 ce qui tourne.
 
-**Sans launchd** (Linux, ou pour essayer) : `npm run build && npm start` dans un terminal, puis
+**Sans le service** (Linux, ou pour essayer) : `npm run build`, puis `npm start` dans un terminal, et
 `npm run hooks:install` et `npm run open` dans un autre.
 
 **Avec herdr** : installe-le, puis relance `npm run service:install`. Les sessions lancées dans herdr se pilotent
-alors depuis le Bureau.
+alors depuis le Bureau. Ce n'est pas pris en charge sous Windows : les sessions y sont en lecture seule.
 
 ## Documentation
 
@@ -59,7 +59,8 @@ alors depuis le Bureau.
 | [Le Bureau](docs/fr/bureau.md) | La vue 3D, les conversations, le terminal, les notifications |
 | [Brancher un flux agentique](docs/fr/declare.md) | Déclarer rôles, équipes et missions depuis n'importe quel orchestrateur |
 | [Référence CLI](docs/fr/cli.md) | La commande `hameau`, les scripts npm, les variables d'environnement |
-| [En service](docs/fr/service.md) | launchd, le dossier de données, Linux |
+| [En service](docs/fr/service.md) | macOS, Windows, Linux, le dossier de données |
+| [Avec Francois](docs/fr/francois.md) | Les sessions que Francois lance, dans le Bureau |
 | [Serveur d'équipe](docs/fr/team-server.md) | Publication facultative vers un serveur que tu choisis |
 | [Sécurité et vie privée](docs/fr/security.md) | Le socket, le jeton, ce qui quitte la machine |
 | [Désinstaller](docs/fr/uninstall.md) · [FAQ](docs/fr/faq.md) · [Architecture](docs/fr/architecture.md) | |

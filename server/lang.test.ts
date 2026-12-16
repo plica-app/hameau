@@ -5,17 +5,20 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { WINDOWS, assertPrivate } from "./testkit.ts";
 
 // The interface language shared by every window of the machine (HAM-25): stored by the service, in
 // /api/state, set by an action, written on the page it serves, and never sent to a village.
 // Nothing here touches the real ~/.config/hameau nor ~/.claude, and no village is ever called.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-lang-"));
 process.env.HOME = tmp;
+process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_HOME = path.join(tmp, "data");
 for (const v of ["HAMEAU_CONFIG", "HAMEAU_STATE", "HAMEAU_CLOUD_FILE", "HAMEAU_DECLARATIONS", "HAMEAU_ACCOUNT_FILE", "HAMEAU_TOKEN_FILE", "HAMEAU_MISSIONS", "HAMEAU_PIN_SPACE"]) delete process.env[v];
 process.env.CLAUDE_SETTINGS = path.join(tmp, "claude", "settings.json");
 process.env.CLAUDE_PROJECTS_DIR = path.join(tmp, "claude", "projects");
-fs.mkdirSync(process.env.HAMEAU_HOME, { recursive: true });
+// Made by the daemon's own code: private, so that what is written there can be checked.
+(await import("./files.ts")).ensurePrivateDir(process.env.HAMEAU_HOME);
 // Removed at exit (not in after(): the roster's debounced write may still recreate its file).
 process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -58,7 +61,7 @@ test("storage: absent until someone chooses, then kept in config.json next to th
   assert.equal(setStoredLang("en"), "en");
   assert.equal(storedLang(), "en");
   assert.deepEqual(readConfig(), { lang: "en" });
-  assert.equal(mode(CONFIG), 0o600, "a new config file is private");
+  assertPrivate(CONFIG, "a new config file is private");
 
   assert.equal(setStoredLang("fr"), "fr");
   assert.equal(storedLang(), "fr");
@@ -70,7 +73,9 @@ test("storage: the sign's name, the boards and the file's permissions are kept",
   assert.equal(storedLang(), undefined);
   setStoredLang("en");
   assert.deepEqual(readConfig(), { brand: "Atelier", boards: [{ path: "~/runs/index.md" }], lang: "en" });
-  assert.equal(mode(CONFIG), 0o640);
+  // Windows has no 0640: the file follows its folder, closed to others (server/state.test.ts).
+  if (WINDOWS) assertPrivate(CONFIG);
+  else assert.equal(mode(CONFIG), 0o640);
   // The same choice again writes nothing (the file is not replaced).
   const ino = fs.statSync(CONFIG).ino;
   setStoredLang("en");
@@ -273,7 +278,7 @@ test("the published payload is the same with or without a chosen language: it ne
     activeAt: 4242,
   };
   const agents = buildAgents({ raws: [raw], names: { [raw.sessionId]: "Camille" }, boards: { entries: {}, orchestrators: [] }, metas: new Map(), subagents: new Map() });
-  fs.writeFileSync(CLOUD, JSON.stringify({ v: 2, links: [{ id: "l1", url: "https://village.example", token: "tok", secret: "sec", name: "Atelier X", scope: { include: ["/"], exclude: [] } }] }));
+  fs.writeFileSync(CLOUD, JSON.stringify({ v: 2, links: [{ id: "l1", url: "https://village.example", token: "tok", secret: "sec", name: "Atelier X", scope: { include: [tmp], exclude: [] } }] }));
 
   const real = globalThis.fetch;
   const sent: { url: string; body: string }[] = [];

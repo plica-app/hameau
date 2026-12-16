@@ -274,6 +274,7 @@ const fr = {
   "err.noFolder": "dossier introuvable : {path}",
   "err.notFolder": "ce n'est pas un dossier : {path}",
   "err.scopeEmpty": "choisis au moins un dossier à publier",
+  "err.scopeFolder": "dossier non accepté : {path}. Donne un chemin complet, comme C:\\dev\\projet ou ~\\dev\\projet, sans « .. » ni dossier réseau",
   "err.serverUrlMissing": "donne l'adresse du serveur d'équipe (https://…)",
   "err.tooLarge": "trop volumineux (max {mb} Mo)",
   "err.emptyName": "prénom vide",
@@ -283,6 +284,10 @@ const fr = {
   "err.fileType": "type de fichier non accepté : {name}",
   "err.codeExpired": "code expiré, recommence",
   "err.configUnreadable": "{path} n'est pas un objet JSON valide : le fichier est laissé tel quel, corrige-le pour enregistrer ce réglage",
+  "hosted.in": "dans {host}",
+  "hosted.reply": "Réponds dans {host} : cette session y a été lancée, Hameau la montre sans lui écrire.",
+  "hosted.screen": "Écran non lisible depuis Hameau : cette session se suit dans {host}.",
+  "info.app": "Application",
   "readonly.host": "Session en lecture seule : lancée hors d'un hôte que Hameau pilote.",
 
   // --- 3D office
@@ -675,6 +680,7 @@ const en: Record<Key, Entry> = {
   "err.noFolder": "folder not found: {path}",
   "err.notFolder": "not a folder: {path}",
   "err.scopeEmpty": "choose at least one folder to publish",
+  "err.scopeFolder": "folder not accepted: {path}. Give a full path, like C:\\dev\\project or ~\\dev\\project, without “..” or a network folder",
   "err.serverUrlMissing": "give the address of the team server (https://…)",
   "err.tooLarge": "too large (max {mb} MB)",
   "err.emptyName": "empty first name",
@@ -684,6 +690,10 @@ const en: Record<Key, Entry> = {
   "err.fileType": "file type not accepted: {name}",
   "err.codeExpired": "code expired, try again",
   "err.configUnreadable": "{path} is not a valid JSON object: the file is left as it is, fix it to save this setting",
+  "hosted.in": "in {host}",
+  "hosted.reply": "Reply in {host}: this session was started there, Hameau shows it and doesn't write to it.",
+  "hosted.screen": "This screen can't be read from Hameau: follow this session in {host}.",
+  "info.app": "Application",
   "readonly.host": "Read-only session: started outside a host Hameau drives.",
 
   "o3.unavailable": "3D unavailable: {error}",

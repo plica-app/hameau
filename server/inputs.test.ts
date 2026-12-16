@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertPrivate } from "./testkit.ts";
 
 // What comes from outside the daemon's own code: a terminal screen, a file sent from the browser.
-const uploads = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-uploads-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-uploads-"));
+const uploads = path.join(tmp, "uploads"); // made by the first upload, private
 // Temporary files of this test are removed when it ends.
-after(() => fs.rmSync(uploads, { recursive: true, force: true }));
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 process.env.HAMEAU_UPLOADS = uploads;
 const { parseChoices } = await import("./choices.ts");
 const { readUpload, saveUpload, UploadError } = await import("./uploads.ts");
@@ -34,7 +36,8 @@ test("uploads: saved privately under a fresh name, read back by that name only",
   const saved = await saveUpload(Buffer.from("hello"), "../../etc/notes.txt", "text/plain");
   assert.equal(path.dirname(saved.path), uploads);
   assert.match(saved.name, /^\d{8}-\d{6}-[0-9a-f]{6}-notes\.txt$/);
-  assert.equal(fs.statSync(saved.path).mode & 0o777, 0o600);
+  assertPrivate(uploads);
+  assertPrivate(saved.path);
   assert.equal((await readUpload(saved.name))!.data.toString(), "hello");
   for (const bad of ["../roster.json", "..%2Froster.json", "a/b.png", ".hidden", "x"]) assert.equal(await readUpload(bad), null, bad);
 });

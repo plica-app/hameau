@@ -635,5 +635,21 @@ test("a read-only session's folder is shown from ~ only when it is under the hom
   ingestHook({ session_id: S(91), hook_event_name: "SessionStart", cwd: path.join(os.homedir(), "dev", "y") }, {}, now);
   const orphans = orphanAgents(new Set(), now);
   assert.equal(orphans.find((o) => o.sessionId === S(90))!.subtitle, odd);
-  assert.equal(orphans.find((o) => o.sessionId === S(91))!.subtitle, "~/dev/y");
+  assert.equal(orphans.find((o) => o.sessionId === S(91))!.subtitle, path.join("~", "dev", "y"));
+});
+
+test("Windows: the same folder written two ways is one group; a drive's root has a name", () => {
+  const now = Date.now();
+  ingestHook({ session_id: S(92), hook_event_name: "SessionStart", cwd: "e:\\Hameau" }, {}, now);
+  ingestHook({ session_id: S(93), hook_event_name: "SessionStart", cwd: "E:\\hameau" }, {}, now);
+  ingestHook({ session_id: S(94), hook_event_name: "SessionStart", cwd: "E:\\hameau-perso" }, {}, now);
+  ingestHook({ session_id: S(95), hook_event_name: "SessionStart", cwd: "/w/Hameau" }, {}, now);
+  const group = (n: number) => orphanAgents(new Set(), now).find((o) => o.sessionId === S(n))!.group;
+  assert.equal(group(92).key, group(93).key);
+  assert.notEqual(group(92).key, group(94).key);
+  assert.equal(group(95).key, "cwd:/w/Hameau", "POSIX: the folder as it is");
+  if (process.platform !== "win32") return; // path.basename follows the system
+  assert.equal(group(92).label, "Hameau");
+  ingestHook({ session_id: S(96), hook_event_name: "SessionStart", cwd: "E:\\" }, {}, now);
+  assert.equal(group(96).label, "E:\\");
 });

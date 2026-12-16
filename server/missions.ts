@@ -17,9 +17,8 @@
 // Rows are matched to sessions by a session id found anywhere in the row, else by the agent's name.
 
 import fs from "node:fs";
-import os from "node:os";
 import type { Control, Mission } from "../shared/protocol.ts";
-import { paths } from "./paths.ts";
+import { expandHome, paths } from "./paths.ts";
 
 export const CONFIG_FILE = paths.config();
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -49,8 +48,6 @@ export interface Boards {
   orchestrators: { agent: string | null; space: RegExp | null; team: string | null }[];
 }
 
-const expand = (p: string) => p.replace(/^~(?=$|\/)/, os.homedir());
-
 function regex(src: unknown, fallback: string, what: string): RegExp {
   const s = typeof src === "string" && src ? src : fallback;
   try {
@@ -71,7 +68,7 @@ function normalize(raw: Record<string, unknown>): BoardConfig | null {
   const ctl = (raw.control ?? {}) as Record<string, unknown>;
   const orch = (raw.orchestrator ?? {}) as Record<string, unknown>;
   return {
-    path: expand(raw.path),
+    path: expandHome(raw.path),
     team: typeof raw.team === "string" && raw.team.trim() ? raw.team.trim() : null,
     columns: { title: column(cols.title, 0), status: column(cols.status, "Statut"), agent: column(cols.agent, "Agent") },
     control: { piloted: regex(ctl.piloted, "^\\s*pilot", "control.piloted"), observed: regex(ctl.observed, "^\\s*observ", "control.observed") },

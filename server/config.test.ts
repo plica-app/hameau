@@ -5,20 +5,23 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { WINDOWS, assertPrivate } from "./testkit.ts";
 
 // config.json is the user's own file: boards written by hand, plus the settings Hameau adds (sign,
 // language, default building name). A file that cannot be read as a JSON object is never replaced.
 // Nothing here touches the real ~/.config/hameau nor ~/.claude.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-config-"));
 process.env.HOME = tmp;
+process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_HOME = path.join(tmp, "data");
 for (const v of ["HAMEAU_CONFIG", "HAMEAU_STATE", "HAMEAU_CLOUD_FILE", "HAMEAU_DECLARATIONS", "HAMEAU_ACCOUNT_FILE", "HAMEAU_TOKEN_FILE", "HAMEAU_MISSIONS", "HAMEAU_PIN_SPACE"]) delete process.env[v];
 process.env.CLAUDE_SETTINGS = path.join(tmp, "claude", "settings.json");
 process.env.CLAUDE_PROJECTS_DIR = path.join(tmp, "claude", "projects");
-fs.mkdirSync(process.env.HAMEAU_HOME, { recursive: true });
 process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const CONFIG = path.join(process.env.HAMEAU_HOME, "config.json");
+// Made by the daemon's own code: private, so that what is written there can be checked.
+(await import("./files.ts")).ensurePrivateDir(process.env.HAMEAU_HOME);
 
 const { ConfigUnreadable, readConfig, updateConfig } = await import("./config.ts");
 const { storedLang, setStoredLang } = await import("./lang.ts");
@@ -76,7 +79,7 @@ test("a missing config file is created, private, with the setting alone", () => 
     fs.rmSync(CONFIG, { force: true });
     write();
     assert.deepEqual(JSON.parse(fs.readFileSync(CONFIG, "utf8")), expected, what);
-    assert.equal(mode(CONFIG), 0o600, what);
+    assertPrivate(CONFIG, what);
     alone();
   }
   // Nothing to store, no file: none is created for nothing.
@@ -96,7 +99,9 @@ test("a valid config file keeps every other key, and its permissions", () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(CONFIG, "utf8")), { ...mine, brand: "Enseigne", lang: "fr" });
   assert.equal(setBrand(""), "Mon hameau");
   assert.deepEqual(JSON.parse(fs.readFileSync(CONFIG, "utf8")), { boards: mine.boards, notes: mine.notes, lang: "fr" });
-  assert.equal(mode(CONFIG), 0o640);
+  // Windows has no 0640: the file follows its folder, closed to others (server/state.test.ts).
+  if (WINDOWS) assertPrivate(CONFIG);
+  else assert.equal(mode(CONFIG), 0o640);
 
   // The same value again: the file is not even rewritten.
   const before = snapshot();

@@ -170,7 +170,7 @@ export function ScreenView({ c, onTerminal, onTalk, onClose }: { c: Contact; onT
         </header>
         <pre ref={pre}>
           {!canRead
-            ? `${isHostDown() ? t("screen.hostDown", { cmd: HERDR_COMMAND }) : t("screen.unreadable")}${c.meta?.doing ? `\n\n$ ${tFixed(c.meta.doing)}` : ""}`
+            ? `${c.host ? t("hosted.screen", { host: c.host }) : isHostDown() ? t("screen.hostDown", { cmd: HERDR_COMMAND }) : t("screen.unreadable")}${c.meta?.doing ? `\n\n$ ${tFixed(c.meta.doing)}` : ""}`
             : err
               ? `⚠ ${explainIfHostDown(err)}`
               : text || "…"}

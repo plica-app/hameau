@@ -8,6 +8,7 @@ const projects = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-transcripts-"));
 // Temporary files of this test are removed when it ends.
 after(() => fs.rmSync(projects, { recursive: true, force: true }));
 process.env.CLAUDE_PROJECTS_DIR = projects;
+process.env.HAMEAU_HOME = path.join(projects, "no-hameau"); // never this account's own list of folders
 const { cachedSessions, conversationMeta, loadConversation, locate, summarizeTool } = await import("./transcripts.ts");
 
 let n = 0;
@@ -76,7 +77,7 @@ test("a session with no transcript yet is not searched for on every refresh", ()
 });
 
 test("paths under the home folder are shortened, whatever the platform", () => {
-  assert.equal(summarizeTool("Read", { file_path: path.join(os.homedir(), "dev", "x.ts") }), "~/dev/x.ts");
+  assert.equal(summarizeTool("Read", { file_path: path.join(os.homedir(), "dev", "x.ts") }), path.join("~", "dev", "x.ts"));
   assert.equal(summarizeTool("Read", { file_path: "/tmp/x.ts" }), "/tmp/x.ts");
 });
 

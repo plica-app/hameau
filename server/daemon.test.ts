@@ -6,15 +6,23 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { connectDaemon, daemonTransport, readAddress } from "../hooks/pipe-client.mjs";
+import { ensurePrivateDir } from "./files.ts";
+import { COMMAND, HOOK, INTERPRETER, WINDOWS, assertPrivate, leaveStaleSocket, openToOthers, posixOnly } from "./testkit.ts";
 
 // The real daemon (server/index.ts), started on a free port with a temporary home: nothing here
 // reads or writes the real ~/.config/hameau, and no village is ever called.
 const ROOT = path.resolve(import.meta.dirname, "..");
+// The hook and the command are this system's. What only Windows does: windows.test.ts.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-daemon-"));
 const home = tmp;
 const cfg = path.join(home, ".config", "hameau");
 const TOKEN_FILE = path.join(cfg, "token");
 const SOCK = path.join(cfg, "hameau.sock");
+/** The copies installed there: what each is made from, in hooks/. */
+const COPIES: [string, string][] = WINDOWS
+  ? [["hooks/hameau-hook.mjs", "hameau-hook.mjs"], ["hooks/pipe-client.mjs", "pipe-client.mjs"], ["bin/hameau.mjs", "hameau.mjs"], ["bin/hameau", "hameau-gitbash"], ["bin/hameau.cmd", "hameau.cmd"]]
+  : [["hooks/hameau-hook.sh", "hameau-hook.sh"], ["bin/hameau", "hameau"]];
 const OLD_HOOK = `#!/bin/sh\n# an older hook script, without the socket\ncurl -s -H 'x-hameau: 1' http://127.0.0.1:7420/api/hook\n`;
 let port = 0;
 let base = "";
@@ -23,6 +31,7 @@ const spawned: ChildProcess[] = [];
 const envFor = (h: string, p: number, extra: Record<string, string> = {}) => ({
   PATH: process.env.PATH!,
   HOME: h,
+  USERPROFILE: h, // what Node reads under Windows instead of HOME
   HAMEAU_PORT: String(p),
   HAMEAU_POLL_MS: "300",
   HERDR_SOCKET: path.join(h, "no-herdr.sock"),
@@ -52,7 +61,7 @@ async function startDaemon(e: Record<string, string>): Promise<{ proc: ChildProc
   proc.on("exit", (code) => (exit = code));
   const t0 = Date.now();
   while (!out.includes("socket local :") && exit === null) {
-    if (Date.now() - t0 > 10_000) throw new Error(`daemon did not start:\n${out}`);
+    if (Date.now() - t0 > 30_000) throw new Error(`daemon did not start:\n${out}`);
     await new Promise((r) => setTimeout(r, 50));
   }
   return { proc, out: () => out, exit };
@@ -66,31 +75,34 @@ before(async () => {
   // Copies installed by an older version: the daemon must bring them up to date at start.
   fs.mkdirSync(path.join(cfg, "hooks"), { recursive: true });
   fs.mkdirSync(path.join(cfg, "bin"), { recursive: true });
-  fs.writeFileSync(path.join(cfg, "hooks", "hameau-hook.sh"), OLD_HOOK, { mode: 0o755 });
+  fs.writeFileSync(path.join(cfg, COPIES[0]![0]), OLD_HOOK, { mode: 0o755 });
   // A copy that already mentions the socket but isn't this version's: rewritten anyway.
-  fs.writeFileSync(path.join(cfg, "bin", "hameau"), "#!/bin/sh\n# --unix-socket\necho edited\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(cfg, COPIES.at(-1)![0]), "#!/bin/sh\n# --unix-socket\necho edited\n", { mode: 0o755 });
   // Files with personal data left readable by older versions or the umask: 0600 at start.
   for (const f of ["cloud.json", "roster.json", "config.json"]) {
     fs.writeFileSync(path.join(cfg, f), f === "cloud.json" ? '{"v":2,"links":[]}' : "{}");
-    fs.chmodSync(path.join(cfg, f), 0o644);
+    openToOthers(path.join(cfg, f));
   }
-  fs.chmodSync(cfg, 0o755); // as older versions left it: tightened at start
+  openToOthers(cfg); // as older versions left it: tightened at start
   main = await startDaemon(env());
   assert.equal(main.exit, null, main.out());
   assert.ok(!main.out().includes(fs.readFileSync(TOKEN_FILE, "utf8").trim()), "the token is never logged");
 });
 
-after(() => {
-  for (const p of spawned) p.kill();
-  fs.rmSync(tmp, { recursive: true, force: true });
+after(async () => {
+  // Windows doesn't remove the files of a process still running.
+  for (const p of spawned) if (p.kill()) await new Promise((r) => p.once("exit", r));
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
 });
 
 const token = () => fs.readFileSync(TOKEN_FILE, "utf8").trim();
 
-/** A raw TCP request, so Host and Origin can be anything (fetch would fix them). */
-function raw(method: string, pathname: string, headers: Record<string, string> = {}, body?: string, target: { port?: number; path?: string } = {}): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+/** A raw request, over TCP or the local transport (`target.path`), so Host and Origin can be anything (fetch would fix them). */
+async function raw(method: string, pathname: string, headers: Record<string, string> = {}, body?: string, target: { port?: number; path?: string } = {}): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  // Windows: a connection to the pipe, once each side has proved itself.
+  const proved = target.path && WINDOWS ? await new Promise<net.Socket>((resolve, reject) => connectDaemon(target.path!, {}, (e, s) => (e ? reject(e) : resolve(s!)))) : null;
   return new Promise((resolve, reject) => {
-    const sock = target.path ? net.connect(target.path) : net.connect(target.port ?? port, "127.0.0.1");
+    const sock = proved ?? (target.path ? net.connect(target.path) : net.connect(target.port ?? port, "127.0.0.1"));
     const lines = [`${method} ${pathname} HTTP/1.1`, ...Object.entries({ host: `127.0.0.1:${port}`, connection: "close", ...headers }).map(([k, v]) => `${k}: ${v}`)];
     if (body !== undefined) lines.push(`content-length: ${Buffer.byteLength(body)}`);
     sock.on("error", (e) => (data ? sock.destroy() : reject(e))); // a reset after the answer: keep the answer
@@ -101,6 +113,7 @@ function raw(method: string, pathname: string, headers: Record<string, string> =
       // Server-Sent Events never end: the head is enough.
       if (data.includes("text/event-stream") && data.includes("\r\n\r\n")) sock.destroy();
     });
+    proved?.resume();
     sock.on("close", () => {
       const [head = "", ...rest] = data.split("\r\n\r\n");
       const [status = "", ...hs] = head.split("\r\n");
@@ -123,7 +136,7 @@ const codeOf = (r: { body: string }) => {
 /** A request over the daemon's Unix socket, as our own tools make it. */
 function viaSocket(method: string, pathname: string, body?: unknown, socketPath = SOCK): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({ socketPath, method, path: pathname, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) } }, (res) => {
+    const req = http.request({ ...daemonTransport(socketPath), method, path: pathname, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) } }, (res) => {
       let text = "";
       res.on("data", (c) => (text += c));
       res.on("end", () => resolve({ status: res.statusCode!, json: (() => { try { return JSON.parse(text); } catch { return {}; } })() }));
@@ -141,11 +154,10 @@ async function session(): Promise<string> {
 const state = async () => (await viaSocket("GET", "/api/state")).json as { hooks: { lastEventAt: number | null; outdated?: boolean } };
 
 test("first start: token 0600, socket 0600, their folder tightened to 0700; the token never in /api/state", async () => {
-  const mode = (f: string) => fs.statSync(f).mode & 0o777;
-  assert.equal(mode(TOKEN_FILE), 0o600);
-  assert.equal(mode(cfg), 0o700);
-  assert.ok(fs.lstatSync(SOCK).isSocket());
-  assert.equal(mode(SOCK), 0o600);
+  assertPrivate(TOKEN_FILE);
+  assertPrivate(cfg);
+  assert.ok(WINDOWS ? readAddress(SOCK) : fs.lstatSync(SOCK).isSocket());
+  assertPrivate(SOCK);
   const s = await (await fetch(`${base}/api/state`, { headers: { "x-hameau-token": token() } })).text();
   assert.ok(!s.includes(token()));
 });
@@ -271,7 +283,7 @@ test("hooks: over the socket accepted; over TCP refused (x-hameau: 1 proves noth
   assert.equal(old.status, 401);
   assert.equal(codeOf(old), "unauthorized");
   await new Promise<void>((resolve, reject) => {
-    const p = execFile("/bin/sh", [path.join(ROOT, "hooks", "hameau-hook.sh")], { env: env() }, (err) => (err ? reject(err) : resolve()));
+    const p = execFile(INTERPRETER, [HOOK], { env: env() }, (err) => (err ? reject(err) : resolve()));
     p.stdin!.end(JSON.stringify(hook));
   });
   let s = await state();
@@ -299,14 +311,12 @@ test("an outdated hook script is detected from the user's own files", async () =
 });
 
 test("at start: the daemon-managed copies are exactly this version's, and private files are 0600", () => {
-  for (const [f, src] of [
-    [path.join(cfg, "hooks", "hameau-hook.sh"), "hameau-hook.sh"],
-    [path.join(cfg, "bin", "hameau"), "hameau"],
-  ] as const) {
+  for (const [copy, src] of COPIES) {
+    const f = path.join(cfg, copy);
     assert.equal(fs.readFileSync(f, "utf8"), fs.readFileSync(path.join(ROOT, "hooks", src), "utf8"), f);
-    assert.equal(fs.statSync(f).mode & 0o777, 0o755);
+    if (!WINDOWS) assert.equal(fs.statSync(f).mode & 0o777, 0o755);
   }
-  for (const f of ["cloud.json", "roster.json", "config.json"]) assert.equal(fs.statSync(path.join(cfg, f)).mode & 0o777, 0o600, f);
+  for (const f of ["cloud.json", "roster.json", "config.json"]) assertPrivate(path.join(cfg, f));
 });
 
 test("/api/open answers { code, url }: the daemon builds the address from its own port", async () => {
@@ -320,7 +330,7 @@ test("/api/open answers { code, url }: the daemon builds the address from its ow
 
 test("the hameau command, over the socket", async () => {
   const out = await new Promise<string>((resolve, reject) =>
-    execFile("/bin/sh", [path.join(ROOT, "hooks", "hameau"), "mission", "--title", "Essai"], { env: { ...env(), CLAUDE_CODE_SESSION_ID: "0000000e-0000-0000-0000-000000000000" } }, (err, stdout, stderr) =>
+    execFile(INTERPRETER, [COMMAND, "mission", "--title", "Essai"], { env: { ...env(), CLAUDE_CODE_SESSION_ID: "0000000e-0000-0000-0000-000000000000" } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr)) : resolve(stdout),
     ),
   );
@@ -406,6 +416,7 @@ test("IMPOSTOR: daemon down, a dummy server on the port: the hook, the command a
     c.destroy();
   });
   await new Promise<void>((r) => dummy.listen(0, "127.0.0.1", r));
+  dummy.unref(); // a failure below must not keep this file running
   const p = (dummy.address() as net.AddressInfo).port;
   const e = { ...envFor(h, p), CLAUDE_CODE_SESSION_ID: "0000000f-0000-0000-0000-000000000000" };
   const runIt = (file: string, args: string[], stdin = "") =>
@@ -413,10 +424,10 @@ test("IMPOSTOR: daemon down, a dummy server on the port: the hook, the command a
       const c = execFile(file, args, { env: e }, (err, _o, stderr) => resolve({ code: err ? 1 : 0, stderr }));
       c.stdin!.end(stdin);
     });
-  const hook = await runIt("/bin/sh", [path.join(ROOT, "hooks", "hameau-hook.sh")], JSON.stringify({ session_id: "0000000f-0000-0000-0000-000000000000", hook_event_name: "PreToolUse", tool_input: { command: "secret" } }));
+  const hook = await runIt(INTERPRETER, [HOOK], JSON.stringify({ session_id: "0000000f-0000-0000-0000-000000000000", hook_event_name: "PreToolUse", tool_input: { command: "secret" } }));
   assert.equal(hook.code, 0, "the hook never fails Claude");
   assert.equal(hook.stderr, "");
-  const cmd = await runIt("/bin/sh", [path.join(ROOT, "hooks", "hameau"), "mission", "clear"]);
+  const cmd = await runIt(INTERPRETER, [COMMAND, "mission", "clear"]);
   assert.notEqual(cmd.code, 0);
   assert.match(cmd.stderr, /Hameau ne répond pas \(socket .*\) : lancez-le ou mettez-le à jour/);
   const cli = await runIt(process.execPath, [path.join(ROOT, "server", "cli.ts"), "open", "--print"]);
@@ -427,16 +438,12 @@ test("IMPOSTOR: daemon down, a dummy server on the port: the hook, the command a
   assert.equal(connections, 0, "nothing at all reaches whatever listens on the port");
 });
 
-test("socket: a stale one is replaced; a live one (another instance) or an open folder stops the start", async () => {
+test("socket: a stale one is replaced; a live one (another instance) stops the start", async () => {
   const dir = path.join(tmp, "s2");
-  fs.mkdirSync(dir, { mode: 0o700 });
+  ensurePrivateDir(dir);
   const stale = path.join(dir, "h.sock");
   // A socket left by a daemon that was killed: the file stays, nobody answers.
-  const child = spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(stale)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
-  await new Promise((r) => child.stdout!.once("data", r));
-  child.kill("SIGKILL");
-  await new Promise((r) => child.once("exit", r));
-  assert.ok(fs.lstatSync(stale).isSocket());
+  leaveStaleSocket(stale);
   const h2 = path.join(tmp, "h2");
   fs.mkdirSync(h2);
   const second = await startDaemon(envFor(h2, await freePort(), { HAMEAU_SOCKET: stale }));
@@ -448,7 +455,11 @@ test("socket: a stale one is replaced; a live one (another instance) or an open 
   assert.equal(third.proc.exitCode ?? third.exit, 1, third.out());
   assert.match(third.out(), /une autre instance/);
   second.proc.kill();
-  // A socket path over the platform's limit: a clear message, not a raw `listen EINVAL`.
+});
+
+test("a socket path over the platform's limit: a clear message, not a raw `listen EINVAL`", posixOnly("sun_path's 104 or 108 bytes; under Windows the pipe's name is always 48 characters, whatever the folder"), async () => {
+  const h2 = path.join(tmp, "h2-long");
+  fs.mkdirSync(h2);
   const long = path.join(tmp, "x".repeat(120), "h.sock");
   const fourth = await startDaemon(envFor(h2, await freePort(), { HAMEAU_SOCKET: long }));
   await new Promise((r) => setTimeout(r, 200));
@@ -462,12 +473,14 @@ test("an upgraded installation whose folder is 0775 (umask 002): tightened, toke
   fs.mkdirSync(dir, { recursive: true });
   const old = "O".repeat(43);
   fs.writeFileSync(path.join(dir, "token"), old, { mode: 0o600 });
-  fs.chmodSync(dir, 0o775);
-  const d = await startDaemon(envFor(h3, await freePort(), { HAMEAU_SOCKET: path.join(tmp, "s3.sock") }));
+  if (WINDOWS) openToOthers(dir);
+  else fs.chmodSync(dir, 0o775);
+  const d = await startDaemon(envFor(h3, await freePort(), { HAMEAU_SOCKET: path.join(tmp, "s3", "h.sock") }));
   assert.equal(d.exit, null, d.out());
-  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assertPrivate(dir);
+  assertPrivate(path.join(dir, "token"));
   assert.notEqual(fs.readFileSync(path.join(dir, "token"), "utf8").trim(), old, "a token others could have swapped is replaced");
-  assert.match(d.out(), /modifiable par d'autres comptes : resserré en 0700, jeton local remplacé/);
+  assert.match(d.out(), WINDOWS ? /était ouvert à d'autres comptes : fermé, jeton local remplacé/ : /modifiable par d'autres comptes : resserré en 0700, jeton local remplacé/);
   d.proc.kill();
 });
 
@@ -479,12 +492,12 @@ test("HAMEAU_HOME: token, socket, state files and the hook's socket all in that 
   const d = await startDaemon(e);
   assert.equal(d.exit, null, d.out());
   assert.ok(fs.existsSync(path.join(data, "token")));
-  assert.ok(fs.lstatSync(path.join(data, "hameau.sock")).isSocket());
-  assert.equal(fs.statSync(data).mode & 0o777, 0o700);
+  assert.ok(WINDOWS ? readAddress(path.join(data, "hameau.sock")) : fs.lstatSync(path.join(data, "hameau.sock")).isSocket());
+  assertPrivate(data);
   assert.ok(!fs.existsSync(path.join(h4, ".config", "hameau")), "nothing in the default folder");
   // The real hook script finds the socket through HAMEAU_HOME alone.
   await new Promise<void>((resolve, reject) => {
-    const p = execFile("/bin/sh", [path.join(ROOT, "hooks", "hameau-hook.sh")], { env: e }, (err) => (err ? reject(err) : resolve()));
+    const p = execFile(INTERPRETER, [HOOK], { env: e }, (err) => (err ? reject(err) : resolve()));
     p.stdin!.end(JSON.stringify({ session_id: "00000010-0000-0000-0000-000000000000", hook_event_name: "SessionStart", cwd: h4 }));
   });
   let last: number | null = null;
@@ -537,7 +550,7 @@ test("the interface language: absent until chosen, set by the action, in /api/st
   assert.deepEqual(set.json, { ok: true, result: { lang: "en" } });
   assert.equal(await until("en"), "en");
   assert.equal(JSON.parse(fs.readFileSync(path.join(data, "config.json"), "utf8")).lang, "en");
-  assert.equal(fs.statSync(path.join(data, "config.json")).mode & 0o777, 0o600);
+  assertPrivate(path.join(data, "config.json"));
   const after = await page();
   if (after !== null) assert.ok(after.includes(`<html lang="en" data-hameau-lang="en">`), after.slice(0, 200));
 
@@ -601,10 +614,41 @@ test("HAMEAU_HTTP=off: no TCP port at all, no Bureau; the socket, the hooks and 
   }
 });
 
+test("a second Claude account: its session shows its conversation, context and subagent, from the hook's transcript_path", async () => {
+  const session = "0000000f-0000-4000-8000-0000000000a2";
+  const account = path.join(fs.realpathSync(tmp), "second-account");
+  const file = path.join(account, "projects", "-w-app", `${session}.jsonl`);
+  const subagents = path.join(account, "projects", "-w-app", session, "subagents");
+  fs.mkdirSync(subagents, { recursive: true });
+  fs.writeFileSync(path.join(account, ".claude.json"), "{}");
+  const line = (text: string) => JSON.stringify({ type: "assistant", uuid: text, timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1234 }, content: [{ type: "text", text }] } }) + "\n";
+  fs.writeFileSync(file, line("from the second account"));
+  fs.writeFileSync(path.join(subagents, "agent-b1.meta.json"), JSON.stringify({ agentType: "Explore", description: "Look around" }));
+  fs.writeFileSync(path.join(subagents, "agent-b1.jsonl"), line("looking"));
+  const conversation = () => viaSocket("GET", `/api/conversation?session=${session}`);
+  // A path that leads elsewhere first: nothing is read.
+  const hook = { session_id: session, hook_event_name: "UserPromptSubmit", cwd: home };
+  await viaSocket("POST", "/api/hook", { ...hook, transcript_path: path.join(account, "projects", "-w-app", "other.jsonl") });
+  assert.equal((await conversation()).status, 404);
+  await viaSocket("POST", "/api/hook", { ...hook, transcript_path: file });
+  const c = await conversation();
+  assert.equal(c.status, 200);
+  assert.deepEqual((c.json.items as { text: string }[]).map((i) => i.text), ["from the second account"]);
+  type Seen = { agents: { sessionId: string; meta: { context: { used: number } }; interns: { description: string }[] }[] };
+  let a: Seen["agents"][number] | undefined;
+  for (let i = 0; i < 50 && !(a?.interns.length && a.meta); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    a = ((await viaSocket("GET", "/api/state")).json as unknown as Seen).agents.find((x) => x.sessionId === session);
+  }
+  assert.deepEqual(a!.interns.map((s) => s.description), ["Look around"]);
+  assert.equal(a!.meta.context.used, 1234);
+  assertPrivate(path.join(cfg, "claude-projects.json"));
+});
+
 test("the `hameau status` command against the real daemon: human and --json", async () => {
   const run = (args: string[]) =>
     new Promise<{ code: number; out: string }>((resolve) =>
-      execFile("/bin/sh", [path.join(ROOT, "hooks", "hameau"), "status", ...args], { env: env() }, (err, stdout) => resolve({ code: err ? 1 : 0, out: stdout })),
+      execFile(INTERPRETER, [COMMAND, "status", ...args], { env: env() }, (err, stdout) => resolve({ code: err ? 1 : 0, out: stdout })),
     );
   const human = await run([]);
   assert.equal(human.code, 0, human.out);

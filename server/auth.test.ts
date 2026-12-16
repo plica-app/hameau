@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WINDOWS, assertPrivate, openToOthers, posixOnly, readOnlyDir } from "./testkit.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-auth-"));
 process.env.HAMEAU_TOKEN_FILE = path.join(tmp, "default-token");
@@ -21,13 +22,13 @@ const req = (headers: Record<string, string>, pathname = "/api/state", method = 
 
 test("first start: the token file is created, private, and holds 32 random bytes", () => {
   const { file, auth } = fresh();
-  assert.equal(mode(file), 0o600);
+  assertPrivate(file);
   const token = fs.readFileSync(file, "utf8").trim();
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(auth.current(), token);
   assert.equal(readToken(file), token);
   // A new folder is private too.
-  assert.equal(mode(path.dirname(file)), 0o700);
+  assertPrivate(path.dirname(file));
 });
 
 test("an existing token is kept across restarts", () => {
@@ -39,12 +40,12 @@ test("an existing token is kept across restarts", () => {
 test("a token readable by other accounts is replaced, not just tightened", () => {
   const { file, auth } = fresh();
   const before = auth.current();
-  fs.chmodSync(file, 0o644);
-  assert.equal(tokenProblem(file), "lisible par d'autres comptes");
+  openToOthers(file);
+  assert.match(tokenProblem(file)!, WINDOWS ? /^ouvert à d'autres comptes \(S-1-1-0\)$/ : /^lisible par d'autres comptes$/);
   assert.equal(readToken(file), null);
   const after = auth.current();
   assert.notEqual(after, before);
-  assert.equal(mode(file), 0o600);
+  assertPrivate(file);
 });
 
 test("a malformed or deleted token file is replaced", () => {
@@ -93,7 +94,7 @@ test("sessions expire after 7 days; the date can't be changed without breaking t
   assert.ok(!auth.checkSession(auth.issueSession(now + 10 * 60_000), now), "issued in the future");
 });
 
-test("an open token folder of this user is tightened to 0700 (0775 from a umask of 002), not refused", () => {
+test("an open token folder of this user is tightened to 0700 (0775 from a umask of 002), not refused", posixOnly("modes 0775 and 0755; access lists: private.test.ts, \"the data folder: created closed; an open one is closed\""), () => {
   const open = path.join(tmp, "open-dir");
   fs.mkdirSync(open);
   fs.chmodSync(open, 0o775);
@@ -117,32 +118,34 @@ test("an open token folder of this user is tightened to 0700 (0775 from a umask 
 });
 
 test("tightenPrivateFiles: 0600 for this user's files others could read; missing ones ignored", () => {
-  const a = path.join(tmp, "cloud.json");
-  const b = path.join(tmp, "roster.json");
-  fs.writeFileSync(a, "{}", { mode: 0o644 });
-  fs.chmodSync(a, 0o644);
+  const dir = path.join(tmp, "tighten");
+  ensurePrivateDir(dir);
+  const a = path.join(dir, "cloud.json");
+  const b = path.join(dir, "roster.json");
+  fs.writeFileSync(a, "{}");
+  openToOthers(a);
   fs.writeFileSync(b, "{}", { mode: 0o600 });
-  assert.deepEqual(tightenPrivateFiles([a, b, path.join(tmp, "missing.json")]), [a]);
-  assert.equal(mode(a), 0o600);
+  assert.deepEqual(tightenPrivateFiles([a, b, path.join(dir, "missing.json")]), [a]);
+  assertPrivate(a);
 });
 
 test("disk full or read-only: the daemon keeps a token in memory instead of crashing", () => {
   const dir = path.join(tmp, "readonly");
-  fs.mkdirSync(dir, { mode: 0o700 });
-  fs.chmodSync(dir, 0o500); // no write
+  ensurePrivateDir(dir);
+  const writable = readOnlyDir(dir);
   const logs: string[] = [];
   const auth = new LocalAuth(path.join(dir, "token"), (m) => logs.push(m));
   const t = auth.current();
   assert.match(t, /^[A-Za-z0-9_-]{43}$/);
   assert.ok(auth.checkSession(auth.issueSession()));
   assert.equal(auth.current(), t, "the same token until the next try");
-  assert.match(logs.join("\n"), /gardé en mémoire/);
-  fs.chmodSync(dir, 0o700);
+  assert.match(logs.join("\n"), /non écrit \((EACCES|EPERM).*gardé en mémoire/);
+  writable();
 });
 
 test("a deleted token rotates even when its folder can't be written: a new token in memory", () => {
   const dir = path.join(tmp, "ro-rotate");
-  fs.mkdirSync(dir, { mode: 0o700 });
+  ensurePrivateDir(dir); // 0700, or closed by its access list under Windows
   const file = path.join(dir, "token");
   const auth = new LocalAuth(file, () => {});
   const before = auth.current();
@@ -150,13 +153,13 @@ test("a deleted token rotates even when its folder can't be written: a new token
   let changed = 0;
   auth.onChange(() => changed++);
   fs.rmSync(file);
-  fs.chmodSync(dir, 0o500);
+  const writable = readOnlyDir(dir);
   try {
     assert.notEqual(auth.current(), before, "deleting the file is a rotation");
     assert.ok(!auth.checkSession(s));
     assert.equal(changed, 1);
   } finally {
-    fs.chmodSync(dir, 0o700);
+    writable();
   }
 });
 
@@ -169,9 +172,10 @@ test("writeFileAtomic leaves no temporary file and never writes through a plante
   assert.equal(fs.readFileSync(f, "utf8"), "two");
   assert.deepEqual(fs.readdirSync(dir), ["f"]);
   // The old predictable name (<file>.tmp-<pid>) is no longer used: a symlink there is left untouched.
+  // Windows: a hard link, which any account can make; a symlink needs a privilege.
   const victim = path.join(dir, "victim");
   fs.writeFileSync(victim, "keep");
-  fs.symlinkSync(victim, `${f}.tmp-${process.pid}`);
+  (WINDOWS ? fs.linkSync : fs.symlinkSync)(victim, `${f}.tmp-${process.pid}`);
   writeFileAtomic(f, "three");
   assert.equal(fs.readFileSync(victim, "utf8"), "keep");
   assert.equal(fs.readFileSync(f, "utf8"), "three");

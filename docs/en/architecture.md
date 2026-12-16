@@ -16,7 +16,9 @@ server/routes.ts       route table: method, path, required proof, body type and 
 server/router.ts       each request: guard (auth.ts), route table, errors -> HTTP codes
 server/http.ts         JSON answers, bounded bodies, parameters
 server/auth.ts         local token, browser sessions, guard of each request
-server/socket.ts       the service's Unix socket
+server/socket.ts       the service's Unix socket, or its pipe under Windows
+server/pipe.ts         Windows: the named pipe, its address file, the proof before any HTTP
+server/private.ts      Windows: private files and folders, with access lists instead of 0700 and 0600
 server/mode.ts         HAMEAU_HTTP=off: socket only, no TCP port, no Bureau
 server/version.ts      the daemon's version, read from package.json
 server/paths.ts        every path, derived from HAMEAU_HOME
@@ -32,6 +34,7 @@ server/sources/        herdr.ts (terminal host), hooks.ts (Claude Code hooks), m
 server/sources/install.ts  installing the hooks in ~/.claude/settings.json
 server/agents.ts       neutral agents: first names, missions, orchestrators, interns
 server/transcripts.ts  incremental reading of Claude transcripts -> conversation items
+server/claude-dirs.ts  every Claude account's configuration folder: checking transcript_path, folders remembered
 server/subagents.ts    each session's active subagents (interns)
 server/missions.ts     optional mission boards (markdown)
 server/choices.ts      detecting the options of a blocking dialog
@@ -49,8 +52,17 @@ server/prices.ts       Claude model prices (one file, dated and sourced)
 server/errors.ts       errors with a stable code the interface translates
 server/cli.ts          npm run hooks:*, village:*, open, token:rotate
 server/uninstall.ts    npm run uninstall
+server/sources/windows-install.ts  Windows: the hook entry, the installed copies, the command in the PATH
 hooks/hameau-hook.sh   the hook Claude Code calls
+server/windows-service.ts  Windows: the service (scheduled task, daemon restarts, log)
+hooks/hameau-hook.mjs  Windows: the same hook
+hooks/pipe-client.mjs  Windows: reaching the daemon from a tool (no dependency, types in pipe-client.d.mts)
 hooks/hameau           the hameau command
+hooks/hameau.mjs       Windows: the same command (started by hameau.cmd, or hameau-gitbash in Git Bash)
+hooks/open-page.mjs    Windows: opens the Bureau through a private page
+scripts/service.ts     npm run service:*: service.sh on macOS, windows-service.ts on Windows
+scripts/windows-service-run.ts  what the Windows scheduled task runs
+scripts/dev.ts         npm run dev
 scripts/service.sh     launchd agents (herdr-server.sh, hameau.sh)
 scripts/spec.ts        JSON Schemas generated from shared/protocol.ts (spec:gen, spec:check)
 scripts/licenses.ts    production dependencies' licenses against an allow-list
@@ -92,11 +104,17 @@ npm run conformance    # the protocol conformance suite, against this repository
 npm run licenses       # production dependencies' licenses against the allow-list
 ```
 
-The CI runs the type check, the tests, the build, the schema check, the conformance suite and the license check, plus a secret scan and a DCO check on pull requests.
+The CI runs the type check, the tests, the build, the schema check and the conformance suite on Ubuntu, macOS and Windows, then the license check, plus a secret scan and a DCO check on pull requests.
+
+A test that only means something on macOS and Linux says so with `posixOnly("reason")` (`server/testkit.ts`): the reason tells where the same guarantee is checked under Windows. To check that a file is private, use `assertPrivate`, which reads modes or access lists depending on the system.
+
+The Windows service is tested without touching the Task Scheduler. `HAMEAU_TEST_SERVICE=1` adds a run that registers a real task, under a name of its own and in a temporary profile, then removes it: it needs a person logged on to Windows.
+
+Line endings are set by `.gitattributes`. An older checkout under Windows keeps its own: `git rm -rq --cached .`, then `git reset --hard`, with no work in progress.
 
 When you change a type in `shared/protocol.ts`, run `npm run spec:gen` to rewrite the schemas in `docs/spec/schema/`, and commit both. A change to the protocol also needs its spec document and, if it adds or changes something, its version: see [Versions](../spec/README.md#versions).
 
-The conformance suite can test another daemon: `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock npm run conformance`. The fake team server also runs on its own, to try a daemon by hand: `node conformance/fake-server.ts 8787`. See [Conformance](../spec/README.md#conformance).
+The conformance suite can test another daemon: `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock npm run conformance`. Under Windows, give the address file the daemon writes (`…\hameau.sock`), not the pipe's name. The fake team server also runs on its own, to try a daemon by hand: `node conformance/fake-server.ts 8787`. See [Conformance](../spec/README.md#conformance).
 
 To work on the interface, use [dev mode](cli.md#dev-mode): `npm run dev`, Vite on `5173` and the API on `7421`, next to the service.
 

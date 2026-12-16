@@ -9,6 +9,7 @@ import path from "node:path";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-cache-"));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 process.env.HOME = tmp;
+process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_HOME = path.join(tmp, "cfg");
 process.env.CLAUDE_SETTINGS = path.join(tmp, "settings.json");
 fs.mkdirSync(process.env.HAMEAU_HOME, { recursive: true });

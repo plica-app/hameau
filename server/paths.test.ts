@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { hameauHome, paths, privateFiles } from "./paths.ts";
+import { expandHome, hameauHome, paths, privateFiles } from "./paths.ts";
 
 const VARS = ["HAMEAU_HOME", "HAMEAU_TOKEN_FILE", "HAMEAU_SOCKET", "HAMEAU_CONFIG", "HAMEAU_CLOUD_FILE", "HAMEAU_STATE", "HAMEAU_DECLARATIONS", "HAMEAU_ACCOUNT_FILE", "HAMEAU_COSTS_SENT_FILE", "HAMEAU_UPLOADS"];
 function withEnv(env: Record<string, string>, fn: () => void) {
@@ -33,6 +33,8 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
       declarations: path.join(cfg, "declarations.json"),
       account: path.join(cfg, "account.json"),
       costsSent: path.join(cfg, "costs-sent.json"),
+      claudeDirs: path.join(cfg, "claude-dirs.json"),
+      claudeProjects: path.join(cfg, "claude-projects.json"),
       hooks: path.join(cfg, "hooks"),
       bin: path.join(cfg, "bin"),
       uploads: path.join(os.homedir(), ".cache", "hameau", "uploads"),
@@ -42,8 +44,8 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
 
 test("HAMEAU_HOME: every file in the one folder, uploads included", () => {
   withEnv({ HAMEAU_HOME: "/x/h" }, () => {
-    for (const [k, p] of Object.entries(all())) assert.ok(p.startsWith("/x/h/"), `${k}: ${p}`);
-    assert.equal(paths.uploads(), "/x/h/uploads");
+    for (const [k, p] of Object.entries(all())) assert.ok(p.startsWith(path.join("/x/h/")), `${k}: ${p}`);
+    assert.equal(paths.uploads(), path.join("/x/h", "uploads"));
   });
 });
 
@@ -52,7 +54,15 @@ test("each file's own variable still wins over HAMEAU_HOME", () => {
   withEnv({ HAMEAU_HOME: "/x/h", ...own }, () => {
     const p = all();
     assert.deepEqual([p.token, p.socket, p.config, p.cloud, p.roster, p.declarations, p.account, p.costsSent, p.uploads], ["/t", "/s", "/c", "/l", "/r", "/d", "/p", "/k", "/u"]);
-    assert.deepEqual([p.hooks, p.bin], ["/x/h/hooks", "/x/h/bin"]);
-    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t"]);
+    assert.deepEqual([p.hooks, p.bin], [path.join("/x/h", "hooks"), path.join("/x/h", "bin")]);
+    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/p", "/r", "/t", p.claudeDirs, p.claudeProjects].sort());
   });
+});
+
+test("~ is the home folder; ~\\ only under Windows, where a file can't be called that", () => {
+  const W = "C:\\Users\\a$&b";
+  for (const p of ["~/dev", "~\\dev", "~"]) assert.equal(expandHome(p, W, true), W + p.slice(1));
+  assert.equal(expandHome("~/dev", "/Users/me", false), "/Users/me/dev");
+  for (const p of ["~\\dev", "~me/dev", "/x/~/y"]) assert.equal(expandHome(p, "/Users/me", false), p);
+  for (const p of ["~me\\dev", "E:\\~\\y"]) assert.equal(expandHome(p, W, true), p);
 });

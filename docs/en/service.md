@@ -1,10 +1,10 @@
 # Running as a service
 
-This page explains how Hameau keeps running without a terminal: the launchd agents on macOS, what happens after a restart, where the data lives, and what to do on Linux.
+This page explains how Hameau keeps running without a terminal: the launchd agents on macOS, the scheduled task on [Windows](#windows), what happens after a restart, where the data lives, and what to do on Linux.
 
 ## launchd on macOS
 
-`npm run service:install` (or `scripts/service.sh install`) builds the interface and installs launchd agents in `~/Library/LaunchAgents`. It is macOS only. Running it again is safe: it rewrites and reloads the agents.
+`npm run service:install` (or `scripts/service.sh install`) builds the interface and installs launchd agents in `~/Library/LaunchAgents`. Running it again is safe: it rewrites and reloads the agents.
 
 | Agent | Role | Restart |
 | --- | --- | --- |
@@ -28,6 +28,28 @@ Logs are in `~/Library/Logs/hameau/`: `hameau.log` for the daemon, `herdr-server
 
 Dev mode uses port `7421` for the API, `5173` for Vite and the folder `~/.config/hameau-dev`, so it can run next to the service. See [Dev mode](cli.md#dev-mode).
 
+## Windows
+
+`npm run service:install` builds the interface, registers a scheduled task in your name, starts it and waits until the daemon answers. From then on it starts each time you log on to Windows, for you alone, with your ordinary rights: **no administrator prompt, no window**. Running it again is safe: it replaces the task.
+
+- **Restarts**: a daemon that stops is started again, at most once every 10 seconds. If the whole service is killed, the task starts it again within 5 minutes.
+- **The task's name** is `Hameau-` followed by your account's identifier: the Task Scheduler has one list for every account of the PC.
+- **The settings** you set at install time are kept in the task, the same ones as on macOS (see [Environment variables](cli.md#environment-variables)). In PowerShell, for example: `$env:HAMEAU_PORT = "7500"; npm run service:install`. To change them, install again with the new values.
+- **The `node` binary** is the one used at install time, by its path. Run `npm run service:install` again if that file moves.
+- **Hameau's folder** must stay where it is. Spaces in its path are fine; only a name between two `%` and `$(` are refused. After a move, install again from the new folder.
+- **A daemon started by hand** (`npm start`) blocks the install: stop it first.
+- **herdr**: driving sessions through herdr isn't supported on Windows. The service only starts Hameau, and your sessions are read-only.
+
+| Command | What it does |
+|---|---|
+| `npm run service:restart` | Rebuilds the interface and restarts the daemon after an update. Browser sessions stay valid |
+| `npm run service:status` | Shows the service, the daemon, the settings kept and the log folder |
+| `npm run service:uninstall` | Stops the service, removes the task and the logs. Your data and the hooks stay |
+
+Logs are in `%LOCALAPPDATA%\hameau\logs\hameau.log`, in a folder only your account can open (with `SYSTEM` and the administrators). Past 5 MB, it becomes `hameau.1.log` and a new one starts.
+
+After a restart, Claude Code sessions don't reopen by themselves: `claude --resume <session id>`.
+
 ## After a Mac restart
 
 The daemon starts again at login. The herdr server starts again empty: Claude Code sessions don't reopen by themselves. Resume each one with:
@@ -45,7 +67,7 @@ All of Hameau's data lives in **one folder**, `HAMEAU_HOME`, by default `~/.conf
 | File | Contents |
 |---|---|
 | `token` | The local token (`0600`) |
-| `hameau.sock` | The daemon's Unix socket (`0600`) |
+| `hameau.sock` | The daemon's Unix socket (`0600`). On Windows, the [address of its pipe](security.md#under-windows-a-pipe-and-a-mutual-proof) |
 | `config.json` | Your mission boards, the building name, the interface language |
 | `cloud.json` | Links to team servers, with their device tokens |
 | `roster.json` | First names and sessions already seen |
@@ -61,7 +83,7 @@ Attachments live in `~/.cache/hameau/uploads` unless you set `HAMEAU_HOME`, in w
 
 ## Linux
 
-The daemon works on Linux. There is no service script yet: `scripts/service.sh` is macOS only, and a systemd unit is planned. Meanwhile, build once and run `npm start` with the tool of your choice (a terminal, tmux, your own systemd user unit):
+The daemon works on Linux. There is no service script yet: `npm run service:install` is for macOS and Windows only, and a systemd unit is planned. Meanwhile, build once and run `npm start` with the tool of your choice (a terminal, tmux, your own systemd user unit):
 
 ```bash
 npm install

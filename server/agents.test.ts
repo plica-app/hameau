@@ -95,6 +95,20 @@ test("two orchestrators in the same team: each session finds its own", () => {
   assert.equal(by.o2!.name, "Orchestrateur · acme 2");
 });
 
+test("two orchestrators in the same team: a session goes to its parent folder's, Windows paths included", () => {
+  declare(S(50), { role: "orchestrator", team: "atelier" });
+  declare(S(51), { role: "orchestrator", team: "atelier" });
+  declare(S(52), { team: "atelier" });
+  const managerOf = (other: string, parent: string, cwd: string) => {
+    const at = (id: string, n: number, dir: string) => ({ ...raw(id, S(n)), cwd: dir, group: { key: id, label: id, order: 0 } });
+    return build([at("other", 50, other), at("parent", 51, parent), at("w", 52, cwd)]).find((a) => a.id === "w")!.managerId;
+  };
+  assert.equal(managerOf("E:\\hameau", "E:\\hameau-perso", "e:/Hameau-Perso\\server"), "parent");
+  assert.equal(managerOf("E:\\autre", "e:\\", "E:\\x"), "parent");
+  assert.equal(managerOf("/w/hameau", "/w/hameau-perso", "/w/hameau-perso/server"), "parent");
+  assert.equal(managerOf("/w/autre", "/w/Hameau", "/w/hameau/x"), "other", "POSIX: the case counts, so the first one");
+});
+
 test("a configured board: its own vocabulary, and its sessions form a team", () => {
   const cfg = {
     path: "x",

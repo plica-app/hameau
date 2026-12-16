@@ -4,15 +4,15 @@ Short answers to the questions people ask most about Hameau: herdr, supported sy
 
 ## What is herdr? Do I need it?
 
-[herdr](https://herdr.dev) is a terminal host: it runs your terminals and lets other programs drive them over a socket. You don't need it. Without herdr, Hameau sees every Claude Code session through its hooks: status, activity, conversation, interns, all read-only.
+[herdr](https://herdr.dev) is a terminal host: it runs your terminals and lets other programs drive them over a socket. You don't need it, and it isn't supported on Windows. Without herdr, Hameau sees every Claude Code session through its hooks: status, activity, conversation, interns, all read-only.
 
 herdr adds what needs a hand on the terminal: **driving** an agent (reply, interrupt, pick an option), **reading its screen**, and **hiring** (starting a new Claude Code session from the Bureau). Install herdr, then run `npm run service:install` again. See [With herdr](quickstart.md#with-herdr).
 
 ## Does it run on Windows? On Linux?
 
-Windows is not supported. WSL is untested.
+On Windows, yes: a background service starts when you log on, without administrator rights. See [Windows](service.md#windows). Your sessions are read-only there: **driving them through herdr isn't supported** on Windows. WSL is untested.
 
-On Linux the daemon works: run `npm start` under the tool of your choice. There is no service script yet (`scripts/service.sh` is macOS only); a systemd unit is planned. See [Linux](service.md#linux).
+On Linux the daemon works: run `npm start` under the tool of your choice. There is no service script yet (`npm run service:install` is for macOS and Windows only); a systemd unit is planned. See [Linux](service.md#linux).
 
 macOS is the recommended system.
 

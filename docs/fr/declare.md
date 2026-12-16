@@ -34,6 +34,20 @@ HAMEAU_ROLE=orchestrator HAMEAU_TEAM=acme claude
 HAMEAU_TEAM=acme HAMEAU_CONTROL=piloted HAMEAU_MISSION="Recette 1.1" claude
 ```
 
+## Ton application lance les sessions et leur répond
+
+Si ton application montre des sessions Claude Code dans sa propre fenêtre et leur répond là, pose une variable de plus, `HAMEAU_HOST`, avec son nom court :
+
+```bash
+HAMEAU_HOST=francois claude -p "Corrige le test de connexion"
+```
+
+- La session reste visible entre deux tours, même si chaque tour est un processus à part : *terminée*, et « à relire » si des fichiers ont changé. Elle disparaît après 30 minutes sans nouvelles, 12 heures si elle t'attend.
+- Le Bureau dit où répondre (« dans francois »). Il n'écrit pas à la session, même dans herdr.
+- Hameau ne notifie pas pour elle : ton application le fait.
+
+Ce n'est pas une déclaration : seul l'environnement la donne, chaque événement la redit, et elle ne quitte jamais la machine. Les règles exactes sont dans [la spec](../spec/declarations.md#sessions-with-a-host-application).
+
 ## En cours de route : la commande `hameau`
 
 Depuis la session elle-même : la commande lit `CLAUDE_CODE_SESSION_ID`, que Claude Code donne à chaque session. Elle est installée avec les hooks (voir [la commande hameau](cli.md#la-commande-hameau)).

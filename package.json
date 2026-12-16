@@ -5,14 +5,14 @@
   "description": "Tes agents Claude Code dans un hameau en 3D",
   "type": "module",
   "scripts": {
-    "dev": "HAMEAU_PORT=7421 HAMEAU_HOME=${HAMEAU_HOME:-$HOME/.config/hameau-dev} concurrently -k -n server,web -c yellow,cyan \"node --watch server/index.ts\" \"vite\"",
+    "dev": "node scripts/dev.ts",
     "build": "vite build",
     "start": "node server/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "service:install": "scripts/service.sh install",
-    "service:uninstall": "scripts/service.sh uninstall",
-    "service:restart": "scripts/service.sh restart",
-    "service:status": "scripts/service.sh status",
+    "service:install": "node scripts/service.ts install",
+    "service:uninstall": "node scripts/service.ts uninstall",
+    "service:restart": "node scripts/service.ts restart",
+    "service:status": "node scripts/service.ts status",
     "hooks:install": "node server/cli.ts hooks install",
     "hooks:uninstall": "node server/cli.ts hooks uninstall",
     "hooks:status": "node server/cli.ts hooks status",
@@ -20,13 +20,13 @@
     "village:logout": "node server/cli.ts village logout",
     "village:status": "node server/cli.ts village status",
     "open": "node server/cli.ts open",
-    "status": "sh hooks/hameau status",
+    "status": "node server/cli.ts status",
     "token:rotate": "node server/cli.ts token rotate",
     "uninstall": "node server/cli.ts uninstall",
-    "test": "node --test shared/*.test.ts server/*.test.ts 'web/src/**/*.test.ts'",
+    "test": "node --test \"shared/*.test.ts\" \"server/*.test.ts\" \"web/src/**/*.test.ts\"",
     "spec:gen": "node scripts/spec.ts",
     "spec:check": "node scripts/spec.ts --check",
-    "conformance": "node --test conformance/*.test.ts",
+    "conformance": "node --test \"conformance/*.test.ts\"",
     "licenses": "node scripts/licenses.ts",
     "package": "node scripts/package.ts"
   },
@@ -57,6 +57,7 @@
   },
   "os": [
     "darwin",
-    "linux"
+    "linux",
+    "win32"
   ]
 }

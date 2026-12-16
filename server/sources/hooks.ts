@@ -5,8 +5,9 @@
 
 import os from "node:os";
 import path from "node:path";
-import type { AgentStatus, WaitKind } from "../../shared/protocol.ts";
-import { tildePath } from "../../shared/scope.ts";
+import { HOSTED, type AgentStatus, type WaitKind } from "../../shared/protocol.ts";
+import { pathKey, tildePath } from "../../shared/scope.ts";
+import { reportTranscript } from "../claude-dirs.ts";
 import { summarizeTool } from "../transcripts.ts";
 import type { RawAgent } from "./types.ts";
 
@@ -14,7 +15,6 @@ export interface HookSession {
   sessionId: string;
   status: AgentStatus;
   cwd: string | null;
-  transcriptPath: string | null;
   /** Hameau agent id given at hire time (HAMEAU_AGENT_ID), if any. */
   agentId: string | null;
   /** herdr pane the session runs in (HERDR_PANE_ID), if any. */
@@ -44,6 +44,16 @@ export interface HookSession {
   turnOver: boolean;
   /** Subagents seen at work and not finished yet (their agent ids), across turns. */
   helpers: string[];
+  /** The application that starts the session and answers it (HAMEAU_HOST), or null: see "Hosted sessions" below. */
+  host: string | null;
+  /** The main session's turn is open: a prompt or a tool came, and no Stop yet. */
+  turnOpen: boolean;
+  /** How the last turn ended; null when none did. */
+  lastTurn: "finished" | "interrupted" | null;
+  /** When the last turn opened, or finished (ns, like `turnAt`): an older Stop is not this turn's. */
+  turnFloor: string | null;
+  /** The process that sent the last SessionEnd of a hosted session: what it still sends is late. */
+  endedPid: number | null;
 }
 
 /** A session silent for this long is forgotten (crash, killed terminal, no SessionEnd). */
@@ -102,6 +112,47 @@ export function endsWithQuestion(message: unknown): boolean {
   return /[?？]$/.test(t);
 }
 
+// --- Hosted sessions (docs/spec/declarations.md, "Sessions with a host application") ---------------
+// An application such as Francois starts one process per turn, with the same session id: the end of a
+// process is not the end of the session. These rules follow turns. Without HAMEAU_HOST, none applies.
+
+/** The host's name as it is kept: one line, at most 40 characters; null when nothing is left. */
+export function hostName(v: string | undefined): string | null {
+  const s = (v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  return [...s].slice(0, HOSTED.maxName).join("") || null;
+}
+
+/** Nothing runs any more: an open turn is interrupted, and the session shows what its last turn left. */
+function toRest(s: HookSession) {
+  if (s.turnOpen) {
+    s.turnOpen = false;
+    s.lastTurn = "interrupted";
+    s.turnWait = null;
+    // `edited` stays: the turn's own Stop may still be on its way.
+  }
+  s.pending = [];
+  s.helpers = [];
+  s.doing = null;
+  s.status = s.lastTurn === "finished" ? "done" : "idle";
+  s.wait = s.turnWait;
+}
+
+/** Hosted sessions whose process died without a SessionEnd go to rest, once their last events had time to come. */
+export function settleHosted(now = Date.now()) {
+  for (const s of sessions.values()) {
+    if (!s.host || now - s.lastEventAt < HOSTED.deadGraceMs || alive(s.pid) !== false) continue;
+    s.pid = null;
+    toRest(s);
+  }
+}
+
+/** How long a hosted session stays visible after its last event. */
+function hostedFor(s: HookSession): number {
+  if (s.wait) return HOSTED.waitingMs;
+  const running = s.turnOpen || s.status === "working" || s.status === "blocked";
+  return running && alive(s.pid) === true ? FORGET_MS : HOSTED.quietMs;
+}
+
 const sessions = new Map<string, HookSession>();
 let lastEventAt: number | null = null;
 
@@ -111,6 +162,8 @@ export interface HookHeaders {
   pid?: string;
   /** When the hook script started (x-hameau-at), in nanoseconds: the event's real order. */
   at?: string;
+  /** The application that starts the session and answers it (x-hameau-host), decoded. */
+  host?: string;
 }
 
 function str(v: unknown): string | null {
@@ -125,14 +178,17 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
   lastEventAt = now;
   // Subagent events (agent_id set) belong to the parent session: they only mean "still working".
   const fromSubagent = !!str(body.agent_id);
+  const pidHeader = Number(h.pid);
+  const pid = Number.isInteger(pidHeader) && pidHeader > 1 ? pidHeader : null;
 
   let s = sessions.get(sessionId);
+  // Each event of the main session says its host again; a subagent's leaves it as it is.
+  const host = fromSubagent && s ? s.host : hostName(h.host);
   if (!s) {
     s = {
       sessionId,
       status: "idle",
       cwd: null,
-      transcriptPath: null,
       agentId: null,
       pane: null,
       pid: null,
@@ -150,6 +206,11 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
       toolSinceStop: false,
       turnOver: false,
       helpers: [],
+      host: null,
+      turnOpen: false,
+      lastTurn: null,
+      turnFloor: null,
+      endedPid: null,
     };
     sessions.set(sessionId, s);
   }
@@ -158,19 +219,48 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
   // a status the session already left (working again after its Stop, for hours).
   const at = h.at && AT_RE.test(h.at) ? h.at : null;
   const boundary = !fromSubagent && (event === "UserPromptSubmit" || event === "Stop" || event === "StopFailure" || event === "SessionEnd" || (event === "SessionStart" && str(body.source) !== "compact"));
+  const finishes = !fromSubagent && (event === "Stop" || event === "StopFailure");
+  const starts = !fromSubagent && (event === "UserPromptSubmit" || (event === "SessionStart" && str(body.source) !== "compact"));
+  /** Both processes are known, and they are not the same one. */
+  const otherProcess = !!pid && !!s.pid && pid !== s.pid;
   // Same length, digits only: comparing the strings compares the times.
-  if (at && s.turnAt && at < s.turnAt) return false;
+  const older = !!at && !!s.turnAt && at < s.turnAt;
+  /** Hosted: a Stop overtaken by its own process's SessionEnd still finishes its turn. */
+  const lateStop = !!host && finishes && (older || (!!pid && pid === s.endedPid));
+  if (host) {
+    // What ends a turn must come from the process that runs it.
+    if ((finishes || (!fromSubagent && event === "SessionEnd")) && s.turnOpen && otherProcess) {
+      if (event === "SessionEnd") s.endedPid = pid;
+      return false;
+    }
+    if (finishes) {
+      if (at && s.turnFloor && at < s.turnFloor) return false;
+      // The session was reopened since, elsewhere or without a known process: that Stop isn't its turn's.
+      if (lateStop && (!s.host || (!at && s.turnOpen))) return false;
+    } else if (older || (!at && !starts && !!pid && pid === s.endedPid)) return false;
+  } else if (older) return false;
   if (!at && !fromSubagent && (event === "PostToolUse" || event === "PostToolUseFailure") && s.status === "done" && !s.toolSinceStop && now - s.stoppedAt < STALE_AFTER_STOP_MS) return false;
-  if (boundary && at) s.turnAt = at;
+  if (boundary && at && !older) s.turnAt = at;
   const before = JSON.stringify(s);
   s.lastEventAt = now;
   s.cwd = str(body.cwd) ?? s.cwd;
-  s.transcriptPath = str(body.transcript_path) ?? s.transcriptPath;
+  reportTranscript(sessionId, body.transcript_path);
   s.agentId = h.agent || s.agentId;
   s.pane = h.pane || s.pane;
-  const pid = Number(h.pid);
-  if (Number.isInteger(pid) && pid > 1) s.pid = pid;
+  if (!lateStop) {
+    s.host = host;
+    if (pid && !(host && finishes && s.pid)) s.pid = pid;
+    else if (!pid && host && starts) s.pid = null; // a new process that doesn't say its id
+    // The same process goes on with this session (resumed in place): its events count again.
+    if (pid === s.endedPid && (starts || at)) s.endedPid = null;
+  }
   s.ended = false;
+  const usesTool = event === "PreToolUse" || event === "PostToolUse" || event === "PostToolUseFailure" || event === "PermissionRequest";
+  if (!fromSubagent && (event === "UserPromptSubmit" || (usesTool && !s.turnOpen))) {
+    s.turnOpen = true;
+    s.turnFloor = at;
+    if (host) s.turnOver = false;
+  }
   // Waits are about the main session. Subagent events (they carry an agent id) never clear or
   // change what it waits for; a subagent's own permission request does count (a human must answer).
   const agentId = str(body.agent_id);
@@ -198,7 +288,13 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
   switch (event) {
     case "SessionStart":
       // A compaction restarts the session mid-work: keep its status.
-      if (str(body.source) !== "compact") {
+      if (host) {
+        // The next turn's process: the session keeps what its last turn left, until the prompt.
+        if (starts && otherProcess) toRest(s);
+      } else if (str(body.source) !== "compact") {
+        s.turnOpen = false;
+        s.lastTurn = null;
+        s.turnFloor = at;
         s.status = "idle";
         s.doing = null;
         s.pending = [];
@@ -250,6 +346,8 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
       // so after the main Stop). Once the main turn is over, the last subagent leaving means the
       // session is done, not working again: nothing else would ever bring it back from "working".
       s.status = s.turnOver && !s.helpers.length ? "done" : "working";
+      // Hosted: after an interrupted turn, nothing is at work either.
+      if (host && !s.turnOpen && s.lastTurn === "interrupted" && !s.helpers.length) s.status = "idle";
       break;
     case "PermissionRequest":
       s.status = "blocked";
@@ -271,6 +369,9 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
         s.stoppedAt = now;
         s.toolSinceStop = false;
         s.turnOver = true;
+        s.turnOpen = false;
+        s.lastTurn = "finished";
+        s.turnFloor = at ?? s.turnFloor;
         s.status = "done";
         s.doing = null;
         s.pending = [];
@@ -282,7 +383,18 @@ export function ingestHook(body: Record<string, unknown>, h: HookHeaders, now = 
       }
       break;
     case "SessionEnd":
+      if (host) {
+        // The end of a process, not of the session.
+        s.endedPid = pid ?? s.pid;
+        s.pid = null;
+        toRest(s);
+        break;
+      }
       s.ended = true;
+      s.turnOpen = false;
+      s.lastTurn = null;
+      s.turnFloor = at;
+      s.endedPid = null;
       s.status = "idle";
       s.pending = [];
       s.turnWait = null;
@@ -308,27 +420,36 @@ function alive(pid: number | null): boolean | null {
   }
 }
 
-/** Drops ended and long-silent sessions. */
-function prune(now: number) {
+/** Drops ended and long-silent sessions. `claimed`: those a terminal host shows, for as long as it does. */
+function prune(now: number, claimed?: Set<string>) {
+  settleHosted(now);
   for (const [id, s] of sessions) {
+    if (s.host) {
+      if (!claimed?.has(id) && now - s.lastEventAt >= hostedFor(s)) sessions.delete(id);
+      continue;
+    }
     if (s.ended && now - s.lastEventAt > 60_000) sessions.delete(id);
     else if (now - s.lastEventAt > FORGET_MS) sessions.delete(id);
     else if (alive(s.pid) === false) sessions.delete(id);
   }
 }
 
-export function hookSessions(now = Date.now()): HookSession[] {
-  prune(now);
+export function hookSessions(now = Date.now(), claimed?: Set<string>): HookSession[] {
+  prune(now, claimed);
   return [...sessions.values()];
 }
 
-/** The session reported for a host agent: by Hameau agent id, by pane, or by session id. */
+/**
+ * The session reported for a host agent: by Hameau agent id, by pane, or by session id. A hosted session
+ * may only have inherited the pane's id from its application: its pane counts only when the terminal host
+ * doesn't say which session runs there.
+ */
 export function sessionFor(agentId: string, pane: string | null, sessionId: string | null): HookSession | null {
   let best: HookSession | null = null;
   for (const s of sessions.values()) {
     if (s.ended) continue;
     const match =
-      (s.agentId && s.agentId === agentId) || (pane && s.pane === pane) || (sessionId && s.sessionId === sessionId.toLowerCase());
+      (s.agentId && s.agentId === agentId) || (pane && s.pane === pane && !(s.host && sessionId)) || (sessionId && s.sessionId === sessionId.toLowerCase());
     if (match && (!best || s.lastEventAt > best.lastEventAt)) best = s;
   }
   return best;
@@ -336,11 +457,12 @@ export function sessionFor(agentId: string, pane: string | null, sessionId: stri
 
 /** Sessions no host knows about, shown read-only. */
 export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[] {
-  return hookSessions(now)
+  return hookSessions(now, claimed)
     .filter((s) => !s.ended && !claimed.has(s.sessionId))
-    .filter((s) => alive(s.pid) === true || now - s.lastEventAt < SHOW_MS)
+    .filter((s) => s.host || alive(s.pid) === true || now - s.lastEventAt < SHOW_MS)
     .map((s): RawAgent => {
-      const project = s.cwd ? path.basename(s.cwd) : "claude";
+      // A drive's root has no name of its own: show it whole ("E:\").
+      const project = s.cwd ? path.basename(s.cwd) || path.parse(s.cwd).root.replace(/^\/$/, "") : "claude";
       const where = s.cwd ? tildePath(s.cwd, os.homedir()) : null;
       return {
         id: `session:${s.sessionId}`,
@@ -351,11 +473,12 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
         subtitle: where ?? "",
         status: s.status,
         cwd: s.cwd,
-        group: { key: `cwd:${s.cwd ?? ""}`, label: project, order: 1000 },
-        place: where ? `${where} (hors hôte)` : "hors hôte",
+        group: { key: `cwd:${pathKey(s.cwd ?? "")}`, label: project, order: 1000 },
+        place: where ? `${where} (${s.host ?? "hors hôte"})` : (s.host ?? "hors hôte"),
         caps: { prompt: false, keys: false, terminal: false, focus: false },
         activeAt: s.lastEventAt,
         wait: s.wait,
+        ...(s.host ? { host: s.host } : {}),
       };
     });
 }
@@ -365,4 +488,4 @@ export function hooksLastEventAt(): number | null {
 }
 
 // The installation lives in install.ts; re-exported for the daemon's imports.
-export { COMMAND, HOOK_EVENTS, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallHooks } from "./install.ts";
+export { COMMAND, HOOK_EVENTS, HOOK_SCRIPT, SETTINGS_FILE, hooksInstalled, installHooks, uninstallAllHooks, uninstallHooks } from "./install.ts";

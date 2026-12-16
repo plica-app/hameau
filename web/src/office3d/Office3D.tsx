@@ -101,8 +101,12 @@ export default function Office3D({ brand, contacts, selected, onSelect, unread, 
   const [sound, setSoundState] = useState(soundOn);
   const register = useRegister();
   const { weather, on: weatherOn, noPlace, toggle: toggleWeather } = useWeather(onToast);
+  const contactsRef = useRef(contacts);
+  contactsRef.current = contacts;
   const onEvent = (e: OfficeEvent) => {
     register.add(e);
+    // A session with a host application is announced there: no sound here for its questions and its ends.
+    if ((e.kind === "blocked" || e.kind === "done") && contactsRef.current.find((c) => c.id === e.id)?.host) return;
     ({ arrive: sounds.traverse, leave: sounds.traverseOut, report: sounds.paper, done: sounds.party, blocked: sounds.ping, compact: () => {}, visit: () => {} })[e.kind]();
   };
   const cbRef = useRef({ onSelect, onFail, onEvent });
@@ -268,7 +272,7 @@ export default function Office3D({ brand, contacts, selected, onSelect, unread, 
         <div className="o3-alerts" role="status">
           {blocked.map((c) => (
             <button key={c.id} type="button" onClick={() => onSelect(c.id)}>
-              <span className="o3-alert-dot" /> <b>{c.first}</b> {t("phrase.blocked")} <em>{t("o3.go")}</em>
+              <span className="o3-alert-dot" /> <b>{c.first}</b> {t("phrase.blocked")}{c.host && ` ${t("hosted.in", { host: c.host })}`} <em>{t("o3.go")}</em>
             </button>
           ))}
         </div>

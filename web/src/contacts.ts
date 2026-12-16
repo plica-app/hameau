@@ -31,6 +31,8 @@ export const contextLevel = (pct: number): "low" | "mid" | "high" => (pct >= 85 
 
 /** Why an agent can't be driven: the daemon's code when it sends one, else its text. */
 export function readOnlyReason(c: Agent): string {
+  // Its application answers it: herdr, running or not, has nothing to do with it.
+  if (c.host) return t("hosted.reply", { host: c.host });
   // Outside a host Hameau drives *because herdr isn't running*: say that, and how to start it.
   if (c.readOnlyCode === "host" && isHostDown()) return t("readonly.hostDown", { cmd: HERDR_COMMAND });
   // tCode: a code this build doesn't know yet (newer daemon) falls back to the text, not a crash

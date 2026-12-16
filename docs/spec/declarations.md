@@ -1,4 +1,4 @@
-# Declarations, version 1.0
+# Declarations, version 1.1
 
 A declaration is how a session, or the tool that launched it, tells the daemon what the session is, instead of
 letting Hameau guess. An orchestrator says "I am the orchestrator of team `acme`". A session it starts says "I am
@@ -48,6 +48,9 @@ event of that session:
 | `HAMEAU_MANAGER` | `manager` |
 | `HAMEAU_MISSION` | `title` |
 
+One more variable, `HAMEAU_HOST`, isn't a declaration but goes the same way: it names the application that starts
+the session and answers it. See [Sessions with a host application](#sessions-with-a-host-application).
+
 ```bash
 HAMEAU_ROLE=orchestrator HAMEAU_TEAM=acme claude
 HAMEAU_TEAM=acme HAMEAU_CONTROL=piloted HAMEAU_MANAGER="$ORCHESTRATOR_SESSION_ID" HAMEAU_MISSION="Recette 1.1" claude
@@ -96,6 +99,181 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/declare \
 The answer is `{"ok": true, "changed": <bool>}`. When something changed, every client gets the new state on
 `/api/events`.
 
+## Sessions with a host application
+
+*Added in 1.1.* Some applications start Claude Code sessions and answer them in their own window: they show the
+permission, the question, the result. Hameau only watches. Such an application says so with one more variable:
+
+| Variable | Header of `POST /api/hook` | In the state |
+|---|---|---|
+| `HAMEAU_HOST` | `x-hameau-host` | `HameauState.agents[].host` |
+
+```bash
+HAMEAU_HOST=francois claude -p "Fix the login test"
+```
+
+This host is **the application that starts the session and answers it**. It is not the *terminal host* (herdr),
+which is `HameauState.host`, and `readOnlyCode: "host"` is still about the terminal host.
+
+The value:
+
+- It is a short name, lowercase by convention, for example `francois`. It is shown to people as it is. No value has
+  a special meaning: the rules below are the same for every name.
+- The hook sends it as UTF-8 bytes with line breaks removed. The daemon cleans it like the other values (control
+  characters become spaces, runs of spaces become one, spaces at both ends go), then cuts it to **40 characters**.
+  Nothing left: no host.
+- **Each event says it again.** An accepted event of the main session sets the host from its header, and one
+  without the header removes it. A session started by the application, then resumed in a plain terminal, goes back
+  to the ordinary rules with its first event there. Subagent events and [late events](#late-events) leave it as it
+  is (a subagent event sets it only for a session never seen).
+- It can't be declared otherwise: `DeclareRequest` doesn't change, and `host` in `POST /api/declare` is an unknown
+  key, ignored. Only the process itself knows who started it. It isn't kept in `declarations.json`, and
+  `hameau forget` doesn't clear it.
+- It never leaves the machine: the [publication](publication.md) doesn't carry it and stays at 1.0.
+
+**Without `HAMEAU_HOST`, nothing changes**: same states, same durations, same notifications, and no `host` field.
+
+### The turn, not the process
+
+Such an application may run one process per turn (`claude -p`), with the same session id from one turn to the next:
+`SessionStart`, `UserPromptSubmit`, …, `Stop`, `SessionEnd`. For a session with a host, the end of a process is
+thus not the end of the session. The daemon follows turns:
+
+- A turn is **open** from `UserPromptSubmit`, or from a tool event or a permission request of the main session when
+  none was open.
+- It is **finished** at the main session's `Stop` or `StopFailure`.
+- It is **interrupted** when its process ends before that: `SessionEnd` during the turn, a dead process, or a
+  `SessionStart` from another process (`compact` excepted).
+
+When nothing runs, the session is in its **resting state**:
+
+| Last turn | `status` | `wait` |
+|---|---|---|
+| Finished | `done` | What the turn left: `decision` (it ended on a question), `review` (it changed files), or `null` |
+| Interrupted, or no turn yet | `idle` | `null` |
+
+| Event | Without a host (as in 1.0) | With a host |
+|---|---|---|
+| `SessionEnd` | The session is hidden, its wait is lost | It goes to its resting state and stays visible. Its process is over: whether it is alive no longer matters |
+| Process dead (`x-hameau-pid` no longer exists) | The session is removed | Once no event has come for **5 s** (the last ones may still be on their way): resting state, and it stays visible |
+| `SessionStart`, except `compact` | `idle`, the wait is cleared | `status` and `wait` stay as they are, unless it interrupts a turn. A session never seen starts `idle` |
+| `UserPromptSubmit` | `working`, the wait is cleared | Same |
+| `PreCompact` outside a turn (`/compact`) | `working` | `working`, then the resting state at `SessionEnd`: a review is still a review after a compaction |
+
+An interrupted turn drops its pending permissions and questions (nobody can answer them any more), its subagents and
+`doing`. All other events act as in 1.0.
+
+### Late events
+
+Hooks are sent in parallel, and a process that ends right after its turn sends `Stop` and `SessionEnd` almost
+together. For a session with a host:
+
+- A `Stop` or `StopFailure` that arrives after the `SessionEnd` of its own turn **still finishes that turn**, even
+  when `x-hameau-at` says it is older than the `SessionEnd`. It is dropped only if it is older than the turn's
+  opening, or comes from another process than the open turn's (it isn't that turn's).
+- After a `SessionEnd`, any other event is late if `x-hameau-at` says it is older, or, without that clock, if it has
+  the `x-hameau-pid` of the process that ended. It is dropped. `SessionStart` and `UserPromptSubmit` without a clock
+  are always accepted.
+- A `SessionEnd` from another process than the open turn's is late, and dropped.
+
+### How long it stays visible
+
+Counted from the last event accepted for that session:
+
+| The session | Visible for |
+|---|---|
+| has a turn open, or is compacting, in a process known to be alive | 12 h (as in 1.0) |
+| has a `wait`: a review or a question left by its turn, or a permission or a question still pending, even in a process whose id isn't known | **12 h** |
+| anything else: rests without a `wait`, or works in a process whose id isn't known | **30 min** |
+
+- The `wait` that counts is the one the hooks saw, before `control: piloted` hides it.
+- `mark_seen` shows a `done` session as `idle`, as in 1.0. It changes neither `wait` nor these durations.
+- Afterwards the session is forgotten. If it comes back, it keeps its agent id (`session:<session id>`) and its
+  first name.
+- Sessions live in the daemon's memory, with or without a host: after the daemon restarts, one comes back at its
+  next event.
+
+### Who notifies, who answers
+
+- **Hameau doesn't notify.** No client shows a system notification or a toast about the status of an agent that has
+  a `host`: not when it is blocked, not when it finishes. The application does it. This holds for the Bureau, the
+  desktop app and any other client.
+- **Hameau shows.** `status`, `wait` and `doing` are the true ones, in the scene and in the API. A client should say
+  where to answer ("in francois").
+- **Hameau doesn't answer.** `caps.prompt` and `caps.keys` are `false` whatever the source, and the agent is
+  `readOnly` (`readOnlyCode: "host"`, the only code there is). A client looks at `agents[].host` first: when it is
+  there, the reason to show is the application, not the terminal host.
+
+### Also in herdr
+
+A session with a host can run in a herdr pane, or only inherit `HERDR_PANE_ID` because the application was started
+from one.
+
+- It belongs to the pane when the hire id (`x-hameau-agent`) matches, or when herdr gives the same session id for
+  that pane. `x-hameau-pane` alone counts only if herdr gives **no** session id for the pane: otherwise every
+  session of an application started from herdr would claim that pane.
+- If it belongs to it, there is **one** agent: id `herdr:<pane>`, `source: "herdr"`, herdr's place and group,
+  `status` and `wait` from the rules above, and `host`. `caps.terminal` and `caps.focus` stay; `prompt` and `keys`
+  are `false`. It is visible as long as herdr lists the pane. Once herdr no longer does, the durations above apply
+  and its id becomes `session:<session id>`.
+- If not, it is an agent of its own, `session:<session id>`, and the pane keeps its own.
+- No notification in either case.
+
+### Edge cases of a session with a host
+
+| Case | What happens |
+|---|---|
+| Daemon stopped during a turn | Its events are dropped. Started again, the daemon shows the session at its next event; a tool event is enough to show it `working` |
+| Daemon stopped between two turns | The session, and its review, are gone from the scene until the next turn |
+| Turn interrupted, with `SessionEnd` | `idle`, no wait, hidden after 30 min |
+| Turn killed (no `SessionEnd`) | `working` until the dead process is noticed (5 s without an event, then the daemon's next refresh), then `idle`, no wait |
+| Killed while a permission was waiting | Same: the permission goes away with the process |
+| Killed, and its process id unknown or reused | Unknown: hidden after 30 min, or 12 h if it was waiting for an answer. Reused by another program: `working` for 12 h at most, or until the next turn |
+| Turn ended on an error (`StopFailure`) | `done`, no wait, hidden after 30 min |
+| `SessionEnd` arrives before `Stop` | `idle` for a moment, then `done` with its wait |
+| Session resumed by its application | Same agent, same first name. It keeps `done` and its wait until `UserPromptSubmit`, then `working` |
+| Session resumed elsewhere, without `HAMEAU_HOST` | Ordinary session again: no `host`, notifications back, hidden at its `SessionEnd` |
+| Session resumed by another application | Same agent, `host` takes the new name |
+| Session with a host, also in a herdr pane | One agent, herdr's, with `host`: not answered from Hameau, no notification |
+| `control: piloted` and a host | The wait is hidden and `done` shows as `idle`, as for any piloted session. The durations don't change |
+| Hook script older than 1.1 | It doesn't send the header: ordinary session |
+| Daemon older than 1.1 | It ignores the header: ordinary session |
+
+Cases of the transport (daemon stopped, pipe name taken, two instances) are in
+[Local API](local-api.md#edge-cases-of-the-transport).
+
+### Forms to copy
+
+Variable: `HAMEAU_HOST`. Header: `x-hameau-host`. In [`shared/protocol.ts`](../../shared/protocol.ts):
+
+```ts
+export const PROTOCOL_VERSION = "1.1";
+
+/** Sessions with a host application (HAMEAU_HOST): docs/spec/declarations.md. */
+export const HOSTED = {
+  /** Longest name kept, in characters. */
+  maxName: 40,
+  /** Shown this long without an event while it waits for a review or an answer. */
+  waitingMs: 12 * 3600_000,
+  /** Shown this long without an event otherwise. */
+  quietMs: 30 * 60_000,
+  /** A dead process is believed after this long without an event. */
+  deadGraceMs: 5_000,
+} as const;
+
+export interface Agent {
+  // … the fields of 1.0, unchanged, then:
+  /**
+   * The application that starts this session and answers it (HAMEAU_HOST, "francois"), cleaned, at most
+   * 40 characters. Absent when there is none: never null, never empty. Not the terminal host
+   * (HameauState.host). Clients don't notify for such an agent. Local only: never published.
+   */
+  host?: string;
+}
+```
+
+`DeclareRequest`, `StatusResponse` and the publication types don't change.
+
 ## How a declaration shows
 
 In the state (`HameauState.agents[]`, see [Local API](local-api.md#the-state)), a declared session has:
@@ -111,4 +289,6 @@ In the state (`HameauState.agents[]`, see [Local API](local-api.md#the-state)), 
 
 - The keys follow the vocabulary of Claude Code's own hooks (session id, cwd). An OpenTelemetry GenAI mapping
   (`gen_ai.agent.*`) is planned as a minor version.
-- Version 1.0 has no `hameau mission --json`: tools that need a stable machine interface use `POST /api/declare`.
+- Version 1.1 adds `HAMEAU_HOST`, `x-hameau-host` and `Agent.host`. A client that ignores `host` works as before,
+  except that it may notify twice.
+- Version 1.1 has no `hameau mission --json`: tools that need a stable machine interface use `POST /api/declare`.

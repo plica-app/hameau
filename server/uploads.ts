@@ -8,6 +8,7 @@ import { ATTACHMENT_EXT, IMAGE_EXT } from "../shared/attachments.ts";
 import { CodedError } from "./errors.ts";
 import { writeFileAtomic } from "./files.ts";
 import { paths } from "./paths.ts";
+import { mkdirPrivate } from "./private.ts";
 
 export const UPLOAD_DIR = paths.uploads();
 export const UPLOAD_LIMIT = 25 * 1024 * 1024;
@@ -44,7 +45,7 @@ export async function saveUpload(data: Buffer, originalName: string, mime: strin
   const base = path.basename(originalName, path.extname(originalName)).replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   const name = `${stamp}-${randomBytes(3).toString("hex")}${base ? `-${base}` : ""}${ext}`;
-  await fs.mkdir(UPLOAD_DIR, { recursive: true, mode: 0o700 });
+  mkdirPrivate(UPLOAD_DIR);
   const file = path.join(UPLOAD_DIR, name);
   // Atomic and private: an interrupted upload never leaves half a file for the agent to read.
   writeFileAtomic(file, data, { mode: 0o600, force: true });

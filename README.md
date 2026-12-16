@@ -23,10 +23,10 @@ yourself.
 
 ## Requirements
 
-- macOS (Linux works with `npm start`; Windows is not supported)
+- macOS or Windows (Linux works with `npm start`)
 - [Node.js](https://nodejs.org) 24 or later, git
 - [Claude Code](https://claude.com/claude-code)
-- Optional: [herdr](https://herdr.dev), to drive the sessions and not only watch them
+- Optional, on macOS and Linux: [herdr](https://herdr.dev), to drive the sessions and not only watch them
 
 ## Quick start
 
@@ -34,18 +34,18 @@ yourself.
 git clone https://github.com/TheBidouilleAgency/hameau.git
 cd hameau
 npm install
-npm run service:install   # builds the Bureau, keeps the daemon running (launchd)
+npm run service:install   # builds the Bureau, keeps the daemon running (launchd, or a scheduled task on Windows)
 npm run hooks:install     # Claude Code sends its events to Hameau (a backup of settings.json is made)
 npm run open              # opens the Bureau in your browser
 ```
 
 Then start a new Claude Code session anywhere: it walks into the hamlet. `npm run status` says what runs.
 
-**Without launchd** (Linux, or just to try): `npm run build && npm start` in one terminal, then
+**Without the service** (Linux, or just to try): `npm run build`, then `npm start` in one terminal, and
 `npm run hooks:install` and `npm run open` in another.
 
 **With herdr**: install it, then run `npm run service:install` again. Sessions started in herdr can then be
-driven from the Bureau.
+driven from the Bureau. This isn't supported on Windows: sessions are read-only there.
 
 ## Documentation
 
@@ -56,7 +56,8 @@ driven from the Bureau.
 | [The Bureau](docs/en/bureau.md) | The 3D view, conversations, terminal, notifications |
 | [Plug in a workflow](docs/en/declare.md) | Declare roles, teams and missions from any orchestrator |
 | [CLI reference](docs/en/cli.md) | The `hameau` command, npm scripts, environment variables |
-| [Running as a service](docs/en/service.md) | launchd, the data folder, Linux |
+| [Running as a service](docs/en/service.md) | macOS, Windows, Linux, the data folder |
+| [With Francois](docs/en/francois.md) | The sessions Francois starts, in the Bureau |
 | [Team server](docs/en/team-server.md) | Optional publication to a server you choose |
 | [Security and privacy](docs/en/security.md) | The socket, the token, what leaves the machine |
 | [Uninstall](docs/en/uninstall.md) · [FAQ](docs/en/faq.md) · [Architecture](docs/en/architecture.md) | |

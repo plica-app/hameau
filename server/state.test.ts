@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WINDOWS, assertPrivate, openToOthers } from "./testkit.ts";
 
 // Hameau's own state files, in a temporary folder: names, declarations, config.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-state-"));
@@ -58,12 +59,16 @@ test("state files are readable by this user only (mission titles, team names, fi
   renameAgent("pane:p2", "Hortense");
   setBrand("Atelier");
   await settle();
-  assert.equal(mode(process.env.HAMEAU_DECLARATIONS!), 0o600);
-  assert.equal(mode(process.env.HAMEAU_STATE!), 0o600);
-  assert.equal(mode(process.env.HAMEAU_CONFIG!), 0o600);
+  for (const v of ["HAMEAU_DECLARATIONS", "HAMEAU_STATE", "HAMEAU_CONFIG"]) assertPrivate(process.env[v]!, v);
 });
 
-test("a config file the user made keeps the permissions they gave it", () => {
+test("a config file the user made keeps the permissions they gave it; under Windows, it is closed at each replacement", () => {
+  if (WINDOWS) {
+    // docs/spec/local-api.md: a private file placed elsewhere gets its own entries each time.
+    openToOthers(process.env.HAMEAU_CONFIG!);
+    setBrand("Autre");
+    return assertPrivate(process.env.HAMEAU_CONFIG!);
+  }
   fs.chmodSync(process.env.HAMEAU_CONFIG!, 0o640);
   setBrand("Autre");
   assert.equal(mode(process.env.HAMEAU_CONFIG!), 0o640);

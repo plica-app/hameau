@@ -4,7 +4,7 @@ Les questions qui reviennent : herdr, les systèmes pris en charge, l'abonnement
 
 ## C'est quoi, herdr ? Faut-il l'installer ?
 
-[herdr](https://herdr.dev) est un hôte de terminal : il garde des terminaux en vie et expose un socket pour les lire et y écrire. Il est **facultatif**.
+[herdr](https://herdr.dev) est un hôte de terminal : il garde des terminaux en vie et expose un socket pour les lire et y écrire. Il est **facultatif**, et n'est pas pris en charge sous Windows.
 
 Sans herdr, Hameau voit toutes tes sessions Claude Code par leurs hooks : statut, activité, conversation, stagiaires, en lecture seule. Avec herdr, et pour les sessions lancées dedans, tu peux en plus leur répondre, les interrompre, choisir une option, lire leur écran, et en embaucher de nouvelles depuis le Bureau. Voir [Avec herdr](quickstart.md#avec-herdr).
 
@@ -12,7 +12,7 @@ Sans herdr, Hameau voit toutes tes sessions Claude Code par leurs hooks : statut
 
 - **macOS** : oui, c'est la plateforme conseillée, avec le service launchd.
 - **Linux** : le démon marche (`npm start`), les hooks et la commande `hameau` aussi. Il n'y a pas encore d'unité systemd fournie : garde le démon en marche avec l'outil de ton choix. Voir [Linux](service.md#linux).
-- **Windows** : non pris en charge. WSL n'est pas testé.
+- **Windows** : oui, avec un service qui démarre à l'ouverture de ta session, sans droits administrateur. Voir [Windows](service.md#windows). Tes sessions y sont en lecture seule : le **pilotage par herdr n'est pas pris en charge** sous Windows. WSL n'est pas testé.
 
 ## Ça marche avec un abonnement Claude ?
 
@@ -43,7 +43,7 @@ C'est aussi ce qui permet à d'autres outils (un orchestrateur, une app native, 
 - Seules les sessions Claude Code ont un fil de messages. Les autres agents n'affichent que leur terminal.
 - La sortie du terminal est relue toutes les 1,5 s, sans flux continu : herdr n'expose pas de flux brut du terminal sur son socket.
 - Une pane de plus de 135 colonnes environ devient petite dans le panneau standard. Le bouton ⇤ aide ; en dessous de 8 px, un défilement horizontal prend le relais.
-- Après un redémarrage du Mac, les sessions ne se rouvrent pas toutes seules : `claude --resume <id>`.
+- Après un redémarrage de la machine, les sessions ne se rouvrent pas toutes seules : `claude --resume <id>`.
 
 ## Comment contribuer ?
 

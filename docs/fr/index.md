@@ -25,7 +25,8 @@ claude (ton abonnement) ── hooks ──▶ démon Hameau ◀── socket �
 | [Le Bureau](bureau.md) | La vue 3D, la messagerie, le terminal, les notifications, l'embauche |
 | [Brancher un flux agentique](declare.md) | Dire à Hameau ce que fait une session : rôle, équipe, mission |
 | [Référence](cli.md) | La commande `hameau`, les scripts npm, les variables d'environnement |
-| [Hameau en service](service.md) | launchd sur macOS, le dossier de données, Linux |
+| [Hameau en service](service.md) | macOS, Windows, Linux, le dossier de données |
+| [Avec Francois](francois.md) | Les sessions que Francois lance, dans le Bureau |
 | [Serveur d'équipe](team-server.md) | Publier vers un serveur d'équipe, si tu le veux |
 | [Sécurité et vie privée](security.md) | Le socket, le jeton, le navigateur, ce qui sort de la machine |
 | [Tout désinstaller](uninstall.md) | Retirer tout ce que Hameau a posé |

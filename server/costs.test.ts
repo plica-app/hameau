@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertPrivate } from "./testkit.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-costs-"));
 // Temporary files of this test are removed when it ends.
@@ -10,6 +11,8 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 process.env.HAMEAU_CLOUD_FILE = path.join(tmp, "cloud.json");
 process.env.HAMEAU_ACCOUNT_FILE = path.join(tmp, "account.json");
 process.env.HAMEAU_COSTS_SENT_FILE = path.join(tmp, "costs-sent.json");
+// The folders below are POSIX ones: so is the home folder that says how to read them (shared/scope.ts).
+if (process.platform === "win32") process.env.USERPROFILE = "/home/x";
 const { costMicros, normalizeModel, priceOf, PRICES_DATE, PRICES_SOURCE } = await import("./prices.ts");
 const { IDLE_CAP_MS, CostScanner, costDays, dayOf, ingestEntry, ingestText, newFileState, payloadFor, sendsCosts, startCostPublisher, unionMs, addInterval, readSent, COSTS_SENT_FILE } = await import("./costs.ts");
 const { readLinks, setDirect, villageState } = await import("./publish.ts");
@@ -186,6 +189,10 @@ test("per ticket and day: only allowed prefixes, in scope, in the window; two se
   assert.ok(!JSON.stringify(days).includes("feature"));
   // Nothing allowed: nothing at all.
   assert.deepEqual(costDays(all, { allowed: new Set(), scope: ALL, now: T0 }), []);
+  // Windows folders, whatever the case: the same numbers, and nothing from the neighbour.
+  const at = (cwd: string) => bucketsOf([human(T0, { cwd }), reply(T0 + MIN, undefined, { cwd })]).buckets.values();
+  const windows = (cwd: string) => costDays(at(cwd), { allowed: new Set(["DEMO"]), scope: { include: ["E:\\w"], exclude: [] }, home: "C:\\Users\\x", now: T0 + 3600_000 }).length;
+  assert.deepEqual([windows("e:\\W\\app"), windows("E:\\w-perso"), windows("E:\\w\\..\\x")], [1, 0, 0]);
 });
 
 test("numbers stay within the protocol bounds", () => {
@@ -364,7 +371,7 @@ test("keys sent are kept on disk (0600, keys and days only); after a restart, wh
   const a = startCostPublisher({ ...base, links: () => [link({ id: "w1", direct: true, costs: true })] as never[], scanner: new CostScanner(projects), now: () => clock }, 3600_000);
   await a.tick();
   assert.equal(bodies.at(-1)!.days[0]!.cents, 400);
-  assert.equal(fs.statSync(COSTS_SENT_FILE).mode & 0o777, 0o600);
+  assertPrivate(COSTS_SENT_FILE);
   const onDisk = fs.readFileSync(COSTS_SENT_FILE, "utf8");
   assert.deepEqual(JSON.parse(onDisk), { w1: [{ ticket: "DEMO-12", day: dayOf(now) }] });
   assert.ok(!onDisk.includes("400") && !onDisk.includes("/w/app"));

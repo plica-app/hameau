@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WINDOWS, assertPrivate, openToOthers, posixOnly } from "./testkit.ts";
 
 // Everything the installer writes (hook script, `hameau` command, settings) goes to a fake home.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-install-"));
 process.env.HOME = home;
+process.env.USERPROFILE = home; // what Node reads under Windows instead of HOME
 after(() => fs.rmSync(home, { recursive: true, force: true }));
-const { HOOK_SCRIPT, installHooks, uninstallHooks, hooksInstalled } = await import("./sources/install.ts");
+const { HOOK_SCRIPT, SOCKET_MARK, installHooks, uninstallHooks, hooksInstalled } = await import("./sources/install.ts");
 
 const SOURCE = path.resolve(import.meta.dirname, "..", "hooks", "hameau-hook.sh");
 const mode = (f: string) => fs.statSync(f).mode & 0o777;
@@ -42,24 +44,62 @@ test("hooks without a command (prompt or agent hooks) do not break install nor u
   assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")).hooks, { Stop: [prompt] });
 });
 
-test("a private settings file stays private, and so does its backup", () => {
-  const f = settingsFile({ env: { SOME_TOKEN: "secret" } });
-  fs.chmodSync(f, 0o600);
+test("a private settings file stays private, and so does its backup", async () => {
+  const { writeFileAtomic } = await import("./files.ts");
+  // Windows: in a folder others can read (a profile may be), closed by an access list of its own.
+  const dir = path.join(home, "shared");
+  fs.mkdirSync(dir);
+  openToOthers(dir);
+  const f = path.join(dir, "settings.json");
+  writeFileAtomic(f, JSON.stringify({ env: { SOME_TOKEN: "secret" } }), { mode: 0o600, closed: true });
+  assertPrivate(f);
   const backup = installHooks(SOURCE, f);
-  assert.equal(mode(f), 0o600);
-  assert.equal(mode(backup), 0o600);
+  assertPrivate(f);
+  assertPrivate(backup);
   uninstallHooks(f);
-  assert.equal(mode(f), 0o600);
+  assertPrivate(f);
+});
+
+test("Windows, rights that can't be read (PowerShell blocked): installing is refused and changes nothing, removing the hooks still works", { skip: WINDOWS ? false : "Windows only" }, async () => {
+  const { privateProblem } = await import("./private.ts");
+  const { writeFileAtomic } = await import("./files.ts");
+  const dir = path.join(home, "blocked");
+  fs.mkdirSync(dir);
+  openToOthers(dir);
+  const f = path.join(dir, "settings.json");
+  writeFileAtomic(f, JSON.stringify({ model: "z" }), { closed: true });
+  installHooks(SOURCE, f);
+  const installed = fs.readFileSync(f, "utf8");
+  const files = fs.readdirSync(dir);
+  fs.writeFileSync(f, installed); // a new change time: the rights are to be read again
+  const root = process.env.SystemRoot;
+  process.env.SystemRoot = path.join(home, "nothing-here");
+  try {
+    assert.throws(() => installHooks(SOURCE, f), /droits d'accès Windows non vérifiables/);
+    assert.equal(fs.readFileSync(f, "utf8"), installed);
+    assert.deepEqual(fs.readdirSync(dir), files);
+    assert.equal(uninstallHooks(f), true);
+  } finally {
+    process.env.SystemRoot = root;
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")), { model: "z", hooks: {} });
+  assert.equal(privateProblem(f), null, "still closed");
 });
 
 test("a settings file that is a symlink (dotfiles) stays a symlink; its target gets the hooks", () => {
   const target = settingsFile({ model: "y" });
-  const link = path.join(home, "linked-settings.json");
-  fs.symlinkSync(target, link);
-  installHooks(SOURCE, link);
+  let file = path.join(home, "linked-settings.json");
+  let link = file;
+  if (WINDOWS) {
+    // A link to a file needs a privilege there: the folder is the link, a junction.
+    link = path.join(home, "linked");
+    fs.symlinkSync(home, link, "junction");
+    file = path.join(link, path.basename(target));
+  } else fs.symlinkSync(target, link);
+  installHooks(SOURCE, file);
   assert.ok(fs.lstatSync(link).isSymbolicLink());
   assert.ok(hooksInstalled(target));
-  uninstallHooks(link);
+  uninstallHooks(file);
   assert.ok(fs.lstatSync(link).isSymbolicLink());
   assert.ok(!hooksInstalled(target));
 });
@@ -70,7 +110,7 @@ test("no settings file yet: created", () => {
   assert.ok(hooksInstalled(f));
 });
 
-test("copies from an older version are replaced at start; up-to-date or missing ones are left alone", async () => {
+test("copies from an older version are replaced at start; up-to-date or missing ones are left alone", posixOnly("the sh copies and their mode 0755; Windows copies: windows-tools.test.ts, \"copies from another version are put back at start…\""), async () => {
   const { refreshInstalledCopies, SOCKET_MARK: TOKEN_MARK } = await import("./sources/install.ts");
   const dir = fs.mkdtempSync(path.join(home, "copies-"));
   const hook = path.join(dir, "hook.sh");
@@ -94,7 +134,8 @@ test("installing twice leaves one Hameau hook per event (idempotent)", () => {
   installHooks(SOURCE, f);
   const s = JSON.parse(fs.readFileSync(f, "utf8"));
   for (const entries of Object.values(s.hooks) as unknown[][]) assert.equal(entries.length, 1);
-  assert.ok(fs.readFileSync(HOOK_SCRIPT, "utf8").includes("--unix-socket"));
+  assert.equal(SOCKET_MARK, WINDOWS ? "pipe-client.mjs" : "--unix-socket");
+  assert.ok(fs.readFileSync(HOOK_SCRIPT, "utf8").includes(SOCKET_MARK));
 });
 
 test("outdated hook scripts are found from settings.json and the script files themselves", async () => {
@@ -108,4 +149,15 @@ test("outdated hook scripts are found from settings.json and the script files th
   installHooks(SOURCE, f); // replaces our entries with the current script
   assert.deepEqual(outdatedHookScripts(f), []);
   assert.deepEqual(outdatedHookScripts(path.join(home, "missing.json")), []);
+});
+
+test("uninstalling leaves the other tools' entries exactly as they were, empty ones included; either system's hook is recognized", () => {
+  const theirs = { Stop: [{ hooks: [] }, { matcher: "x", hooks: [{ type: "command", command: "node", args: ["/a/other-hook.mjs"] }] }], PreCompact: [] };
+  const sh = { type: "command", command: "'/Users/lou/.config/hameau/hooks/hameau-hook.sh'", timeout: 5, async: true };
+  const win = { type: "command", command: "C:\\node\\node.exe", args: ["C:\\Users\\lou\\.config\\hameau\\hooks\\hameau-hook.mjs"], timeout: 5, async: true };
+  const f = settingsFile({ hooks: { ...theirs, Stop: [...theirs.Stop, { hooks: [sh] }, { hooks: [win] }], SessionEnd: [{ hooks: [win] }] } });
+  assert.ok(hooksInstalled(f));
+  assert.equal(uninstallHooks(f), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")).hooks, theirs);
+  assert.equal(uninstallHooks(f), false);
 });

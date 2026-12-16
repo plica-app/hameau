@@ -17,6 +17,28 @@ The service listens on `127.0.0.1:7420` (and `[::1]:7420`) for the browser, and 
 
 **Why never the TCP port.** When the service is stopped (a restart, a Mac that just booted, a crash, Hameau stopped with its hooks still installed), any account on the machine can listen on `127.0.0.1:7420` and would receive what the hooks send: a token, or failing that the events themselves (the session, and for a tool what it receives: code, prompts). So Hameau's tools **only talk to the socket**. No socket, or nobody answering: the hook drops the event silently and at once, without sending anything anywhere; the `hameau` command and `npm run open` say Hameau doesn't answer and that you should start or update it.
 
+## Under Windows: a pipe and a mutual proof
+
+*The service, the hook and the `hameau` command follow these rules since the version after 0.6.0, which doesn't run on Windows.*
+
+Node can't open a Unix socket under Windows, so the service listens on a named pipe there. No folder protects a pipe's name: any account can see it, and can take it while the service is stopped. So the service and each tool **prove to each other that they can read the same private file** before anything else is sent:
+
+- At each start, the service draws a new pipe name and a new 32-byte key, and writes both to `hameau.sock` in its data folder (an ordinary file under Windows). `HAMEAU_HOME` and `HAMEAU_SOCKET` move it, as elsewhere.
+- The hook sends a random number. The service must answer with a signature made with the key, and only then does the hook prove itself and send its event. A program that took the name can't sign: it gets a random number, never a prompt or code. Recording the exchange, or passing it on to the real service, doesn't help it either.
+- No file, nobody answering, a wrong signature or too long a wait: the hook drops the event silently, and never falls back to TCP.
+
+**What "private" means there.** Windows has no `0700` or `0600`. The data folder stops inheriting the rights of your profile and only lets in your account, `SYSTEM` and the administrators; its files follow it. The service checks this at each start, tightens what is open, replaces the token if others could read it, and refuses to start if it can't (a FAT disk, for example). Being inside your profile isn't enough: a profile can be open to another account.
+
+**What it doesn't cover**, beyond [the general limits](#what-this-doesnt-protect-against):
+
+- Another account can make events get lost by keeping connections busy, and can see that a hook connected, but not what it carries.
+- After a crash, a program that has the Windows privilege to impersonate its clients (services and administrators, not ordinary accounts) could take the old name and act as you when a hook connects. A new name at each start and a check that the service is alive make this window small, without closing it. A native module would close it, at the price of a binary to ship and trust.
+- Your hooks may not reach a daemon started as administrator: start it normally. The [background service](service.md#windows) always runs with your ordinary rights.
+
+**The background service** is a scheduled task in your name: no stored password, no administrator rights. Its settings are in the task itself, which ordinary accounts other than yours can't change, and its log folder is closed like the data folder.
+
+The exact exchange, the delays and the edge cases are in [the local API spec](../spec/local-api.md#the-windows-transport).
+
 ## The local token
 
 A random secret (32 bytes) in `~/.config/hameau/token`, mode `0600`, created at first start. It signs browser sessions and opening codes. It never appears in a log, an address or a command line, and it never goes to a team server. A file readable by other accounts, damaged or deleted is replaced. A full or read-only disk doesn't bring the service down: the token stays in memory and the service retries.
@@ -53,7 +75,7 @@ Run `npm run token:rotate`, click "Sign out every browser", or delete the file. 
 - The service serves no WebSocket (the live state goes through `/api/events`): an upgrade request is refused.
 - The interface is served with a strict content security policy: `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` (the 3D models are decoded in WebAssembly), `connect-src 'self'` plus the weather (`api.open-meteo.com`), `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
 - The bridge is **not** a generic proxy: only the actions on an allow-list reach herdr.
-- React escapes all text coming from herdr; markdown is rendered without raw HTML; xterm.js only interprets terminal sequences; transcripts are only read for identifiers in UUID format.
+- React escapes all text coming from herdr; markdown is rendered without raw HTML; xterm.js only interprets terminal sequences; transcripts are only read for identifiers in UUID format. The path a session gives (`transcript_path`) is only followed to a `.jsonl` file named after it, in the `projects` folder of a Claude Code configuration, without `..` or links; on Windows, never to a network share.
 
 ## What this protects against
 

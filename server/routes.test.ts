@@ -10,6 +10,7 @@ import path from "node:path";
 // too. Nothing here touches the real ~/.config/hameau.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-routes-"));
 process.env.HOME = tmp;
+process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_TOKEN_FILE = path.join(tmp, "cfg", "token");
 const { ROUTES } = await import("./routes.ts");
 const { createHandler, findRoute } = await import("./router.ts");

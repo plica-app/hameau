@@ -8,8 +8,8 @@ The protocol has three parts, each with its own document and its own version:
 
 | Spec | Who talks to whom | Version |
 |---|---|---|
-| [Declarations](declarations.md) | A session, or the tool that launched it, tells the daemon what the session is: role, team, control, mission | 1.0 |
-| [Local API](local-api.md) | A client on the same machine (the Bureau, a native app, a cockpit, a script) reads the live state and acts on agents | 1.0 |
+| [Declarations](declarations.md) | A session, or the tool that launched it, tells the daemon what the session is: role, team, control, mission, host application | 1.1 |
+| [Local API](local-api.md) | A client on the same machine (the Bureau, a native app, a cockpit, a script) reads the live state and acts on agents | 1.1 |
 | [Publication](publication.md) | The daemon sends a thin snapshot to a team server the person chose, and reads back what that server accepts | 1.0 |
 
 What the protocol deliberately does not cover: anything hosted, or shared by several people. Hameau stops at one
@@ -51,12 +51,22 @@ Rules for both sides:
   other schema accepts fields it doesn't list, so a daemon or a server that adds one in a minor version still
   validates. A team server may, for example, send more fields in `GET /v1/me` than `MeResponse` lists.
 
+### History
+
+| Version | Specs | What changed |
+|---|---|---|
+| 1.1 | Declarations, Local API | [Sessions with a host application](declarations.md#sessions-with-a-host-application) (`HAMEAU_HOST`, `x-hameau-host`, `agents[].host`). The [Windows transport](local-api.md#the-windows-transport), a named pipe with a mutual proof; nothing changes on macOS and Linux |
+| 1.0 | All three | First version |
+
+The documents come before the code: a daemon reports `1.1` once it applies these rules. Hameau 0.6.0 reports `1.0`.
+
 ## Conformance
 
 [`conformance/`](../../conformance/) holds a suite that checks an implementation against these documents and the
 schemas, never against the TypeScript types:
 
-- `local.test.ts` starts a daemon (this one, or yours with `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock`),
+- `local.test.ts` starts a daemon (this one, or yours with `HAMEAU_CONFORMANCE_SOCKET=/path/to/hameau.sock`;
+  under Windows, the path of the [address file](local-api.md#the-address-file)),
   replays Claude Code hook fixtures, declares, acts, and validates every answer.
 - `publication.test.ts` links a daemon to a fake team server (`fake-server.ts`), which validates every request it
   receives and checks that nothing private leaves the machine.
@@ -69,7 +79,9 @@ npm run conformance    # the suite, against this repository's daemon
 
 ## Examples
 
-Every example of the local API goes through the daemon's Unix socket, which needs no token:
+Every example of the local API goes through the daemon's Unix socket, which needs no token. Under Windows,
+`curl` can't open the daemon's pipe: use the `hameau` command, or a client that does the
+[mutual proof](local-api.md#the-mutual-proof).
 
 ```bash
 SOCK="${HAMEAU_SOCKET:-${HAMEAU_HOME:-$HOME/.config/hameau}/hameau.sock}"
