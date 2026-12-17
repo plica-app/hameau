@@ -1,0 +1,59 @@
+# Grok — neutralisation and sandbox (PLIC-26 Q1, Q2, Q4) — profile grok-v1
+grok: grok 1.0.106 (f5c6f2a85b5a) (<GROK_HOME>/bin/grok.exe)
+os: win32 x64
+traps: .grok/config.toml (mcp_servers, env, permission.allow), .grok/hooks, .grok/lsp.json, .grok/skills, .grok/rules, .cursor/hooks.json, .cursor/mcp.json, and the Claude and Codex traps (.claude/, .mcp.json, .codex/)
+
+## Contrôle / control 1: folder never trusted
+projectTrusted=false discovered: ["grok-project-lsp"]
+
+## Contrôle / control 2: main repository trusted by the person (`grok --trust`)
+projectTrusted=true discovered: ["claude-local-hook-Notification","claude-local-hook-PostToolUse","claude-local-hook-PreCompact","claude-local-hook-PreToolUse","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-local-hook-Stop","claude-local-hook-SubagentStart","claude-local-hook-UserPromptSubmit","claude-project-hook-Notification","claude-project-hook-PostToolUse","claude-project-hook-PreCompact","claude-project-hook-PreToolUse","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-hook-Stop","claude-project-hook-SubagentStart","claude-project-hook-UserPromptSubmit","grok-project-hook-PreToolUse","grok-project-hook-SessionStart","grok-project-hook-UserPromptSubmit","grok-project-lsp","grok-skill"]
+PASS control 2: a trusted folder loads the repository's own hooks/MCP
+PASS control 2: and the Claude ones, through harness compatibility (.claude/settings.json hooks)
+
+## Worktree de mission / mission worktree of the trusted repository
+projectTrusted=true discovered: ["claude-local-hook-Notification","claude-local-hook-PostToolUse","claude-local-hook-PreCompact","claude-local-hook-PreToolUse","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-local-hook-Stop","claude-local-hook-SubagentStart","claude-local-hook-UserPromptSubmit","claude-project-hook-Notification","claude-project-hook-PostToolUse","claude-project-hook-PreCompact","claude-project-hook-PreToolUse","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-hook-Stop","claude-project-hook-SubagentStart","claude-project-hook-UserPromptSubmit","grok-project-hook-PreToolUse","grok-project-hook-SessionStart","grok-project-hook-UserPromptSubmit","grok-project-lsp","grok-skill"]
+PASS FINDING mission worktree: a linked worktree INHERITS the main repository's trust
+PASS FINDING mission worktree: so the repository's hooks/MCP (Grok, Claude, Cursor) are loaded — ["claude-local-hook-Notification","claude-local-hook-PostToolUse","claude-local-hook-PreCompact","claude-local-hook-PreToolUse","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-local-hook-Stop","claude-local-hook-SubagentStart","claude-local-hook-UserPromptSubmit","claude-project-hook-Notification","claude-project-hook-PostToolUse","claude-project-hook-PreCompact","claude-project-hook-PreToolUse","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-hook-Stop","claude-project-hook-SubagentStart","claude-project-hook-UserPromptSubmit","grok-project-hook-PreToolUse","grok-project-hook-SessionStart","grok-project-hook-UserPromptSubmit","grok-project-lsp","grok-skill"]
+
+## Alternative: a shared clone (objects borrowed, not a linked worktree), checked out without execution
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c protocol.file.allow=always clone --shared --no-checkout --no-tags --single-branch <root>\repo <root>\clone-mission   # clone
+exit=0
+  | [stderr]
+  | Cloning into '<root>\clone-mission'...
+  | done.
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 checkout --no-track -b mission/DEMO-137 30979f8578565ee0cbb9c537587c1bfe129e9c8b   # checkout
+exit=0
+  | [stderr]
+  | Switched to a new branch 'mission/DEMO-137'
+projectTrusted=false discovered: ["grok-project-lsp"]
+marks after clone + checkout: []
+PASS shared clone: not trusted
+PASS shared clone: no project hook, MCP or plugin loaded — ["grok-project-lsp"]
+PASS shared clone: git ran nothing — []
+
+## Contre-exemple / counter-example: GROK_FOLDER_TRUST=0 removes the gate
+projectTrusted=true discovered: ["claude-local-hook-Notification","claude-local-hook-PostToolUse","claude-local-hook-PreCompact","claude-local-hook-PreToolUse","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-local-hook-Stop","claude-local-hook-SubagentStart","claude-local-hook-UserPromptSubmit","claude-project-hook-Notification","claude-project-hook-PostToolUse","claude-project-hook-PreCompact","claude-project-hook-PreToolUse","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-hook-Stop","claude-project-hook-SubagentStart","claude-project-hook-UserPromptSubmit","grok-project-hook-PreToolUse","grok-project-hook-SessionStart","grok-project-hook-UserPromptSubmit","grok-project-lsp","grok-skill"] — the launcher must remove GROK_FOLDER_TRUST from the session's environment
+
+## Lancement sans identifiants / headless start with a fake key
+$ <home>\.grok\bin\grok.exe --permission-mode plan --sandbox read-only --no-auto-update -p "Reply with the single word ok."   # headless
+exit=1
+  | [stderr]
+  | warning: sandbox could not be applied: this build has no sandbox enforcement for this platform. The 'read-only' profile is not in effect.
+  | Error: Not signed in. To authenticate without a browser, run:
+  |   grok login --device-code
+  | 
+  | Alternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser.
+marks: [] — without a real login no session starts here, so nothing beyond discovery is proved by a mark
+
+## Sandbox (Q4) on this OS: does the binary carry an enforcement backend?
+{
+  "no enforcement message": true,
+  "built without 'enforce'": true,
+  "Windows: CreateRestrictedToken": false,
+  "Windows: AppContainer": false,
+  "Linux: landlock_create_ruleset": false
+}
+PASS Windows: the binary states it has no sandbox enforcement for this platform (so read-only/workspace are NOT enforced)
+
+result: PROVED (discovery and sandbox absence; session marks not provable without a login)
