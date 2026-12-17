@@ -208,3 +208,14 @@ test("local limits: defaults, N and K lower only, every value bounded", () => {
   fs.writeFileSync(process.env.HAMEAU_MISSIONS_FILE!, JSON.stringify({ v: 1, halted: false, limits: { sessions: 99, cardsPerHour: 99, refusals: 99 } }));
   assert.deepEqual(ml.readMachine().limits, { sessions: 4, cardsPerHour: 6, refusals: 3 });
 });
+
+test("the consent wording: both languages, plain text the command can print as is, R1 to R4 named", async () => {
+  const { MISSIONS_CONSENT, MISSIONS_CONSENT_VERSION } = await import("../shared/missions-consent.ts");
+  assert.equal(ml.MISSIONS_CONSENT_VERSION, MISSIONS_CONSENT_VERSION);
+  for (const lang of ["fr", "en"] as const) {
+    const t = MISSIONS_CONSENT[lang];
+    assert.doesNotMatch(t, /\\|[\u0000-\u0009\u000b-\u001f\u007f]/, lang);
+    assert.doesNotMatch(t, /","en":"|"}}/, "the shell command cuts the text on these");
+    for (const r of ["R1", "R2", "R3", "R4", "CLAUDE.md", "~/.claude", "hameau missions off"]) assert.ok(t.includes(r), `${lang}: ${r}`);
+  }
+});

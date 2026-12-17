@@ -6,6 +6,7 @@
 // (pipe-client.mjs). It never reads the token, and nothing ever goes to the TCP port.
 
 import http from "node:http";
+import readline from "node:readline";
 import os from "node:os";
 import path from "node:path";
 import { openPage } from "./open-page.mjs";
@@ -24,6 +25,11 @@ Run it from inside a session (Claude's own shell has CLAUDE_CODE_SESSION_ID), or
   hameau status [--json]        is the daemon running: versions, herdr, hooks, agents, linked servers
   hameau link <https://server> --include <dir> [--include <dir>] [--exclude <dir>] [--name <building>]
                                 link this machine to a team server (Hameau knows none by default)
+  hameau missions [status]      missions per linked server, and the emergency switch
+  hameau missions enable <server>   accept missions from one server (shows what it means, asks to confirm)
+  hameau missions disable <server>  stop accepting them (what was announced is withdrawn)
+  hameau missions off | resume  emergency switch: missions off on every server | released (turns none back on)
+                                <server>: its address, as \`hameau status\` shows it. Folders and limits: the Bureau.
 
 Same keys at launch, by environment: HAMEAU_ROLE, HAMEAU_TEAM, HAMEAU_CONTROL, HAMEAU_MANAGER,
 HAMEAU_MISSION (title). Values go to the local daemon only, over its named pipe.`;
@@ -162,6 +168,75 @@ async function link(args) {
   }
 }
 
+/** Control characters are refused: a value with a line break is not one anybody means. */
+function plainValue(v) {
+  if (/[\u0000-\u001f]/.test(v)) throw new Exit(2, `caractère de contrôle refusé dans : ${v}`);
+  return v;
+}
+
+/** One line typed by the person. */
+function ask(question) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => {
+    rl.question(question, (a) => {
+      rl.close();
+      resolve(a);
+    });
+    rl.on("close", () => resolve(""));
+  });
+}
+
+// Missions (docs/spec/missions.md): turned on only here, on the machine. Each change is one action over
+// the pipe; the daemon checks everything (https:// only, the server's owner, the wording).
+async function missions(args) {
+  const sub = args[0] ?? "status";
+  const act = async (body) => parse(await call("POST", "/api/action", { type: JSON_TYPE, body: JSON.stringify(body) }));
+  const server = () => {
+    if (args.length !== 2 || !args[1]) throw new Exit(2, `donne le serveur : hameau missions ${sub} <https://serveur>`);
+    return plainValue(args[1]);
+  };
+  if (sub === "status") {
+    const st = parse(await call("GET", "/api/state"));
+    const m = st.missions;
+    if (!m || typeof m !== "object") throw new Exit(1, "ce démon ne connaît pas les missions : mets Hameau à jour");
+    console.log(m.halted ? "Missions : interrupteur d'urgence enclenché, coupées partout (hameau missions resume pour le relâcher)" : "Missions : interrupteur d'urgence relâché");
+    if (!m.links?.length) return console.log("  aucun serveur relié");
+    for (const l of m.links) {
+      const url = st.village?.links?.find((v) => v.id === l.id)?.url ?? l.id;
+      console.log(`  ${url}  ${l.on ? "acceptées" : "refusées"}`);
+    }
+    return;
+  }
+  if (sub === "enable") {
+    const ref = server();
+    // A person types the answer: another program (an agent's shell included) can't turn missions on.
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Exit(1, "à confirmer dans un terminal, ou dans le Bureau : une autre application ne peut pas accepter les missions à ta place");
+    const ans = await act({ action: "missions_consent" });
+    const { version, text } = ans.result ?? {};
+    const lang = /^fr/i.test(env.LC_ALL || env.LC_MESSAGES || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale) ? "fr" : "en";
+    if (typeof version !== "number" || typeof text?.[lang] !== "string") throw new Exit(1, `réponse inattendue du démon : ${JSON.stringify(ans)}`);
+    console.log(text[lang] + "\n");
+    const yes = (await ask(lang === "fr" ? `Accepter les missions de ${ref} ? Tape « oui » : ` : `Accept missions from ${ref}? Type "yes": `)).trim();
+    if (yes !== "oui" && yes !== "yes") throw new Exit(1, "rien n'a changé");
+    await act({ action: "missions_enable", link: ref, consent: version });
+    return console.log(`Missions acceptées depuis ${ref}. Choisis leurs dossiers dans le Bureau (Réglages, Mes villages) : sans dossier, aucune ne peut arriver.`);
+  }
+  if (sub === "disable") {
+    const ref = server();
+    await act({ action: "missions_disable", link: ref });
+    return console.log(`Missions refusées depuis ${ref} : ce qui avait été annoncé à ce serveur est retiré.`);
+  }
+  if (sub === "off") {
+    await act({ action: "missions_halt", halted: true });
+    return console.log("Interrupteur d'urgence enclenché : missions coupées sur tous les serveurs.");
+  }
+  if (sub === "resume") {
+    await act({ action: "missions_halt", halted: false });
+    return console.log("Interrupteur relâché. Aucun serveur n'est rallumé : hameau missions enable <serveur>, un par un.");
+  }
+  throw new Exit(2, `sous-commande inconnue : missions ${sub}`, true);
+}
+
 async function declare(cmd, args) {
   let session = env.CLAUDE_CODE_SESSION_ID || "";
   // The values never go on a command line of ours: one form, over the pipe.
@@ -192,6 +267,7 @@ try {
   } else if (cmd === "open") await open();
   else if (cmd === "status") await status(args);
   else if (cmd === "link") await link(args);
+  else if (cmd === "missions") await missions(args);
   else if (cmd === "mission" || cmd === "forget") await declare(cmd, args);
   else console.log(USAGE);
 } catch (e) {

@@ -13,7 +13,8 @@ import { codeOf } from "./errors.ts";
 import { installHooks, uninstallAllHooks } from "./sources/hooks.ts";
 import { logout, serverUrlMissing, renameLink, setDirect, setScope, startLogin } from "./publish.ts";
 import { checkVillageUrl } from "./village-url.ts";
-import { disableMissions, enableMissions, removeWorkspace, setHalted, setLimits, setWorkspace, type MissionsMe } from "./mission-links.ts";
+import { disableMissions, enableMissions, findLink, removeWorkspace, setHalted, setLimits, setWorkspace, type MissionsMe } from "./mission-links.ts";
+import { MISSIONS_CONSENT, MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
 import { normalizeScope, unreadableFolders, type Scope } from "../shared/scope.ts";
 import { expandHome } from "./paths.ts";
@@ -37,6 +38,13 @@ export interface ActionDeps {
   capabilitiesTick?: () => void;
   /** A link's /v1/me as the server says it right now (asked again), for turning missions on. */
   missionsMe?: (linkId: string) => Promise<MissionsMe | null>;
+}
+
+/** A link given by id or by address (the `hameau` command takes either). */
+function linkId(ref: string): string {
+  const link = findLink(ref);
+  if (!link) throw new BadRequest(`liaison inconnue : ${ref}`, "unknownLink");
+  return link.id;
 }
 
 /** A missions setting: refused with its code (the interface translates it), then announced at once. */
@@ -212,8 +220,11 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
     }
     // Missions (docs/spec/missions.md): local settings only. The daemon listens on this machine only
     // (loopback, its socket or pipe, with the local token): no server can reach these.
+    case "missions_consent":
+      // The wording to show before turning missions on, and its version (the `hameau` command).
+      return { version: MISSIONS_CONSENT_VERSION, text: MISSIONS_CONSENT };
     case "missions_enable": {
-      const link = str(body.link, "link");
+      const link = linkId(str(body.link, "link"));
       const consent = typeof body.consent === "number" ? body.consent : -1;
       // The owner to pin is the one the server gives now, not an old cached answer.
       const me = d.missionsMe ? await d.missionsMe(link) : null;
@@ -221,7 +232,8 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       return { on: m.on };
     }
     case "missions_disable": {
-      const m = mission(d, () => disableMissions(str(body.link, "link")));
+      const link = linkId(str(body.link, "link"));
+      const m = mission(d, () => disableMissions(link));
       return { on: m.on };
     }
     case "missions_workspace": {

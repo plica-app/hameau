@@ -316,12 +316,14 @@ export type Action =
   | { action: "set_brand"; name: string }
   /** The interface language, for every window of this machine (HameauState.lang). */
   | { action: "set_lang"; lang: Lang }
+  /** The consent wording to show before turning missions on (shared/missions-consent.ts), with its version. */
+  | { action: "missions_consent" }
   /**
-   * Missions (docs/spec/missions.md): turn them on for one link. `consent` is the version of the wording
+   * Missions (docs/spec/missions.md): turn them on for one link (its id, or its address). `consent` is the version of the wording
    * the person was shown (MissionsState.consent); another version is refused. Never on an http:// link.
    */
   | { action: "missions_enable"; link: string; consent: number }
-  /** Turn missions off for one link (its capabilities are withdrawn). */
+  /** Turn missions off for one link, by id or address (its capabilities are withdrawn). */
   | { action: "missions_disable"; link: string }
   /**
    * Add a workspace (`path`, a folder of the link's publication scope) or, with `workspace`, change one

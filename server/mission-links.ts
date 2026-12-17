@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { CAPABILITY_LIMITS, MISSION_PROVIDERS, type MissionLimits, type MissionProvider, type MissionsState, type MissionTool } from "../shared/protocol.ts";
 import { inScope, pathKey, tildePath } from "../shared/scope.ts";
+import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import { CodedError } from "./errors.ts";
 import { isRecord, readJsonCached, forgetCached, writeFileAtomic } from "./files.ts";
 import { expandHome, paths } from "./paths.ts";
@@ -29,11 +30,8 @@ import { readLinks, updateLink, type CloudLink } from "./publish.ts";
 
 // --- Choices kept in one place (open questions of the spec, see the report of MI-4) -------------
 
-/**
- * Version of the consent wording (web/src/i18n.ts "missions.consent*", the `hameau missions enable`
- * text). Change the wording: raise this, and every link must be confirmed again.
- */
-export const MISSIONS_CONSENT_VERSION = 1;
+/** Version of the consent wording (shared/missions-consent.ts): a new one asks every link again. */
+export { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 
 /** Defaults of the local limits. N and K are the spec's (open question 2); `sessions` is not in the spec. */
 export const MISSION_LIMIT_DEFAULTS: MissionLimits = { sessions: 1, cardsPerHour: 6, refusals: 3 };
@@ -207,6 +205,13 @@ export function setAnnounced(linkId: string, announced: boolean): void {
   save(linkId, (m) => {
     m.announced = announced;
   });
+}
+
+/** A link named by its local id or its address (as `hameau status` shows it); null when none is. */
+export function findLink(ref: string): CloudLink | null {
+  const links = readLinks();
+  const bare = (u: string) => u.trim().replace(/\/+$/, "");
+  return links.find((l) => l.id === ref) ?? links.find((l) => bare(l.url) === bare(ref)) ?? null;
 }
 
 /** A workspace of this link, by id: the only way from an id to a folder. Another link's id: null. */
