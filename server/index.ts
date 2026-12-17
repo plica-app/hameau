@@ -122,9 +122,11 @@ const app: App = {
           missionTools.clear(); // a tool installed since is offered as soon as the person changes a setting
           void capabilities.tick();
         },
+        // Only what the server answers now: offline, or an older cached answer, pins nothing.
         missionsMe: async (link) => {
+          const since = Date.now();
           await refreshAccount();
-          return missionsMeFor(link);
+          return missionsMeFor(link, Date.now(), since);
         },
       },
       body,

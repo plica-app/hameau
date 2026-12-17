@@ -83,11 +83,13 @@ export function costsAcceptedBy(linkId: string, now = Date.now()): boolean {
 
 /**
  * What a link's server says about missions (docs/spec/missions.md): it serves version 1, and its
- * owner id. Unknown, expired or not said: null, and the daemon asks for nothing and announces nothing.
+ * owner id. Unknown, expired, older than `since` or not said: null, and nothing is asked or announced.
  */
-export function missionsMeFor(linkId: string, now = Date.now()): { missions: boolean; owner: string | null } | null {
+export function missionsMeFor(linkId: string, now = Date.now(), since = 0): { missions: boolean; owner: string | null } | null {
   const c = cache[linkId];
   if (!c || c.validUntil < now) return null;
+  // `since`: only an answer the server gave from then on (turning missions on pins what it says now).
+  if ((c.account.checkedAt ?? 0) < since) return null;
   return { missions: c.missions === true, owner: typeof c.owner === "string" && OWNER_RE.test(c.owner) ? c.owner : null };
 }
 

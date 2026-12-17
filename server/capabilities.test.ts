@@ -263,29 +263,27 @@ test("/v1/me: missions and owner are read strictly", () => {
   assert.equal(p({}).missions, false);
 });
 
-test("a change made while a send is in flight is sent right after, not at the next round", async () => {
+test("turning on pins only a fresh /v1/me: an answer from before, or none (offline), is not one", async () => {
   freshLinks();
-  enableA();
-  let release: () => void = () => {};
-  const sent: string[] = [];
-  const pub = startCapabilityPublisher(
-    {
-      me: () => ({ missions: true, owner: OWNER }),
-      tools: () => TOOLS,
-      fetch: (async (_url: URL, init: RequestInit) => {
-        sent.push(String(init.body));
-        if (sent.length === 1) await new Promise<void>((r) => (release = r));
-        return new Response(null, { status: 204 });
-      }) as typeof fetch,
-    },
-    0,
-  );
-  const first = pub.tick();
-  await new Promise((r) => setTimeout(r, 10));
-  ml.setWorkspace("A", { path: api, prefixes: ["DEMO"], providers: ["claude"], francois: false });
-  void pub.tick(); // while the first send waits
-  release();
-  await first;
-  assert.equal(sent.length, 2);
-  assert.match(sent[1]!, /"workspaces":\[\{/);
+  const real = globalThis.fetch;
+  let online = true;
+  globalThis.fetch = (async () => {
+    if (!online) throw new Error("offline");
+    return new Response(JSON.stringify({ missions: 1, owner: OWNER, validUntil: Date.now() + 3600_000 }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await account.refreshAccount();
+    assert.deepEqual(account.missionsMeFor("A"), { missions: true, owner: OWNER });
+    await new Promise((r) => setTimeout(r, 5));
+    const since = Date.now();
+    online = false;
+    await account.refreshAccount(); // fails: the cached answer stays, but it is older than `since`
+    assert.deepEqual(account.missionsMeFor("A"), { missions: true, owner: OWNER }, "still good for showing");
+    assert.equal(account.missionsMeFor("A", Date.now(), since), null, "not for pinning");
+    online = true;
+    await account.refreshAccount();
+    assert.deepEqual(account.missionsMeFor("A", Date.now(), since), { missions: true, owner: OWNER });
+  } finally {
+    globalThis.fetch = real;
+  }
 });

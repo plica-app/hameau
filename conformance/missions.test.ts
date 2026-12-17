@@ -21,8 +21,11 @@ let cloudFile = "";
 let before0 = "";
 let started = 0;
 const folder = () => path.join(tmp, "Client-Secret-Corp", "payments-api");
+/** These tests start their own daemon, with a link file prepared beforehand: never one given from outside. */
+const SKIP = process.env.HAMEAU_CONFORMANCE_SOCKET ? "needs a daemon it starts itself (HAMEAU_CONFORMANCE_SOCKET is set)" : false;
 
 before(async () => {
+  if (SKIP) return;
   srv = await startFakeServer({ tls: true, me: { missions: 1, owner: OWNER } });
   srv.tokens.add(TOKEN); // linked before this version: the server already knows the device
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-missions-"));
@@ -38,13 +41,13 @@ before(async () => {
 after(async () => {
   await d?.stop();
   await srv?.close();
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
 });
 
 const state = async () => (await request(d, "GET", "/api/state")).json() as { missions: { halted: boolean; consent: number; links: { id: string; on: boolean; supported: boolean; workspaces: unknown[] }[] } };
 const missionRoutes = () => srv.received.filter((r) => r.path.startsWith("/v1/capabilities") || r.path.startsWith("/v1/missions"));
 
-test("an existing link, after the update: nothing changes until the person acts", async () => {
+test("an existing link, after the update: nothing changes until the person acts", { skip: SKIP }, async () => {
   // The daemon talks to the server (https://, test certificate): it reads /v1/me and publishes.
   await until("asked /v1/me", () => srv.received.find((r) => r.path === "/v1/me" && r.auth === `Bearer ${TOKEN}`), 20_000);
   await until("a building published", () => srv.received.find((r) => r.path === "/v1/building"), 20_000);
@@ -64,7 +67,7 @@ test("an existing link, after the update: nothing changes until the person acts"
   for (const r of srv.received) assert.equal(r.problem, null, `${r.path}: ${r.problem}`);
 });
 
-test("turned on, on the machine: the capabilities fit the strict schema and hold no path; off withdraws them", async () => {
+test("turned on, on the machine: the capabilities fit the strict schema and hold no path; off withdraws them", { skip: SKIP }, async () => {
   // A tool where its installer puts it (nothing is ever run: only its presence is read).
   for (const name of ["claude", "claude.exe"]) {
     fs.mkdirSync(path.join(d.home, ".local", "bin"), { recursive: true });

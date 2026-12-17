@@ -148,7 +148,7 @@ export interface MissionsMe {
 
 /**
  * Turns missions on for one link, on the machine. `consent` is the wording version the person was
- * shown; `me` the link's last good /v1/me (fetch it right before). Pins its owner.
+ * shown; `me` what the link's /v1/me says right now (null: no fresh answer, refused). Pins its owner.
  */
 export function enableMissions(linkId: string, consent: number, me: MissionsMe | null): LinkMissions {
   const link = readLinks().find((l) => l.id === linkId);
@@ -156,7 +156,8 @@ export function enableMissions(linkId: string, consent: number, me: MissionsMe |
   if (!missionsUrlOk(link.url)) throw new CodedError("missions refusées sur une liaison http:// (même locale) : relie la machine en https://", "missionsInsecure");
   if (readMachine().halted) throw new CodedError("l'interrupteur d'urgence des missions est enclenché : relâche-le d'abord", "missionsHalted");
   if (consent !== MISSIONS_CONSENT_VERSION) throw new CodedError("le texte de consentement a changé : relis-le et confirme à nouveau", "missionsConsent");
-  if (!me?.missions || !me.owner || !OWNER_RE.test(me.owner)) throw new CodedError("ce serveur ne sert pas les missions (ou ne donne pas son propriétaire)", "missionsUnsupported");
+  if (!me) throw new CodedError("le serveur n'a pas répondu à l'instant : réessaie une fois la machine en ligne", "missionsUnreachable");
+  if (!me.missions || !me.owner || !OWNER_RE.test(me.owner)) throw new CodedError("ce serveur ne sert pas les missions (ou ne donne pas son propriétaire)", "missionsUnsupported");
   const owner = me.owner;
   return save(linkId, (m) => {
     m.on = true;

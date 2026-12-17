@@ -174,15 +174,17 @@ function plainValue(v) {
   return v;
 }
 
-/** One line typed by the person. */
-function ask(question) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+/** One line typed by the person ("" when the input ends first). */
+function ask(question, input = process.stdin, output = process.stdout) {
+  const rl = readline.createInterface({ input, output });
   return new Promise((resolve) => {
+    let answered = false;
+    rl.on("close", () => answered || resolve(""));
     rl.question(question, (a) => {
-      rl.close();
+      answered = true;
       resolve(a);
+      rl.close();
     });
-    rl.on("close", () => resolve(""));
   });
 }
 

@@ -87,6 +87,7 @@ test("turning on: https only (loopback included), the current wording, a server 
   assert.throws(() => ml.enableMissions("B", ml.MISSIONS_CONSENT_VERSION, { missions: false, owner: OWNER }), { code: "missionsUnsupported" });
   assert.throws(() => ml.enableMissions("B", ml.MISSIONS_CONSENT_VERSION, { missions: true, owner: null }), { code: "missionsUnsupported" });
   assert.throws(() => ml.enableMissions("nope", ml.MISSIONS_CONSENT_VERSION, ME), { code: "unknownLink" });
+  assert.throws(() => ml.enableMissions("B", ml.MISSIONS_CONSENT_VERSION, null), { code: "missionsUnreachable" }, "no fresh /v1/me: nothing pinned");
   ml.enableMissions("B", ml.MISSIONS_CONSENT_VERSION, ME);
   const b = linkOf("B");
   assert.equal(ml.missionsOn(b), true);

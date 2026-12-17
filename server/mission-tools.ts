@@ -8,9 +8,11 @@
 // The version stays on the machine (shown in the Bureau). What leaves it is only which of
 // claude, codex, grok a workspace accepts among those installed (server/capabilities.ts).
 //
-// The table below is the one place to add an install path. Checked on Windows on a real machine:
-// Claude's native installer, Codex's standalone installer and Francois's installer. The others follow
-// each tool's documented npm or Homebrew layout and are to be confirmed on macOS and Linux (MI-6).
+// The table below is the one place to add an install path. Checked on a real Windows machine: Claude's
+// native installer (~/.local/bin, ~/.local/share/claude/versions), Codex's standalone installer and
+// Francois's installer. The npm, Homebrew, /usr and nvm layouts follow npm's usual global layout and
+// are not checked on a real macOS or Linux machine yet. Grok: NOT VERIFIED. The `grok` program and the
+// `@vibe-kit/grok-cli` package are an assumption to confirm with MI-6 before any launch relies on it.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -95,6 +97,8 @@ interface Candidate {
   versions: ((fsx: ToolFs) => string | null)[];
   /** A layout the two lists can't say (Francois under Windows: one folder per version). */
   custom?: (fsx: ToolFs) => MissionTool;
+  /** Installed somewhere `bins` can't list in advance (nvm's per-version folders). */
+  more?: (fsx: ToolFs) => boolean;
 }
 
 const packageVersion = (file: string) => (fsx: ToolFs) => {
@@ -157,14 +161,25 @@ export function candidates(e: ToolEnv): Record<ToolName, Candidate> {
     };
   }
 
-  const npmGlobals = ["/usr/local/lib/node_modules", "/opt/homebrew/lib/node_modules", ...some([j(home, ".npm-global", "lib", "node_modules")])];
-  const binDirs = ["/usr/local/bin", "/opt/homebrew/bin", ...some([j(home, ".local", "bin"), j(home, ".npm-global", "bin")])];
+  // nvm: one folder per Node version, each with its own global bin and node_modules (listed, never run).
+  const nvm = (fsx: ToolFs) => {
+    const dir = j(home, ".nvm", "versions", "node");
+    return dir ? fsx.list(dir).filter((v) => /^v\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v)).map((v) => p.join(dir, v)) : [];
+  };
+  const npmGlobals = ["/usr/local/lib/node_modules", "/opt/homebrew/lib/node_modules", "/usr/lib/node_modules", ...some([j(home, ".npm-global", "lib", "node_modules")])];
+  const binDirs = ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", ...some([j(home, ".local", "bin"), j(home, ".npm-global", "bin")])];
   const bins = (name: string) => binDirs.map((d) => p.join(d, name));
-  const pkgs = (pkg: string) => npmGlobals.map((d) => p.join(d, ...pkg.split("/"), "package.json")).map(packageVersion);
+  const pkgs = (pkg: string) => [
+    ...npmGlobals.map((d) => packageVersion(p.join(d, ...pkg.split("/"), "package.json"))),
+    (fsx: ToolFs) => highest(nvm(fsx).map((n) => packageVersion(p.join(n, "lib", "node_modules", ...pkg.split("/"), "package.json"))(fsx))),
+  ];
+  /** Installed through nvm: a program in one of its versions' bin folders. */
+  const nvmBin = (name: string) => (fsx: ToolFs) => nvm(fsx).some((n) => fsx.isFile(p.join(n, "bin", name)));
   const apps = ["/Applications", ...some([j(home, "Applications")])].map((d) => p.join(d, "Francois.app"));
   return {
     claude: {
       bins: [...bins("claude"), ...some([j(home, ".claude", "local", "claude")])],
+      more: nvmBin("claude"),
       versions: [
         folderVersions(j(home, ".local", "share", "claude", "versions") ?? ""),
         ...some([j(home, ".claude", "local", "node_modules", "@anthropic-ai", "claude-code", "package.json")]).map(packageVersion),
@@ -173,9 +188,10 @@ export function candidates(e: ToolEnv): Record<ToolName, Candidate> {
     },
     codex: {
       bins: [...bins("codex"), ...some([j(home, ".codex", "packages", "standalone", "current", "bin", "codex")])],
+      more: nvmBin("codex"),
       versions: [linkedVersion(j(home, ".codex", "packages", "standalone", "current") ?? ""), ...pkgs("@openai/codex")],
     },
-    grok: { bins: bins("grok"), versions: pkgs("@vibe-kit/grok-cli") },
+    grok: { bins: bins("grok"), more: nvmBin("grok"), versions: pkgs("@vibe-kit/grok-cli") },
     francois: {
       bins: [...apps.map((a) => p.join(a, "Contents", "MacOS", "Francois")), "/usr/bin/francois", ...some([j(home, ".local", "bin", "francois")])],
       versions: apps.map((a) => plistVersion(p.join(a, "Contents", "Info.plist"))),
@@ -198,7 +214,7 @@ export function detectTools(e: ToolEnv = defaultToolEnv(), fsx: ToolFs = nodeToo
   const c = candidates(e);
   const one = (cand: Candidate): MissionTool => {
     if (cand.custom) return cand.custom(fsx);
-    const installed = cand.bins.some((b) => fsx.isFile(b));
+    const installed = cand.bins.some((b) => fsx.isFile(b)) || (cand.more?.(fsx) ?? false);
     if (!installed) return { installed: false, version: null };
     for (const v of cand.versions) {
       const found = v(fsx);

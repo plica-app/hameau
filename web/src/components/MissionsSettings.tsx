@@ -8,7 +8,7 @@
 
 import { useState, type FormEvent } from "react";
 import { MISSION_PROVIDERS, type Action, type MissionProvider, type MissionsState } from "../../../shared/protocol.ts";
-import { MISSIONS_CONSENT } from "../../../shared/missions-consent.ts";
+import { MISSIONS_CONSENT, MISSIONS_CONSENT_VERSION } from "../../../shared/missions-consent.ts";
 import { postAction } from "../lib.ts";
 import { lang, t } from "../i18n.ts";
 
@@ -73,7 +73,8 @@ export function LinkMissions({ missions, link, name, onToast }: { missions: Miss
               className="primary"
               disabled={busy || !possible}
               onClick={async () => {
-                if (await act({ action: "missions_enable", link: link.id, consent: missions.consent }, t("missions.on", { name }))) setReading(false);
+                // The version of the text shown here, not the daemon's: a page older than the daemon is refused.
+                if (await act({ action: "missions_enable", link: link.id, consent: MISSIONS_CONSENT_VERSION }, t("missions.on", { name }))) setReading(false);
               }}
             >
               {t("missions.confirm")}

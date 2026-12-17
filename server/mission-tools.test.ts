@@ -76,6 +76,21 @@ test("npm installs: the package's own package.json gives the version", () => {
   assert.deepEqual(found.francois, { installed: true, version: "0.107.0" });
 });
 
+test("Linux: /usr/bin, and nvm's per-version folders (listed, never run)", () => {
+  const f = memFs({
+    "/home/ana/.nvm/versions/node/v24.1.0/bin/codex": "",
+    "/home/ana/.nvm/versions/node/v24.1.0/lib/node_modules/@openai/codex/package.json": JSON.stringify({ version: "0.150.0" }),
+    "/home/ana/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/package.json": JSON.stringify({ version: "0.90.0" }),
+    "/home/ana/.nvm/versions/node/evil;rm/bin/claude": "",
+    "/usr/bin/claude": "",
+    "/usr/lib/node_modules/@anthropic-ai/claude-code/package.json": JSON.stringify({ version: "2.1.300" }),
+  });
+  const found = detectTools({ home: "/home/ana", platform: "linux" }, f);
+  assert.deepEqual(found.codex, { installed: true, version: "0.150.0" });
+  assert.deepEqual(found.claude, { installed: true, version: "2.1.300" });
+  assert.deepEqual(found.grok, { installed: false, version: null });
+});
+
 test("every place looked at is absolute; a relative base folder is not used", () => {
   for (const platform of ["win32", "darwin", "linux"] as const) {
     const home = platform === "win32" ? "C:\\Users\\ana" : "/home/ana";
