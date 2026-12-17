@@ -58,7 +58,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     worktreesDir: path.join(home, "hameau-missions"),
     lang: () => "fr",
     gitExe: () => git,
-    git: (_exe, args, cwd): GitResult => {
+    git: async (_exe, args, cwd): Promise<GitResult> => {
       calls.push([cwd, ...args]);
       const sub = args.filter((a) => !a.startsWith("-c") && !a.startsWith("core.") && !a.startsWith("submodule.") && !a.startsWith("protocol.") && !a.startsWith("--attr-source"));
       if (sub[0] === "--version") return { status: 0, stdout: o.gitVersion ?? "git version 2.51.2.windows.1\n" };
@@ -72,7 +72,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       }
       return { status: 0, stdout: "" };
     },
-    helper: () => helper,
+    helper: async () => helper,
     open: (_h, spec) => {
       opened.push(spec);
       return { started: Promise.resolve({ ok: true, pid: process.pid }), ended: Promise.resolve(0) };
@@ -90,9 +90,9 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode, the fixed brief)", () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode, the fixed brief)", async () => {
   const m = fakeMachine();
-  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.plan.neutralisation, ["git-v1", "claude-code-v1"]);
@@ -102,9 +102,9 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode,
   assert.equal(r.spec.cwd, r.plan.worktree);
 });
 
-test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Codex's key form, read-only, on-request)", () => {
+test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Codex's key form, read-only, on-request)", async () => {
   const m = fakeMachine();
-  const r = resolvePlan(handoff("codex", m.folder), m.d);
+  const r = await resolvePlan(handoff("codex", m.folder), m.d);
   assert.ok(r.ok);
   const wt = r.plan.worktree;
   assert.match(wt, /[\\/]hameau-missions[\\/]DEMO-137-[0-9a-f]{8}$/);
@@ -124,43 +124,43 @@ test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Code
   assert.equal(r.card.mode, "read-only");
 });
 
-test("excluded cells: Grok anywhere, every tool off Windows → unsupported, before any git call", () => {
+test("excluded cells: Grok anywhere, every tool off Windows → unsupported, before any git call", async () => {
   for (const [provider, platform] of [["grok", "win32"], ["claude", "linux"], ["codex", "darwin"], ["claude", "darwin"], ["codex", "linux"]] as const) {
     const m = fakeMachine({ platform });
-    const r = resolvePlan(handoff(provider, m.folder), m.d);
+    const r = await resolvePlan(handoff(provider, m.folder), m.d);
     assert.deepEqual(r, { ok: false, code: "unsupported" }, `${provider} × ${platform}`);
     assert.equal(m.calls.length, 0);
   }
 });
 
-test("only the request's ticket key reaches the argv, and only inside the fixed brief; extraArgs don't exist here", () => {
+test("only the request's ticket key reaches the argv, and only inside the fixed brief; extraArgs don't exist here", async () => {
   const m = fakeMachine();
-  const r = resolvePlan(handoff("claude", m.folder, { ticket: "ESP-123" }), m.d);
+  const r = await resolvePlan(handoff("claude", m.folder, { ticket: "ESP-123" }), m.d);
   assert.ok(r.ok);
   assert.equal(r.plan.argv.filter((a) => a.includes("ESP-123")).length, 1);
   assert.equal(r.plan.argv.at(-1), "Ticket ESP-123. Commence par lire le ticket et proposer un plan.");
   assert.equal(r.plan.branch, "mission/ESP-123");
   assert.throws(() => missionBrief("esp-1; rm", "fr"));
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder, { ticket: "ESP-1 --x" }), m.d), { ok: false, code: "unsupported" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder, { ticket: "ESP-1 --x" }), m.d), { ok: false, code: "unsupported" });
   assert.equal(missionBrief("ESP-123", "en"), "Ticket ESP-123. Start by reading the ticket and proposing a plan.");
 });
 
-test("the tool must be the .exe at its known path: none there (a .cmd shim only) → unsupported", () => {
+test("the tool must be the .exe at its known path: none there (a .cmd shim only) → unsupported", async () => {
   const m = fakeMachine();
   m.files.delete(m.claude);
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
 });
 
-test("git older than the version git-v1 was proved with → unsupported", () => {
+test("git older than the version git-v1 was proved with → unsupported", async () => {
   const m = fakeMachine({ gitVersion: "git version 2.43.0.windows.1" });
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
   const n = fakeMachine({ gitVersion: "git version 2.52.0" });
-  assert.ok(resolvePlan(handoff("claude", n.folder), n.d).ok);
+  assert.ok((await resolvePlan(handoff("claude", n.folder), n.d)).ok);
 });
 
-test("every git call of the plan carries git-v1 (empty hooks folder, attr-source empty tree, no fsmonitor, no transport)", () => {
+test("every git call of the plan carries git-v1 (empty hooks folder, attr-source empty tree, no fsmonitor, no transport)", async () => {
   const m = fakeMachine();
-  assert.ok(resolvePlan(handoff("claude", m.folder), m.d).ok);
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok);
   for (const c of m.calls.filter((c) => !c.includes("--version"))) {
     assert.ok(c.some((a) => /^core\.hooksPath=.+empty-hooks$/.test(a)), c.join(" "));
     assert.ok(c.includes("--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"));
@@ -168,23 +168,23 @@ test("every git call of the plan carries git-v1 (empty hooks folder, attr-source
   }
 });
 
-test("an existing branch: refused branch_exists before the card", () => {
+test("an existing branch: refused branch_exists before the card", async () => {
   const m = fakeMachine({ branchExists: true });
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "branch_exists" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "branch_exists" });
 });
 
-test("a missing folder → folder; the cap of sessions of remote origin → busy", () => {
+test("a missing folder → folder; the cap of sessions of remote origin → busy", async () => {
   const m = fakeMachine();
-  assert.deepEqual(resolvePlan(handoff("claude", path.join(m.root, "gone")), m.d), { ok: false, code: "folder" });
+  assert.deepEqual(await resolvePlan(handoff("claude", path.join(m.root, "gone")), m.d), { ok: false, code: "folder" });
   m.d.sessions.add({ token: "a".repeat(32), pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 0 });
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "busy" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "busy" });
 });
 
 // --- The environment ---------------------------------------------------------------------------------------
 
-test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID set, GROK_FOLDER_TRUST removed", () => {
+test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID set, GROK_FOLDER_TRUST removed", async () => {
   const m = fakeMachine();
-  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.equal(r.spec.env.SECRET_THING, undefined, "an unknown variable of the service is not inherited");
   assert.equal(r.spec.env.GROK_FOLDER_TRUST, undefined);
@@ -195,7 +195,7 @@ test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID se
   assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID"]);
 });
 
-test("sessionEnv: names matched without case, as Windows does; the tool's own variables only for that tool", () => {
+test("sessionEnv: names matched without case, as Windows does; the tool's own variables only for that tool", async () => {
   const { env } = sessionEnv({ Path: "p", CODEX_HOME: "c", CLAUDE_CONFIG_DIR: "d" }, "claude", { X: "1" });
   assert.deepEqual(env, { Path: "p", CLAUDE_CONFIG_DIR: "d", X: "1" });
   assert.ok(KEPT_ENV.codex.includes("CODEX_HOME"));
@@ -203,33 +203,33 @@ test("sessionEnv: names matched without case, as Windows does; the tool's own va
 
 // --- The fingerprint ---------------------------------------------------------------------------------------
 
-test("canonicalJson: RFC 8785 for plans (sorted keys, no spaces, undefined dropped)", () => {
+test("canonicalJson: RFC 8785 for plans (sorted keys, no spaces, undefined dropped)", async () => {
   assert.equal(canonicalJson({ b: 1, a: [true, null, "é\n"], c: undefined }), '{"a":[true,null,"é\\n"],"b":1}');
 });
 
-test("the fingerprint is stable from one resolution to the next, and changes with HEAD, the tool's file, a setting", () => {
+test("the fingerprint is stable from one resolution to the next, and changes with HEAD, the tool's file, a setting", async () => {
   const m = fakeMachine();
   const h = handoff("claude", m.folder);
-  const a = resolvePlan(h, m.d);
-  const b = resolvePlan(h, m.d);
+  const a = await resolvePlan(h, m.d);
+  const b = await resolvePlan(h, m.d);
   assert.ok(a.ok && b.ok);
   assert.equal(fingerprint(a.plan), fingerprint(b.plan));
   assert.equal(a.card.fingerprint, fingerprint(a.plan));
   m.state.head = "f".repeat(40);
-  const c = resolvePlan(h, m.d);
+  const c = await resolvePlan(h, m.d);
   assert.ok(c.ok);
   assert.notEqual(fingerprint(c.plan), fingerprint(a.plan));
   m.state.head = HEAD;
   m.files.set(m.claude, { size: 100, mtimeMs: 2_000 }); // the tool updated itself in place
-  const e = resolvePlan(h, m.d);
+  const e = await resolvePlan(h, m.d);
   assert.ok(e.ok);
   assert.notEqual(fingerprint(e.plan), fingerprint(a.plan));
   m.files.set(m.claude, { size: 100, mtimeMs: 1_000 });
   m.d.lang = () => "en"; // a setting: the brief changes
-  const f = resolvePlan(h, m.d);
+  const f = await resolvePlan(h, m.d);
   assert.ok(f.ok);
   assert.notEqual(fingerprint(f.plan), fingerprint(a.plan));
-  const g = resolvePlan(handoff("claude", m.folder, { workspace: { ...h.workspace, label: "Autre" } }), { ...m.d, lang: () => "fr" });
+  const g = await resolvePlan(handoff("claude", m.folder, { workspace: { ...h.workspace, label: "Autre" } }), { ...m.d, lang: () => "fr" });
   assert.ok(g.ok);
   assert.notEqual(fingerprint(g.plan), fingerprint(a.plan), "the workspace's label is on the card: in the plan too");
 });
@@ -239,7 +239,7 @@ test("the fingerprint is stable from one resolution to the next, and changes wit
 test("start: accepted, then the worktree from the commit shown, then the console; started, finished", async () => {
   const m = fakeMachine();
   const h = handoff("claude", m.folder);
-  const r = resolvePlan(h, m.d);
+  const r = await resolvePlan(h, m.d);
   assert.ok(r.ok);
   const reports: unknown[] = [];
   await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
@@ -255,7 +255,7 @@ test("start after a change (a branch appeared, HEAD moved, another fingerprint):
   for (const change of ["branch", "head", "fingerprint"] as const) {
     const m = fakeMachine();
     const h = handoff("codex", m.folder);
-    const r = resolvePlan(h, m.d);
+    const r = await resolvePlan(h, m.d);
     assert.ok(r.ok);
     if (change === "branch") m.state.branchExists = true;
     if (change === "head") m.state.head = "e".repeat(40);
@@ -270,9 +270,9 @@ test("start after a change (a branch appeared, HEAD moved, another fingerprint):
 test("start: the worktree can't be made → failed worktree, cleaned up; the console can't start → failed launch, cleaned up", async () => {
   const m = fakeMachine();
   const git = m.d.git;
-  m.d.git = (e, a, c) => (a.includes("add") ? { status: 128, stdout: "" } : git(e, a, c));
+  m.d.git = async (e, a, c) => (a.includes("add") ? { status: 128, stdout: "" } : git(e, a, c));
   const h = handoff("claude", m.folder);
-  const r = resolvePlan(h, m.d);
+  const r = await resolvePlan(h, m.d);
   assert.ok(r.ok);
   const reports: unknown[] = [];
   await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
@@ -283,7 +283,7 @@ test("start: the worktree can't be made → failed worktree, cleaned up; the con
   const n = fakeMachine();
   n.d.open = () => ({ started: Promise.resolve({ ok: false, reason: "create:2" }), ended: Promise.resolve(null) });
   const h2 = handoff("claude", n.folder);
-  const r2 = resolvePlan(h2, n.d);
+  const r2 = await resolvePlan(h2, n.d);
   assert.ok(r2.ok);
   const rep2: unknown[] = [];
   await new WindowsMissionLauncher(n.d).start(h2, r2.card.fingerprint, (s) => rep2.push(s));
@@ -291,12 +291,12 @@ test("start: the worktree can't be made → failed worktree, cleaned up; the con
   assert.ok(n.calls.some((c) => c.includes("branch") && c.includes("-D")));
 });
 
-test("the card: local data only, the tool's path, the user's allow rules counted, the commit's text marked as the repository's", () => {
+test("the card: local data only, the tool's path, the user's allow rules counted, the commit's text marked as the repository's", async () => {
   const m = fakeMachine();
   const cfg = path.join(m.home, ".claude");
   fs.mkdirSync(cfg, { recursive: true });
   fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls:*)", "Read"] } }));
-  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.equal(r.card.userAllowRules, 2);
   assert.deepEqual(r.card.commit, { hash: HEAD, author: "Ada", date: "2026-12-17T10:00:00+01:00", subject: "First line" });
@@ -321,14 +321,14 @@ test("real git: worktree and branch from the commit shown, with no hook run; an 
   // A hook that leaves a mark if it runs.
   const mark = path.join(m.root, "hook-ran");
   fs.writeFileSync(path.join(m.folder, ".git", "hooks", "post-checkout"), `#!/bin/sh\necho ran > "${mark.replace(/\\/g, "/")}"\n`);
-  m.d.git = (exe, args, cwd) => {
+  m.d.git = async (exe, args, cwd) => {
     const r = spawnSync(exe, args, { cwd, env: { ...genv, ...GIT_NEUTRAL_ENV }, encoding: "utf8", shell: false });
     return { status: r.status, stdout: r.stdout };
   };
   m.d.gitExe = () => realGit!;
   m.files.set(realGit!, { size: 1, mtimeMs: 1 });
   const h = handoff("claude", m.folder);
-  const r = resolvePlan(h, m.d);
+  const r = await resolvePlan(h, m.d);
   assert.ok(r.ok, JSON.stringify(r));
   const head = g("rev-parse", "HEAD").stdout.trim();
   assert.equal(r.plan.head, head);
@@ -340,5 +340,5 @@ test("real git: worktree and branch from the commit shown, with no hook run; an 
   assert.equal(fs.existsSync(mark), false, "post-checkout did not run");
   // A second mission on the same ticket (the cap allowing it): the branch exists.
   m.d.maxSessions = () => 4;
-  assert.deepEqual(resolvePlan(handoff("claude", m.folder, { mission: "m-0002" }), m.d), { ok: false, code: "branch_exists" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder, { mission: "m-0002" }), m.d), { ok: false, code: "branch_exists" });
 });

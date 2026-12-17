@@ -10,7 +10,7 @@
 // into Hameau's private folder, under a name that holds the source's hash. Nothing else is ever compiled,
 // and the compiler is called by absolute path, without a shell.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,9 +31,9 @@ export function launcherPath(dir: string, source = LAUNCHER_SOURCE): string {
 
 /**
  * The helper, compiled once into `dir` (private). Returns its path, or null when it can't be built (no
- * compiler: then missions without Francois are `unsupported`). Synchronous: about a second, once.
+ * compiler: then missions without Francois are `unsupported`). About a second, once; never blocks the daemon.
  */
-export function ensureLauncher(dir: string, opts: { source?: string; csc?: string } = {}): string | null {
+export async function ensureLauncher(dir: string, opts: { source?: string; csc?: string } = {}): Promise<string | null> {
   const source = opts.source ?? LAUNCHER_SOURCE;
   let target: string;
   try {
@@ -47,7 +47,9 @@ export function ensureLauncher(dir: string, opts: { source?: string; csc?: strin
   try {
     mkdirPrivate(dir);
     const tmp = `${target}.${process.pid}.tmp.exe`;
-    execFileSync(csc, ["-nologo", "-noconfig", "-target:winexe", "-optimize+", "-r:System.dll", "-r:System.Core.dll", `-out:${tmp}`, source], { stdio: "ignore", windowsHide: true, timeout: 60_000, shell: false });
+    await new Promise<void>((resolve, reject) =>
+      execFile(csc, ["-nologo", "-noconfig", "-target:winexe", "-optimize+", "-r:System.dll", "-r:System.Core.dll", `-out:${tmp}`, source], { windowsHide: true, timeout: 60_000, shell: false }, (e) => (e ? reject(e) : resolve())),
+    );
     fs.renameSync(tmp, target);
     return isRegularFile(target) ? target : null;
   } catch {

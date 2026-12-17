@@ -108,7 +108,7 @@ export async function proveVisibleLaunch(): Promise<Report> {
     r.log(`C# compiler: ${fs.existsSync(cscPath()) ? "present (.NET Framework 4, part of Windows)" : "ABSENT"}`);
 
     r.section("1. The shipped helper, compiled on this machine (ensureLauncher)");
-    const helper = ensureLauncher(path.join(root, "bin"));
+    const helper = await ensureLauncher(path.join(root, "bin"));
     r.expect("the helper compiles from server/native/hameau-launch.cs", !!helper, helper ? path.basename(helper) : "");
     if (!helper) return r;
     const finder = path.join(root, "find-window.exe");

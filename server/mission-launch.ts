@@ -15,7 +15,7 @@
 //
 // Only the cells MI-6 allows: Windows, Claude Code and Codex, read-only (mission-route.ts, launchSupported).
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -163,10 +163,10 @@ export interface LaunchDeps {
   lang: () => Lang;
   /** git by absolute path, or null when none of the known installs is there. */
   gitExe: () => string | null;
-  /** Runs `git <args>` in `cwd` with GIT_NEUTRAL_ENV, no shell. */
-  git: (exe: string, args: string[], cwd: string) => GitResult;
+  /** Runs `git <args>` in `cwd` with GIT_NEUTRAL_ENV, no shell, without blocking the daemon. */
+  git: (exe: string, args: string[], cwd: string) => Promise<GitResult>;
   /** The compiled helper (server/windows-launch.ts), or null. */
-  helper: () => string | null;
+  helper: () => Promise<string | null>;
   open: (helper: string, spec: ConsoleSpec) => ConsoleSession;
   stat: (p: string) => FileId | null;
   realpath: (p: string) => string | null;
@@ -233,7 +233,7 @@ export type Resolved = { ok: true; plan: MissionPlan; card: MissionCardPlan; spe
  * Resolves the plan from scratch, from local data only. Called once before the card, and again just
  * before the launch: the two fingerprints must be equal.
  */
-export function resolvePlan(h: MissionHandoff, d: LaunchDeps): Resolved {
+export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Resolved> {
   if (!launchSupported(h.provider, d.platform) || !MISSION_PROVIDERS.includes(h.provider)) return { ok: false, code: "unsupported" };
   if (!MISSION_TICKET_RE.test(h.ticket)) return { ok: false, code: "unsupported" };
 
@@ -242,7 +242,7 @@ export function resolvePlan(h: MissionHandoff, d: LaunchDeps): Resolved {
     .map((p) => d.realpath(p))
     .find((p): p is string => !!p && /\.exe$/i.test(p) && !!d.stat(p));
   if (!exe) return { ok: false, code: "unsupported" };
-  const helper = d.helper();
+  const helper = await d.helper();
   const gitExe = d.gitExe();
   if (!helper || !gitExe) return { ok: false, code: "unsupported" };
   const files = [exe, helper, gitExe].map((p) => d.stat(p));
@@ -266,18 +266,18 @@ export function resolvePlan(h: MissionHandoff, d: LaunchDeps): Resolved {
     return { ok: false, code: "unsupported" };
   }
   const git = (args: string[]) => d.git(gitExe, [...gitNeutralArgs(hooks), ...args], folder);
-  const version = d.git(gitExe, ["--version"], d.dataDir);
+  const version = await d.git(gitExe, ["--version"], d.dataDir);
   if (version.status !== 0 || !gitVersionOk(version.stdout)) return { ok: false, code: "unsupported" };
-  if (git(["rev-parse", "--is-inside-work-tree"]).stdout.trim() !== "true") return { ok: false, code: "folder" };
-  const headOut = git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  if ((await git(["rev-parse", "--is-inside-work-tree"])).stdout.trim() !== "true") return { ok: false, code: "folder" };
+  const headOut = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const head = headOut.stdout.trim();
   if (headOut.status !== 0 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, code: "head" };
-  const info = git(["log", "-1", "--no-show-signature", "--format=%an%x09%aI%x09%s", head]);
+  const info = await git(["log", "-1", "--no-show-signature", "--format=%an%x09%aI%x09%s", head]);
   const [author = "", date = "", ...subject] = info.status === 0 ? info.stdout.replace(/\r?\n$/, "").split("\t") : [];
 
   // The branch: derived from the key, refused when it exists.
   const branch = missionBranch(h.ticket);
-  const exists = git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+  const exists = await git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
   if (exists.status === 0) return { ok: false, code: "branch_exists" };
   if (exists.status !== 1) return { ok: false, code: "head" };
 
@@ -363,7 +363,7 @@ export class WindowsMissionLauncher implements MissionLauncher {
   }
 
   async prepare(h: MissionHandoff): Promise<PreparedPlan> {
-    const r = resolvePlan(h, this.d);
+    const r = await resolvePlan(h, this.d);
     return r.ok ? { ok: true, card: r.card } : r;
   }
 
@@ -373,35 +373,35 @@ export class WindowsMissionLauncher implements MissionLauncher {
    */
   async start(h: MissionHandoff, confirmed: string, report: Report): Promise<void> {
     report("accepted");
-    const r = resolvePlan(h, this.d);
+    const r = await resolvePlan(h, this.d);
     // The cap filled meanwhile (another mission started): nothing starts, the plan itself didn't change.
     if (!r.ok && r.code === "busy") return report({ failed: "launch" });
     if (!r.ok || fingerprint(r.plan) !== confirmed) return report({ failed: "changed" });
     const { plan } = r;
     const git = (args: string[]) => this.d.git(r.git, [...gitNeutralArgs(r.hooks), ...args], plan.folder);
-    const cleanup = () => {
-      git(["worktree", "remove", "--force", plan.worktree]);
-      git(["branch", "-D", plan.branch]);
+    const cleanup = async () => {
+      await git(["worktree", "remove", "--force", plan.worktree]);
+      await git(["branch", "-D", plan.branch]);
     };
-    const add = git(["worktree", "add", "--no-track", "-b", plan.branch, plan.worktree, plan.head]);
+    const add = await git(["worktree", "add", "--no-track", "-b", plan.branch, plan.worktree, plan.head]);
     if (add.status !== 0) {
-      cleanup();
+      await cleanup();
       return report({ failed: "worktree" });
     }
     // Codex compares the real path: the key in the argv must be the worktree's, or the override fails open.
     if (plan.provider === "codex" && !plan.argv.some((a) => a.includes(`'${codexProjectKey(plan.worktree, this.d.platform)}' =`))) {
-      cleanup();
+      await cleanup();
       return report({ failed: "changed" });
     }
-    const helper = this.d.helper();
+    const helper = await this.d.helper();
     if (!helper) {
-      cleanup();
+      await cleanup();
       return report({ failed: "launch" });
     }
     const s = this.d.open(helper, r.spec);
     const started = await s.started;
     if (!started.ok) {
-      cleanup();
+      await cleanup();
       return report({ failed: "launch" });
     }
     const token = plan.env.set.HAMEAU_AGENT_ID!.slice(MISSION_AGENT_PREFIX.length);
@@ -418,7 +418,7 @@ export class WindowsMissionLauncher implements MissionLauncher {
 /** The missions' worktrees: `~/hameau-missions/<KEY>-<8 hex>`. */
 export const worktreesFolder = (home = os.homedir()) => path.join(home, "hameau-missions");
 
-export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => string | null; open: LaunchDeps["open"] }): LaunchDeps {
+export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => Promise<string | null>; open: LaunchDeps["open"] }): LaunchDeps {
   const env = process.env;
   const home = os.homedir();
   return {
@@ -429,10 +429,13 @@ export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions:
     worktreesDir: worktreesFolder(home),
     lang: o.lang,
     gitExe: () => gitCandidates(env, home).find((p) => isFile(p)) ?? null,
-    git: (exe, args, cwd) => {
-      const r = spawnSync(exe, args, { cwd, env: { ...gitEnv(env), ...GIT_NEUTRAL_ENV }, encoding: "utf8", windowsHide: true, timeout: 60_000, shell: false, maxBuffer: 1024 * 1024 });
-      return { status: r.error ? null : r.status, stdout: String(r.stdout ?? "") };
-    },
+    git: (exe, args, cwd) =>
+      new Promise((resolve) =>
+        execFile(exe, args, { cwd, env: { ...gitEnv(env), ...GIT_NEUTRAL_ENV }, encoding: "utf8", windowsHide: true, timeout: 60_000, shell: false, maxBuffer: 1024 * 1024 }, (e, stdout) => {
+          const code = e ? (typeof (e as { code?: unknown }).code === "number" ? ((e as { code: number }).code) : null) : 0;
+          resolve({ status: code, stdout: String(stdout ?? "") });
+        }),
+      ),
     helper: o.helper,
     open: o.open,
     stat: (p) => {

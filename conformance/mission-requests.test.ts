@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { request, startDaemon, until, type Daemon } from "./lib.ts";
 import { TEST_CA, startFakeServer, type FakeServer } from "./fake-server.ts";
 
@@ -60,6 +61,14 @@ before(async () => {
   srv.tokens.add(TOKEN);
   home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-requests-"));
   fs.mkdirSync(folder(), { recursive: true });
+  // A git repository with one commit: since MI-7, the Bureau's card shows the plan the launcher resolved
+  // (HEAD, the branch), and a folder that isn't one is refused `folder` before any card.
+  const g = (...a: string[]) => spawnSync("git", ["-c", "core.hooksPath=NUL", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: folder(), env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(home, "gitconfig") }, encoding: "utf8" });
+  fs.writeFileSync(path.join(home, "gitconfig"), "");
+  g("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(folder(), "README.md"), "x\n");
+  g("add", ".");
+  g("commit", "-qm", "first");
   for (const name of ["claude", "claude.exe"]) {
     fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
     fs.writeFileSync(path.join(home, ".local", "bin", name), "");
@@ -71,6 +80,9 @@ before(async () => {
   const link = { id: "k1Link", url: srv.url, token: TOKEN, name: "Atelier", secret: crypto.randomBytes(32).toString("base64url"), scope: { include: [path.join(home, "dev")], exclude: [] } };
   fs.writeFileSync(cloudFile, JSON.stringify({ v: 2, links: [link] }), { mode: 0o600 });
   env = { NODE_EXTRA_CA_CERTS: TEST_CA };
+  // What the real service has from the person's session: where Windows and Git for Windows are (MI-7's
+  // launcher finds git and the C# compiler by these known folders only).
+  for (const k of ["SystemRoot", "ProgramFiles", "ProgramW6432"]) if (process.env[k]) env[k] = process.env[k]!;
   d = await startDaemon(env, { home });
   await until("the server says it serves missions", async () => ((await request(d, "GET", "/api/state")).json() as { missions?: { links: { supported: boolean }[] } }).missions?.links[0]?.supported, 20_000);
   const consent = (await act({ action: "missions_consent" })) as { version: number };

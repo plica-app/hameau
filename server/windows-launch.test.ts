@@ -32,18 +32,18 @@ test("launcherPath: named from the source's hash, so a changed source is compile
   assert.match(path.basename(p), /^hameau-launch-[0-9a-f]{12}\.exe$/);
 });
 
-test("ensureLauncher: no compiler → null (missions without Francois then unsupported)", () => {
+test("ensureLauncher: no compiler → null (missions without Francois then unsupported)", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-launch-"));
-  assert.equal(ensureLauncher(dir, { csc: path.join(dir, "no-csc.exe") }), null);
+  assert.equal(await ensureLauncher(dir, { csc: path.join(dir, "no-csc.exe") }), null);
 });
 
 const windows = process.platform === "win32" && fs.existsSync(cscPath());
 
 test("the helper compiles with Windows' own C# compiler, and refuses what it must, without opening anything", { skip: !windows && "Windows with .NET Framework 4 only" }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-launch-"));
-  const helper = ensureLauncher(dir);
+  const helper = await ensureLauncher(dir);
   assert.ok(helper, "compiled");
-  assert.equal(ensureLauncher(dir), helper, "once");
+  assert.equal(await ensureLauncher(dir), helper, "once");
   const run = (args: string[]) => spawnSync(helper!, args, { encoding: "utf8", windowsHide: true }).stdout.trim();
   assert.equal(run([]), "error usage 0");
   const cmd = path.join(dir, "shim.cmd");
