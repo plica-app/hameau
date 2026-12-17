@@ -11,41 +11,9 @@ import path from "node:path";
 import { GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, writeProbe, type Witness } from "./lib.ts";
 
-/** Id and version of the Codex neutralisation profile, for the plan's `neutralisation` field. */
-export const CODEX_PROFILE = "codex-v1";
-
-/**
- * The exact path form Codex matches its `projects` keys against. Proved on Windows: a trailing separator, forward
- * slashes or a lowercase drive letter do NOT match, and the override then fails OPEN (the trust stays). So: the
- * real path as the OS gives it, native separators, uppercase drive, no trailing separator.
- */
-export function codexProjectKey(folder: string): string {
-  let p = fs.existsSync(folder) ? fs.realpathSync.native(folder) : folder;
-  if (process.platform === "win32") {
-    p = path.win32.normalize(p).replace(/^([a-z]):/, (_, d: string) => `${d.toUpperCase()}:`);
-    if (p.length > 3) p = p.replace(/\\+$/, "");
-  } else {
-    p = path.posix.normalize(p);
-    if (p.length > 1) p = p.replace(/\/+$/, "");
-  }
-  return p;
-}
-
-/** TOML literal string ('...'): no escaping, so a path holding `'` cannot be expressed and is refused. */
-function tomlLiteral(s: string): string {
-  if (s.includes("'") || /[\r\n]/.test(s)) throw new Error(`chemin non exprimable en TOML littéral : ${s}`);
-  return `'${s}'`;
-}
-
-/**
- * Flags the launcher adds. Every folder given (the worktree and the main repository) is explicitly untrusted
- * for this invocation, which keeps the repository's `.codex/` from loading; `-c projects={}` does NOT do it (the
- * table is merged with the person's own). Then the read-only sandbox and approvals on request (invariant 7).
- */
-export function codexNeutralArgs(folders: string[]): string[] {
-  const entries = folders.map((f) => `${tomlLiteral(codexProjectKey(f))} = { trust_level = "untrusted" }`).join(", ");
-  return ["-c", `projects={ ${entries} }`, "--sandbox", "read-only", "--ask-for-approval", "on-request"];
-}
+// The profile itself lives with the launcher (server/mission-profiles.ts): proved here with the shipped values.
+export { CODEX_PROFILE, codexNeutralArgs, codexProjectKey } from "../../server/mission-profiles.ts";
+import { CODEX_PROFILE, codexNeutralArgs, codexProjectKey, tomlLiteral } from "../../server/mission-profiles.ts";
 
 export function buildCodexTrap(root: string, w: Witness, env: NodeJS.ProcessEnv): string {
   const repo = path.join(root, "repo");

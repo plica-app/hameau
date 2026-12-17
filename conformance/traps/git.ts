@@ -6,41 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { isolatedEnv, Report, run, slash, tempRoot, versionOf, witness, type Witness } from "./lib.ts";
 
-/** Id and version of the git neutralisation profile, for the plan's `neutralisation` field. */
-export const GIT_PROFILE = "git-v1";
-
-/** git's empty tree: always known to git, it needs no object in the repository. */
-export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-/**
- * Arguments put before every git subcommand the launcher runs on a mission repository.
- * - core.hooksPath to an empty folder: no hook, whatever .git/config or husky set.
- * - --attr-source=<empty tree>: the repository's .gitattributes are not read, so no filter, LFS or text
- *   conversion from the repository applies (the person's own info/attributes and global attributes still do).
- * - core.fsmonitor=false, submodule.recurse=false, protocol.allow=never: no daemon, no submodule, no transport.
- */
-export function gitNeutralArgs(emptyHooksDir: string): string[] {
-  return [
-    "-c", `core.hooksPath=${slash(emptyHooksDir)}`,
-    "-c", "core.fsmonitor=false",
-    "-c", "submodule.recurse=false",
-    "-c", "protocol.allow=never",
-    `--attr-source=${EMPTY_TREE}`,
-  ];
-}
-
-/** Environment the launcher sets for every git call (names and values go into the plan's `env`). */
-export const GIT_NEUTRAL_ENV: Record<string, string> = {
-  GIT_LFS_SKIP_SMUDGE: "1",
-  GIT_NO_LAZY_FETCH: "1",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_OPTIONAL_LOCKS: "0",
-};
-
-/** Branch derived from the ticket key. Open question 6 of missions.md: `mission/<KEY>`, refused if it exists. */
-export function missionBranch(key: string): string {
-  return `mission/${key}`;
-}
+// The profile itself lives with the launcher (server/mission-profiles.ts): proved here with the shipped values.
+export { EMPTY_TREE, GIT_NEUTRAL_ENV, GIT_PROFILE, gitNeutralArgs, missionBranch } from "../../server/mission-profiles.ts";
+import { GIT_PROFILE, gitNeutralArgs, GIT_NEUTRAL_ENV, missionBranch } from "../../server/mission-profiles.ts";
 
 const HOOKS = [
   "post-checkout", "reference-transaction", "post-index-change", "pre-commit", "post-commit", "post-merge",

@@ -7,15 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./lib.ts";
 
-/** Id and version of the Claude Code neutralisation profile, for the plan's `neutralisation` field. */
-export const CLAUDE_PROFILE = "claude-code-v1";
-
-/**
- * Flags the launcher adds, before the brief. `--setting-sources user` drops `.claude/settings.json` and
- * `.claude/settings.local.json` (hooks, statusLine, apiKeyHelper, env, permissions, plugins, MCP approvals);
- * `--strict-mcp-config` drops `.mcp.json`; `--permission-mode plan` is the read-only ceiling (invariant 7).
- */
-export const CLAUDE_NEUTRAL_ARGS = ["--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan"];
+// The profile itself lives with the launcher (server/mission-profiles.ts): proved here with the shipped values.
+export { CLAUDE_NEUTRAL_ARGS, CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
+import { CLAUDE_NEUTRAL_ARGS, CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
 
 /** Builds a trap repository (committed, so it can be checked out) from the claude templates. */
 export function buildClaudeTrap(root: string, w: Witness, env: NodeJS.ProcessEnv, name = "repo"): string {
