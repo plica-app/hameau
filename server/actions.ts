@@ -190,6 +190,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
         const scope = setScope(str(body.link, "link"), wanted);
         scheduleRefresh(0);
         d.costsTick(); // folders narrowed: what they no longer cover is withdrawn
+        d.capabilitiesTick?.(); // and a missions folder outside them is no longer offered
         return { scope };
       } catch (e) {
         throw new BadRequest((e as Error).message, ...codeOf(e));

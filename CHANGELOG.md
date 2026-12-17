@@ -8,6 +8,15 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 ### Added
 
+- Missions, the machine's side of the opt-in ([spec](docs/spec/missions.md), MI-4): off on every link, existing or
+  new, until you turn them on, on the machine (Bureau, Settings, My villages, or `hameau missions enable`), after
+  reading what it means; never on an `http://` link, loopback included. A new wording asks again. You pick the
+  allowed folders, each with a local label, its ticket prefixes and its tools; the server only ever gets an opaque id
+  valid on that link. Once on, `POST /v1/capabilities` announces labels, prefixes and installed tools, never a path,
+  a version or an account; it is withdrawn when you turn missions off, remove the link or pull the emergency switch
+  (`hameau missions off`, or the Bureau). Tools are found by their known install paths, nothing is run. Local
+  limits: remote sessions at once, cards per hour, refusals before lockout. No mission is fetched or launched yet.
+
 - Protocol 1.1 (declarations and local API): sessions with a host application (`HAMEAU_HOST`), and the Windows
   transport, a named pipe with a mutual proof.
 - Sessions with a host application: an application that starts Claude Code sessions and answers them sets
