@@ -215,7 +215,7 @@ export function userAllowRules(provider: MissionProvider, configDir: string): nu
   }
 }
 
-const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f  ‪-‮⁦-⁩]/g, " ").slice(0, max);
+const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, max);
 
 /** A short, deterministic name for this mission's worktree folder. */
 function worktreeName(ticket: string, link: string, mission: string): string {

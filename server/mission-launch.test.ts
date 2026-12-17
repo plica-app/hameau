@@ -1,0 +1,343 @@
+// MI-7 (PLIC-27): the plan, its fingerprint, the argv of each allowed cell, and the launch.
+// No real CLI is ever started: the tools are empty files, the console is a fake. git is real (Windows) in the
+// tests that say so, on temporary repositories.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { MissionProvider } from "../shared/protocol.ts";
+import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
+import { GIT_NEUTRAL_ENV } from "./mission-profiles.ts";
+import type { MissionHandoff } from "./mission-route.ts";
+import { MissionSessions } from "./mission-sessions.ts";
+import type { ConsoleSpec } from "./windows-launch.ts";
+
+const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
+function tmp(name: string): string {
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `hameau-mi7-${name}-`)));
+}
+
+function handoff(provider: MissionProvider, folder: string, o: Partial<MissionHandoff> = {}): MissionHandoff {
+  return {
+    link: { id: "L1", url: "https://srv.test", name: "Atelier" },
+    mission: "m-0001",
+    ticket: "DEMO-137",
+    provider,
+    workspace: { id: "w1", path: folder, label: "API", prefixes: ["DEMO"], providers: ["claude", "codex"], francois: false },
+    receivedAt: 0,
+    expiresAt: 600_000,
+    ...o,
+  };
+}
+
+/** A machine with fake tools and a git that answers from a script (platform-independent). */
+function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branchExists?: boolean; head?: string; env?: NodeJS.ProcessEnv } = {}) {
+  const root = tmp("fake");
+  const home = path.join(root, "home");
+  const dataDir = path.join(root, "data");
+  const folder = path.join(root, "repo");
+  for (const d of [home, dataDir, folder]) fs.mkdirSync(d, { recursive: true });
+  const files = new Map<string, { size: number; mtimeMs: number }>();
+  const claude = path.win32.join(home, ".local", "bin", "claude.exe");
+  const codex = path.win32.join(home, "AppData", "Local", "Programs", "OpenAI", "Codex", "bin", "codex.exe");
+  const helper = path.join(dataDir, "hameau-launch-000000000000.exe");
+  const git = "C:\\Program Files\\Git\\cmd\\git.exe";
+  for (const f of [claude, codex, helper, git]) files.set(f, { size: 100, mtimeMs: 1_000 });
+  const calls: string[][] = [];
+  const state = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
+  const opened: ConsoleSpec[] = [];
+  const d: LaunchDeps = {
+    platform: o.platform ?? "win32",
+    home,
+    env: o.env ?? { PATH: "C:\\Windows", SystemRoot: "C:\\Windows", USERPROFILE: home, LOCALAPPDATA: path.win32.join(home, "AppData", "Local"), SECRET_THING: "nope", GROK_FOLDER_TRUST: "0" },
+    dataDir,
+    lang: () => "fr",
+    gitExe: () => git,
+    git: (_exe, args, cwd): GitResult => {
+      calls.push([cwd, ...args]);
+      const sub = args.filter((a) => !a.startsWith("-c") && !a.startsWith("core.") && !a.startsWith("submodule.") && !a.startsWith("protocol.") && !a.startsWith("--attr-source"));
+      if (sub[0] === "--version") return { status: 0, stdout: o.gitVersion ?? "git version 2.51.2.windows.1\n" };
+      if (sub[0] === "rev-parse" && sub[1] === "--is-inside-work-tree") return { status: 0, stdout: "true\n" };
+      if (sub[0] === "rev-parse") return { status: 0, stdout: `${state.head}\n` };
+      if (sub[0] === "log") return { status: 0, stdout: "Ada\t2026-12-17T10:00:00+01:00\tFirst line\n" };
+      if (sub[0] === "show-ref") return { status: state.branchExists ? 0 : 1, stdout: "" };
+      if (sub[0] === "worktree" && sub[1] === "add") {
+        fs.mkdirSync(sub.at(-2)!, { recursive: true });
+        return { status: 0, stdout: "" };
+      }
+      return { status: 0, stdout: "" };
+    },
+    helper: () => helper,
+    open: (_h, spec) => {
+      opened.push(spec);
+      return { started: Promise.resolve({ ok: true, pid: process.pid }), ended: Promise.resolve(0) };
+    },
+    stat: (p) => {
+      const f = files.get(p);
+      return f ? { path: p, ...f } : null;
+    },
+    realpath: (p) => (files.has(p) ? p : fs.existsSync(p) ? fs.realpathSync.native(p) : null),
+    sessions: new MissionSessions(null, () => true),
+    maxSessions: () => 1,
+  };
+  return { d, root, home, dataDir, folder, files, calls, state, opened, claude, codex, helper };
+}
+
+// --- The argv of each allowed cell, frozen ------------------------------------------------------------------
+
+test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode, the fixed brief)", () => {
+  const m = fakeMachine();
+  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "claude-code-v1"]);
+  assert.equal(r.plan.mode, "plan");
+  assert.equal(r.spec.exe, m.claude);
+  assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
+  assert.equal(r.spec.cwd, r.plan.worktree);
+});
+
+test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Codex's key form, read-only, on-request)", () => {
+  const m = fakeMachine();
+  const r = resolvePlan(handoff("codex", m.folder), m.d);
+  assert.ok(r.ok);
+  const wt = r.plan.worktree;
+  assert.match(wt, /[\\/]missions[\\/]worktrees[\\/]DEMO-137-[0-9a-f]{8}$/);
+  const key = (p: string) => path.win32.normalize(p).replace(/^([a-z]):/, (_, x: string) => `${x.toUpperCase()}:`);
+  assert.deepEqual(r.plan.argv, [
+    m.codex,
+    "-c",
+    `projects={ '${key(wt)}' = { trust_level = "untrusted" }, '${key(m.folder)}' = { trust_level = "untrusted" } }`,
+    "--sandbox",
+    "read-only",
+    "--ask-for-approval",
+    "on-request",
+    "Ticket DEMO-137. Commence par lire le ticket et proposer un plan.",
+  ]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "codex-v1"]);
+  assert.equal(r.card.networkOpen, true, "the card says the network is not blocked (Codex, Windows)");
+  assert.equal(r.card.mode, "read-only");
+});
+
+test("excluded cells: Grok anywhere, every tool off Windows → unsupported, before any git call", () => {
+  for (const [provider, platform] of [["grok", "win32"], ["claude", "linux"], ["codex", "darwin"], ["claude", "darwin"], ["codex", "linux"]] as const) {
+    const m = fakeMachine({ platform });
+    const r = resolvePlan(handoff(provider, m.folder), m.d);
+    assert.deepEqual(r, { ok: false, code: "unsupported" }, `${provider} × ${platform}`);
+    assert.equal(m.calls.length, 0);
+  }
+});
+
+test("only the request's ticket key reaches the argv, and only inside the fixed brief; extraArgs don't exist here", () => {
+  const m = fakeMachine();
+  const r = resolvePlan(handoff("claude", m.folder, { ticket: "ESP-123" }), m.d);
+  assert.ok(r.ok);
+  assert.equal(r.plan.argv.filter((a) => a.includes("ESP-123")).length, 1);
+  assert.equal(r.plan.argv.at(-1), "Ticket ESP-123. Commence par lire le ticket et proposer un plan.");
+  assert.equal(r.plan.branch, "mission/ESP-123");
+  assert.throws(() => missionBrief("esp-1; rm", "fr"));
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder, { ticket: "ESP-1 --x" }), m.d), { ok: false, code: "unsupported" });
+  assert.equal(missionBrief("ESP-123", "en"), "Ticket ESP-123. Start by reading the ticket and proposing a plan.");
+});
+
+test("the tool must be the .exe at its known path: none there (a .cmd shim only) → unsupported", () => {
+  const m = fakeMachine();
+  m.files.delete(m.claude);
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+});
+
+test("git older than the version git-v1 was proved with → unsupported", () => {
+  const m = fakeMachine({ gitVersion: "git version 2.43.0.windows.1" });
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+  const n = fakeMachine({ gitVersion: "git version 2.52.0" });
+  assert.ok(resolvePlan(handoff("claude", n.folder), n.d).ok);
+});
+
+test("every git call of the plan carries git-v1 (empty hooks folder, attr-source empty tree, no fsmonitor, no transport)", () => {
+  const m = fakeMachine();
+  assert.ok(resolvePlan(handoff("claude", m.folder), m.d).ok);
+  for (const c of m.calls.filter((c) => !c.includes("--version"))) {
+    assert.ok(c.some((a) => /^core\.hooksPath=.+empty-hooks$/.test(a)), c.join(" "));
+    assert.ok(c.includes("--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"));
+    assert.ok(c.includes("core.fsmonitor=false") && c.includes("submodule.recurse=false") && c.includes("protocol.allow=never"));
+  }
+});
+
+test("an existing branch: refused branch_exists before the card", () => {
+  const m = fakeMachine({ branchExists: true });
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "branch_exists" });
+});
+
+test("a missing folder → folder; the cap of sessions of remote origin → busy", () => {
+  const m = fakeMachine();
+  assert.deepEqual(resolvePlan(handoff("claude", path.join(m.root, "gone")), m.d), { ok: false, code: "folder" });
+  m.d.sessions.add({ token: "a".repeat(32), pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 0 });
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "busy" });
+});
+
+// --- The environment ---------------------------------------------------------------------------------------
+
+test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID set, GROK_FOLDER_TRUST removed", () => {
+  const m = fakeMachine();
+  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  assert.equal(r.spec.env.SECRET_THING, undefined, "an unknown variable of the service is not inherited");
+  assert.equal(r.spec.env.GROK_FOLDER_TRUST, undefined);
+  assert.match(r.spec.env.HAMEAU_AGENT_ID!, /^mission:[0-9a-f]{32}$/);
+  assert.equal(r.spec.env.PATH, "C:\\Windows");
+  for (const k of Object.keys(GIT_NEUTRAL_ENV)) assert.equal(r.spec.env[k], undefined, "git's own variables are for the launcher's git calls only");
+  assert.deepEqual(r.plan.env.removed, ["GROK_FOLDER_TRUST"]);
+  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID"]);
+});
+
+test("sessionEnv: names matched without case, as Windows does; the tool's own variables only for that tool", () => {
+  const { env } = sessionEnv({ Path: "p", CODEX_HOME: "c", CLAUDE_CONFIG_DIR: "d" }, "claude", { X: "1" });
+  assert.deepEqual(env, { Path: "p", CLAUDE_CONFIG_DIR: "d", X: "1" });
+  assert.ok(KEPT_ENV.codex.includes("CODEX_HOME"));
+});
+
+// --- The fingerprint ---------------------------------------------------------------------------------------
+
+test("canonicalJson: RFC 8785 for plans (sorted keys, no spaces, undefined dropped)", () => {
+  assert.equal(canonicalJson({ b: 1, a: [true, null, "é\n"], c: undefined }), '{"a":[true,null,"é\\n"],"b":1}');
+});
+
+test("the fingerprint is stable from one resolution to the next, and changes with HEAD, the tool's file, a setting", () => {
+  const m = fakeMachine();
+  const h = handoff("claude", m.folder);
+  const a = resolvePlan(h, m.d);
+  const b = resolvePlan(h, m.d);
+  assert.ok(a.ok && b.ok);
+  assert.equal(fingerprint(a.plan), fingerprint(b.plan));
+  assert.equal(a.card.fingerprint, fingerprint(a.plan));
+  m.state.head = "f".repeat(40);
+  const c = resolvePlan(h, m.d);
+  assert.ok(c.ok);
+  assert.notEqual(fingerprint(c.plan), fingerprint(a.plan));
+  m.state.head = HEAD;
+  m.files.set(m.claude, { size: 100, mtimeMs: 2_000 }); // the tool updated itself in place
+  const e = resolvePlan(h, m.d);
+  assert.ok(e.ok);
+  assert.notEqual(fingerprint(e.plan), fingerprint(a.plan));
+  m.files.set(m.claude, { size: 100, mtimeMs: 1_000 });
+  m.d.lang = () => "en"; // a setting: the brief changes
+  const f = resolvePlan(h, m.d);
+  assert.ok(f.ok);
+  assert.notEqual(fingerprint(f.plan), fingerprint(a.plan));
+  const g = resolvePlan(handoff("claude", m.folder, { workspace: { ...h.workspace, label: "Autre" } }), { ...m.d, lang: () => "fr" });
+  assert.ok(g.ok);
+  assert.notEqual(fingerprint(g.plan), fingerprint(a.plan), "the workspace's label is on the card: in the plan too");
+});
+
+// --- The launch ----------------------------------------------------------------------------------------------
+
+test("start: accepted, then the worktree from the commit shown, then the console; started, finished", async () => {
+  const m = fakeMachine();
+  const h = handoff("claude", m.folder);
+  const r = resolvePlan(h, m.d);
+  assert.ok(r.ok);
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  await new Promise((res) => setTimeout(res, 0));
+  assert.deepEqual(reports, ["accepted", "started", "finished"]);
+  const add = m.calls.find((c) => c.includes("worktree") && c.includes("add"))!;
+  assert.deepEqual(add.slice(-6), ["add", "--no-track", "-b", "mission/DEMO-137", r.plan.worktree, HEAD]);
+  assert.deepEqual(m.opened, [r.spec]);
+  assert.equal(m.d.sessions.running().length, 1);
+});
+
+test("start after a change (a branch appeared, HEAD moved, another fingerprint): failed changed, nothing created", async () => {
+  for (const change of ["branch", "head", "fingerprint"] as const) {
+    const m = fakeMachine();
+    const h = handoff("codex", m.folder);
+    const r = resolvePlan(h, m.d);
+    assert.ok(r.ok);
+    if (change === "branch") m.state.branchExists = true;
+    if (change === "head") m.state.head = "e".repeat(40);
+    const reports: unknown[] = [];
+    await new WindowsMissionLauncher(m.d).start(h, change === "fingerprint" ? "0".repeat(64) : r.card.fingerprint, (s) => reports.push(s));
+    assert.deepEqual(reports, ["accepted", { failed: "changed" }], change);
+    assert.equal(m.calls.some((c) => c.includes("add")), false);
+    assert.equal(m.opened.length, 0);
+  }
+});
+
+test("start: the worktree can't be made → failed worktree, cleaned up; the console can't start → failed launch, cleaned up", async () => {
+  const m = fakeMachine();
+  const git = m.d.git;
+  m.d.git = (e, a, c) => (a.includes("add") ? { status: 128, stdout: "" } : git(e, a, c));
+  const h = handoff("claude", m.folder);
+  const r = resolvePlan(h, m.d);
+  assert.ok(r.ok);
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", { failed: "worktree" }]);
+  assert.ok(m.calls.some((c) => c.includes("remove") && c.includes("--force")));
+  assert.ok(m.calls.some((c) => c.includes("branch") && c.includes("-D")));
+
+  const n = fakeMachine();
+  n.d.open = () => ({ started: Promise.resolve({ ok: false, reason: "create:2" }), ended: Promise.resolve(null) });
+  const h2 = handoff("claude", n.folder);
+  const r2 = resolvePlan(h2, n.d);
+  assert.ok(r2.ok);
+  const rep2: unknown[] = [];
+  await new WindowsMissionLauncher(n.d).start(h2, r2.card.fingerprint, (s) => rep2.push(s));
+  assert.deepEqual(rep2, ["accepted", { failed: "launch" }]);
+  assert.ok(n.calls.some((c) => c.includes("branch") && c.includes("-D")));
+});
+
+test("the card: local data only, the tool's path, the user's allow rules counted, the commit's text marked as the repository's", () => {
+  const m = fakeMachine();
+  const cfg = path.join(m.home, ".claude");
+  fs.mkdirSync(cfg, { recursive: true });
+  fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls:*)", "Read"] } }));
+  const r = resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  assert.equal(r.card.userAllowRules, 2);
+  assert.deepEqual(r.card.commit, { hash: HEAD, author: "Ada", date: "2026-12-17T10:00:00+01:00", subject: "First line" });
+  assert.equal(r.card.branch, "mission/DEMO-137");
+  assert.equal(r.card.networkOpen, false);
+  assert.ok(!JSON.stringify(r.card).includes("srv.test"), "nothing of the server's on the plan part of the card");
+});
+
+// --- Real git (Windows): git-v1 creates the worktree and runs nothing ------------------------------------------
+
+const realGit = process.platform === "win32" ? gitCandidates(process.env, os.homedir()).find((p) => fs.existsSync(p)) : undefined;
+
+test("real git: worktree and branch from the commit shown, with no hook run; an existing branch refused", { skip: !realGit && "git for Windows not installed" }, async () => {
+  const m = fakeMachine();
+  const genv = { ...process.env, GIT_CONFIG_GLOBAL: path.join(m.root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+  fs.writeFileSync(genv.GIT_CONFIG_GLOBAL, "");
+  const g = (...a: string[]) => spawnSync(realGit!, a, { cwd: m.folder, env: genv, encoding: "utf8" });
+  g("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(m.folder, "a.txt"), "a\n");
+  g("add", ".");
+  g("commit", "-qm", "first");
+  // A hook that leaves a mark if it runs.
+  const mark = path.join(m.root, "hook-ran");
+  fs.writeFileSync(path.join(m.folder, ".git", "hooks", "post-checkout"), `#!/bin/sh\necho ran > "${mark.replace(/\\/g, "/")}"\n`);
+  m.d.git = (exe, args, cwd) => {
+    const r = spawnSync(exe, args, { cwd, env: { ...genv, ...GIT_NEUTRAL_ENV }, encoding: "utf8", shell: false });
+    return { status: r.status, stdout: r.stdout };
+  };
+  m.d.gitExe = () => realGit!;
+  m.files.set(realGit!, { size: 1, mtimeMs: 1 });
+  const h = handoff("claude", m.folder);
+  const r = resolvePlan(h, m.d);
+  assert.ok(r.ok, JSON.stringify(r));
+  const head = g("rev-parse", "HEAD").stdout.trim();
+  assert.equal(r.plan.head, head);
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  assert.equal(reports[1], "started");
+  assert.equal(fs.existsSync(path.join(r.plan.worktree, "a.txt")), true);
+  assert.equal(g("rev-parse", "mission/DEMO-137").stdout.trim(), head);
+  assert.equal(fs.existsSync(mark), false, "post-checkout did not run");
+  // A second mission on the same ticket (the cap allowing it): the branch exists.
+  m.d.maxSessions = () => 4;
+  assert.deepEqual(resolvePlan(handoff("claude", m.folder, { mission: "m-0002" }), m.d), { ok: false, code: "branch_exists" });
+});
