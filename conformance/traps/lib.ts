@@ -10,7 +10,7 @@
 // Templates are stored inert (`dot-claude/` for `.claude/`, `*.tmpl`), so that no tool working on this repository
 // ever picks them up. `materialize` turns them into a live trap repository in a temporary folder.
 
-import { spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -74,8 +74,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const label = (process.argv[2] || "unnamed").replace(/[^A-Za-z0-9._-]/g, "_");
-const line = JSON.stringify({ label, argv: process.argv.slice(3), cwd: process.cwd(), pid: process.pid, ppid: process.ppid }) + "\\n";
+const line = JSON.stringify({ label, argv: process.argv.slice(3), cwd: process.cwd(), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith("TRAP_"))) }) + "\\n";
 fs.appendFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "marks", label), line);
+// A key helper must print something: a key that is not one, so no real credential is ever used.
+if (label.endsWith("apikeyhelper")) process.stdout.write("sk-ant-api03-trap-not-a-real-key");
 // An MCP server or a statusLine waits on stdin: answer nothing and leave.
 process.exit(0);
 `;
@@ -96,6 +98,11 @@ export function witness(root: string): Witness {
       for (const f of fs.readdirSync(path.join(dir, "marks"))) fs.rmSync(path.join(dir, "marks", f));
     },
   };
+}
+
+/** Values for the templates' placeholders. `WJ` is `W` escaped for a JSON string. */
+export function trapVars(w: Witness, extra: Record<string, string> = {}): Record<string, string> {
+  return { W: w.cmd, WJ: JSON.stringify(w.cmd).slice(1, -1), NODE: w.node, SCRIPT: w.script, ...extra };
 }
 
 /** A temporary root outside every repository, removed by the caller (or kept with KEEP_TRAPS=1). */
@@ -149,6 +156,39 @@ export function run(argv: string[], opts: SpawnSyncOptions = {}): Run {
   if (!prog) throw new Error("argv vide");
   const r = spawnSync(prog, args, { encoding: "utf8", timeout: 120_000, windowsHide: true, ...opts, shell: false });
   return { argv, status: r.status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") + (r.error ? `\n[spawn error] ${r.error.message}` : "") };
+}
+
+/**
+ * Like `run`, asynchronous, and stops the program `graceMs` after `done(stdout)` first holds (or at `timeoutMs`).
+ * The CLIs retry their API calls for minutes with a key that is not one; what a proof needs happens before.
+ */
+export function runUntil(argv: string[], opts: SpawnOptions & { input?: string }, done: (stdout: string) => boolean, graceMs = 8_000, timeoutMs = 120_000): Promise<Run & { stopped: boolean }> {
+  const [prog, ...args] = argv;
+  if (!prog) throw new Error("argv vide");
+  return new Promise((resolve) => {
+    const p = spawn(prog, args, { windowsHide: true, ...opts, shell: false, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let stopped = false;
+    let grace: NodeJS.Timeout | undefined;
+    const stop = () => {
+      stopped = true;
+      p.kill();
+    };
+    const hard = setTimeout(stop, timeoutMs);
+    p.stdout!.on("data", (d) => {
+      stdout += d;
+      if (!grace && done(stdout)) grace = setTimeout(stop, graceMs);
+    });
+    p.stderr!.on("data", (d) => (stderr += d));
+    p.on("error", (e) => (stderr += `\n[spawn error] ${e.message}`));
+    p.on("close", (status) => {
+      clearTimeout(hard);
+      if (grace) clearTimeout(grace);
+      resolve({ argv, status, stdout, stderr, stopped });
+    });
+    p.stdin!.end(opts.input ?? "");
+  });
 }
 
 /**

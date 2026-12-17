@@ -7,11 +7,13 @@
 // GROK_HOME and git global config. KEEP_TRAPS=1 keeps the temporary folders. Not part of `npm test` or
 // `npm run conformance`: it runs the real CLIs, some of which need a login (see each proof).
 
+import { proveClaude } from "./claude.ts";
 import { proveGit } from "./git.ts";
 import type { Report } from "./lib.ts";
 
 const PROOFS: Record<string, () => Report | Promise<Report>> = {
   git: proveGit,
+  claude: proveClaude,
 };
 
 const which = process.argv[2] ?? "all";
