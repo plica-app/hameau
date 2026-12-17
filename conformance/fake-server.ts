@@ -32,6 +32,11 @@ export interface FakeServer {
    * keeps listing what it likes; an honest one would stop once a status arrived.
    */
   missions: unknown[] | string;
+  /**
+   * MI-10: answers GET /v1/missions itself (a redirect, a body that never ends, a lying length…) once the
+   * token is checked. Null: `missions` is served.
+   */
+  missionsRaw: ((res: http.ServerResponse) => void) | null;
   /** Statuses received, per mission id, in order (`refused:declined`…). */
   statuses: Map<string, string[]>;
   close: () => Promise<void>;
@@ -49,7 +54,7 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
   const tokens = new Set<string>();
   const codes = new Map<string, string>();
   let url = "";
-  const fake = { missions: [] as unknown[] | string, statuses: new Map<string, string[]>() };
+  const fake = { missions: [] as unknown[] | string, missionsRaw: null as ((res: http.ServerResponse) => void) | null, statuses: new Map<string, string[]>() };
   const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
     let body = "";
     req.setEncoding("utf8");
@@ -113,6 +118,7 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
         if (req.method === "GET" && r.path === "/v1/missions") {
           if (!authed) return send(401, { error: "unauthorized" });
           if (!url.startsWith("https://")) throw new Error("missions demandées en http://");
+          if (fake.missionsRaw) return fake.missionsRaw(res);
           res.writeHead(200, { "content-type": "application/json" });
           return res.end(typeof fake.missions === "string" ? fake.missions : JSON.stringify({ v: 1, missions: fake.missions }));
         }
@@ -160,6 +166,12 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
     },
     set missions(m) {
       fake.missions = m;
+    },
+    get missionsRaw() {
+      return fake.missionsRaw;
+    },
+    set missionsRaw(h) {
+      fake.missionsRaw = h;
     },
     statuses: fake.statuses,
     close: () => new Promise((r) => server.close(() => r())),
