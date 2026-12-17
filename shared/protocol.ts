@@ -262,6 +262,10 @@ export interface MissionsState {
   /** Version of the consent wording the Bureau must show before turning missions on. */
   consent: number;
   tools: Record<MissionProvider | "francois", MissionTool>;
+  /** The one mission card pending on this machine, if any (docs/spec/missions.md, "The card"). */
+  card?: MissionCard | null;
+  /** Francois's pipe or socket was not served by this user at the last offer: the Bureau alerts. */
+  francoisUntrusted?: true;
   links: {
     id: string;
     /** Missions are on for this link (under the current wording, not halted). */
@@ -335,7 +339,11 @@ export type Action =
   /** The machine's emergency switch: on, every link's missions go off and stay off until it is released. */
   | { action: "missions_halt"; halted: boolean }
   /** Local limits, within their bounds (MISSION_LIMIT_BOUNDS). */
-  | { action: "missions_limits"; sessions?: number; cardsPerHour?: number; refusals?: number };
+  | { action: "missions_limits"; sessions?: number; cardsPerHour?: number; refusals?: number }
+  /** Refuse the mission card shown in the Bureau (MissionsState.card): nothing starts. */
+  | { action: "missions_card_refuse"; card: string }
+  /** The local missions journal (missions.log), newest first; one link's lines when `link` is given. */
+  | { action: "missions_journal"; link?: string };
 
 // ---------------------------------------------------------------------------
 // Conversations (Claude Code transcripts)
@@ -549,6 +557,174 @@ export interface PublicCapabilities {
 export const CAPABILITIES_PATH = "/v1/capabilities";
 /** `everyMs`: sent again at least this often while missions are on. */
 export const CAPABILITY_LIMITS = { maxWorkspaces: 16, maxPrefixes: 16, maxLabelLength: 40, maxBodyBytes: 8 * 1024, everyMs: 6 * 3600_000 } as const;
+
+// ---------------------------------------------------------------------------
+// Missions: what the machine pulls, and the coded statuses it sends back (docs/spec/missions.md,
+// "Server routes", "The mission request", "Statuses"). Mirrors the server's own contract without
+// sharing code with it: any change of shape is breaking (`missions: 2`, `"v": 2`).
+// ---------------------------------------------------------------------------
+
+/** GET /v1/missions: the device's pending missions. Never consumes anything on the server. */
+export const MISSIONS_PATH = "/v1/missions";
+/** POST /v1/missions/{id}/status, for an id that already passed its pattern. */
+export const missionStatusPath = (id: string) => `${MISSIONS_PATH}/${id}/status`;
+
+/**
+ * One mission, as GET /v1/missions gives it: seven closed fields, nothing else (strict schema).
+ * Never a prompt, a path, a branch, a mode, a model, an account or an argument.
+ */
+export interface MissionRequest {
+  /**
+   * Opaque, chosen by the server, unique per device.
+   * @pattern ^[A-Za-z0-9_-]{16,64}$
+   */
+  id: string;
+  /**
+   * A workspace id this machine announced on this link.
+   * @pattern ^[A-Za-z0-9_-]{22}$
+   */
+  workspace: string;
+  /**
+   * A Jira key: no `_`, prefix of 2 to 10, no leading zero.
+   * @pattern ^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}$
+   */
+  ticket: string;
+  provider: MissionProvider;
+  /** `true`: the mission goes to Francois, which shows the card. `false`: the Bureau does. */
+  francois: boolean;
+  /**
+   * The server's clock when the person asked (ms). Only checked against the local clock (±2 min).
+   * @asType integer
+   * @minimum 1
+   * @maximum 9007199254740991
+   */
+  createdAt: number;
+  /**
+   * The opaque id of the account that asked: must equal the owner pinned on the link.
+   * @pattern ^[A-Za-z0-9_-]{16,64}$
+   */
+  requester: string;
+}
+
+/** GET /v1/missions → 200. More than 4 missions, or a body over 4 KiB, is ignored whole. */
+export interface MissionsResponse {
+  v: 1;
+  /** @maxItems 4 */
+  missions: unknown[];
+}
+
+export const MISSION_STATUSES = ["received", "pending", "accepted", "refused", "started", "finished", "failed"] as const;
+export type MissionStatus = (typeof MISSION_STATUSES)[number];
+
+/** Codes of `refused` (spec, "Refusal codes"). */
+export const MISSION_REFUSAL_CODES = [
+  "invalid",
+  "store",
+  "off",
+  "locked",
+  "requester",
+  "clock",
+  "workspace",
+  "prefix",
+  "provider",
+  "francois",
+  "francois_unavailable",
+  "francois_untrusted",
+  "busy",
+  "rate",
+  "folder",
+  "head",
+  "branch_exists",
+  "unsupported",
+  "declined",
+  "expired",
+  "revoked",
+] as const;
+export type MissionRefusalCode = (typeof MISSION_REFUSAL_CODES)[number];
+
+/** Codes of `failed` (spec, "Failure codes"). */
+export const MISSION_FAILURE_CODES = ["changed", "worktree", "launch", "francois", "interrupted"] as const;
+export type MissionFailureCode = (typeof MISSION_FAILURE_CODES)[number];
+
+/** POST /v1/missions/{id}/status — body. A code with `refused` and `failed` only, never any text. */
+export type MissionStatusBody =
+  | { v: 1; status: Exclude<MissionStatus, "refused" | "failed"> }
+  | { v: 1; status: "refused"; code: MissionRefusalCode }
+  | { v: 1; status: "failed"; code: MissionFailureCode };
+
+/**
+ * What each status may follow (`null`: no status yet). Only forward; a status may skip others.
+ * `refused` follows (none), received or pending; `failed` follows pending, accepted or started.
+ */
+export const MISSION_STATUS_PREDECESSORS: Readonly<Record<MissionStatus, readonly (MissionStatus | null)[]>> = {
+  received: [null],
+  pending: [null, "received"],
+  accepted: [null, "received", "pending"],
+  started: [null, "received", "pending", "accepted"],
+  finished: ["started"],
+  refused: [null, "received", "pending"],
+  failed: ["pending", "accepted", "started"],
+};
+
+export const MISSION_FINAL_STATUSES: readonly MissionStatus[] = ["refused", "finished", "failed"];
+
+/** Whether `next` may follow `prev` (null: no status yet). */
+export function missionStatusCanFollow(next: MissionStatus, prev: MissionStatus | null): boolean {
+  return MISSION_STATUS_PREDECESSORS[next].includes(prev);
+}
+
+export const MISSION_LIMITS = {
+  /** Missions per GET /v1/missions answer. */
+  maxPerResponse: 4,
+  /** The daemon reads at most this much of GET /v1/missions, then stops. */
+  maxResponseBytes: 4096,
+  /** Asked every 20 s while missions are on for the link, never more often. */
+  pollIntervalMs: 20_000,
+  statusMaxBodyBytes: 256,
+  /** |createdAt − local clock| allowed at first receipt. */
+  clockSkewMs: 120_000,
+  /** A request lives this long after its local receipt, whatever the server says. */
+  cardTtlMs: 600_000,
+  /** Statuses are posted again (20 s, 1 min, 5 min) until this long after the local receipt. */
+  statusRetryMs: 15 * 60_000,
+} as const;
+
+/**
+ * The card of a mission waiting in the Bureau (without Francois), or the line saying it waits in
+ * Francois. Built from local data only: the ticket key and the tool are the only values that came
+ * from the request, after validation. Local only: never sent anywhere.
+ */
+export interface MissionCard {
+  /** Local id of this card (never the server's mission id). */
+  id: string;
+  /** The link: its local id, its address as the person typed it, and its local name. */
+  link: { id: string; url: string; name: string };
+  ticket: string;
+  provider: MissionProvider;
+  /** `true`: the card is in Francois; the Bureau shows a line, no button. */
+  francois: boolean;
+  /** The workspace's local label and folder (as "~/…" when under home). */
+  workspace: { label: string; path: string };
+  /** Local time of receipt, and of expiry (receipt + 10 min). */
+  receivedAt: number;
+  expiresAt: number;
+  /** A launcher can start it (MI-7): without one, the card only offers Refuse. */
+  startable: boolean;
+}
+
+/** One line of the local missions journal (missions.log): codes and validated values only. */
+export interface MissionJournalEntry {
+  at: number;
+  link: string;
+  /** Present only when it passed its pattern. */
+  mission?: string;
+  ticket?: string;
+  provider?: MissionProvider;
+  francois?: boolean;
+  /** What happened: a status sent, or an event that sent none (`response`, `replay`, `lockout`…). */
+  outcome: string;
+  code?: string;
+}
 
 // ---------------------------------------------------------------------------
 // Declarations (POST /api/declare), what the `hameau` command sends. docs/spec/declarations.md

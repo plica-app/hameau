@@ -763,6 +763,22 @@
             "francois"
           ]
         },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MissionCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one mission card pending on this machine, if any (docs/spec/missions.md, \"The card\")."
+        },
+        "francoisUntrusted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Francois's pipe or socket was not served by this user at the last offer: the Bureau alerts."
+        },
         "links": {
           "type": "array",
           "items": {
@@ -911,6 +927,84 @@
         "version"
       ],
       "description": "A tool found on this machine, by its known install paths only (nothing is run). The version stays local."
+    },
+    "MissionCard": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Local id of this card (never the server's mission id)."
+        },
+        "link": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "name"
+          ],
+          "description": "The link: its local id, its address as the person typed it, and its local name."
+        },
+        "ticket": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "#/definitions/MissionProvider"
+        },
+        "francois": {
+          "type": "boolean",
+          "description": "`true`: the card is in Francois; the Bureau shows a line, no button."
+        },
+        "workspace": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "path"
+          ],
+          "description": "The workspace's local label and folder (as \"~/…\" when under home)."
+        },
+        "receivedAt": {
+          "type": "number",
+          "description": "Local time of receipt, and of expiry (receipt + 10 min)."
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "startable": {
+          "type": "boolean",
+          "description": "A launcher can start it (MI-7): without one, the card only offers Refuse."
+        }
+      },
+      "required": [
+        "id",
+        "link",
+        "ticket",
+        "provider",
+        "francois",
+        "workspace",
+        "receivedAt",
+        "expiresAt",
+        "startable"
+      ],
+      "description": "The card of a mission waiting in the Bureau (without Francois), or the line saying it waits in Francois. Built from local data only: the ticket key and the tool are the only values that came from the request, after validation. Local only: never sent anywhere."
     },
     "MissionProvider": {
       "type": "string",

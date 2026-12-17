@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hameau.io/spec/schema/MissionsResponse.schema.json",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "missions": {
+      "type": "array",
+      "items": {},
+      "maxItems": 4
+    }
+  },
+  "required": [
+    "v",
+    "missions"
+  ],
+  "additionalProperties": false,
+  "description": "GET /v1/missions → 200. More than 4 missions, or a body over 4 KiB, is ignored whole.",
+  "definitions": {}
+}

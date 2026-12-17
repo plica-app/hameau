@@ -428,6 +428,37 @@
       "required": [
         "action"
       ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_card_refuse"
+        },
+        "card": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "card"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_journal"
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
     }
   ],
   "definitions": {
