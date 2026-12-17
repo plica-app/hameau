@@ -34,10 +34,11 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   agent session on a Jira ticket, as described in [the missions spec](docs/spec/missions.md). The boundary: only on
   links and folders you turned on, on the machine; a request carries no text, path, mode or argument; nothing starts
   unless a person confirms on the machine a card built from local data, and what starts is exactly what the card
-  showed; at launch the repository's git hooks, settings, hooks and MCP servers are disabled, and the session is
-  read-only. Starting an agent does run code on your machine, and some risks remain by design: a ticket's text and
-  the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, and a compromised server can propose a plausible
-  launch that you accept. They are listed in the spec's
+  showed; at launch the repository's git hooks, settings, hooks and MCP servers are disabled, and the session starts under a
+  read-only ceiling. Starting an agent does run code on your machine, and some risks remain by design: a ticket's
+  text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a compromised server can propose a
+  plausible launch that you accept; a Codex or Grok session you widen to writing runs what its sandbox allows
+  without asking; your own allow rules in `~/.claude` still apply. They are listed in the spec's
   [residual risks](docs/spec/missions.md#residual-risks) and are not vulnerabilities in themselves.
 - **Files Hameau writes** (token, links, declarations): private (`0600`, in a `0700` folder).
 

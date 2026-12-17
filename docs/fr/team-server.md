@@ -61,7 +61,7 @@ Les clés déjà envoyées sont gardées dans `~/.config/hameau/costs-sent.json`
 
 **Spécifiées, pas encore publiées. Désactivées par défaut**, par serveur et par dossier, et toi seul peux les activer, sur ta machine. Le contrat est dans [la spec des missions](../spec/missions.md).
 
-Missions activées, le serveur d'équipe peut demander à **ta propre machine** de démarrer une session d'agent (Claude Code, Codex ou Grok) sur un ticket Jira, avec ou sans François. Ce qu'il peut envoyer est fermé : une clé de ticket, un outil, l'identifiant d'un des dossiers que tu as autorisés, François oui ou non. Jamais de prompt, de chemin, de branche, de mode de permission ni d'argument. Hameau va chercher ces demandes lui-même : rien de nouveau n'écoute sur ta machine.
+Missions activées, le serveur d'équipe peut demander à **ta propre machine** de démarrer une session d'agent (Claude Code, Codex ou Grok) sur un ticket Jira, avec ou sans Francois. Ce qu'il peut envoyer est fermé : une clé de ticket, un outil, l'identifiant d'un des dossiers que tu as autorisés, Francois oui ou non. Jamais de prompt, de chemin, de branche, de mode de permission ni d'argument. Hameau va chercher ces demandes lui-même : rien de nouveau n'écoute sur ta machine.
 
 Rien ne démarre avant que tu confirmes, sur la machine, une carte qui montre le ticket, le dossier, le commit, l'outil, le compte et le mode, tous lus en local. Ce qui démarre est exactement ce que la carte a montré. La session démarre en lecture seule, avec les hooks git, les réglages, les hooks et les serveurs MCP du dépôt désactivés ; c'est toi qui élargis ensuite, dans la session.
 

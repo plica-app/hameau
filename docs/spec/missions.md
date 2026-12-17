@@ -7,7 +7,7 @@
 ## Résumé en français
 
 Une **mission** est une demande, faite depuis un serveur d'équipe (Plica), de démarrer une session d'agent
-(Claude Code, Codex ou Grok) sur un ticket Jira, **sur la machine du demandeur**, avec ou sans François.
+(Claude Code, Codex ou Grok) sur un ticket Jira, **sur la machine du demandeur**, avec ou sans Francois.
 
 Démarrer un agent sur un ticket, c'est exécuter du code sur ce poste. Cette spec ne promet donc pas « aucune
 exécution ». Elle promet trois choses :
@@ -16,7 +16,7 @@ exécution ». Elle promet trois choses :
   il a activé l'option en local ;
 - **ce qu'il peut choisir** : presque rien. Une demande ne porte que six champs fermés et un identifiant opaque :
   un dossier désigné par un identifiant émis par la machine, une clé de ticket, un outil parmi trois, avec ou sans
-  François, une date. Jamais de prompt, de chemin, de branche, de mode, de modèle, de compte ni d'argument ;
+  Francois, une date. Jamais de prompt, de chemin, de branche, de mode, de modèle, de compte ni d'argument ;
 - **qu'aucun lancement n'a lieu**, et qu'aucun code du dépôt ne tourne au lancement, **sans qu'un humain devant la
   machine ait vu exactement ce qui va se passer**, sur une carte affichée par le composant qui lance. On lance ce
   qui a été affiché (empreinte), sinon rien.
@@ -31,7 +31,7 @@ lancements plausibles qu'un humain accepte (R2) ; en mode écriture, Codex et Gr
 autorise (R3) ; les règles « autoriser » de ton propre `~/.claude` s'appliquent (R4).
 
 Le reste du document est en anglais, comme les autres specs du protocole : modèle de menace, invariants, protocole
-HTTP, contrat Hameau ↔ François, carte de confirmation et empreinte, questions ouvertes.
+HTTP, contrat Hameau ↔ Francois, carte de confirmation et empreinte, questions ouvertes.
 
 ## Contents
 
@@ -99,7 +99,7 @@ MI-10 tests every line of this table and MI-11 reviews it; they are not repeated
 |---|---|---|---|
 | **M1** server compromised | It can only send the closed request of [invariant 2](#invariants): no text, path, mode, argument. Everything else is resolved on the machine (3). Nothing happens on a link or folder the person did not turn on locally (4). Every launch needs a human in front of the machine, on a card the launcher builds from local data only, launched by fingerprint (5). Read-only ceiling (7). The machine decides expiry, replay, caps and lockout (9). Requests for another account are refused (8) | MI-4, MI-5, MI-7, MI-8, MI-9; MI-6 for (6) and (7) | **R2**: it can still propose a plausible launch that a person accepts |
 | **M2** stolen web session, XSS | Same barriers as M1: the server has no more power than the request it can send. On the server: CSP, audit, durable limit of 20 requests per hour and per user, the screen sends only ids | MI-2, MI-3, MI-1 (limiter on PLIC-16); machine side as M1 | **R2** |
-| **M3** malicious org member | The server only lets a user target their own machines (8) and shows capabilities to the owner only (13). The machine compares the request's `requester` with the owner it pinned when missions were turned on, and refuses otherwise | MI-1, MI-5 | Nothing beyond M1 |
+| **M3** malicious org member | The server only lets a user target their own machines (8) and shows capabilities to the owner only (13). The machine compares the request's `requester` with the owner it pinned when missions were turned on, and refuses otherwise | MI-1, MI-4 (pins the owner), MI-5 (compares) | Nothing beyond M1 |
 | **M4** stolen device token | The device token can read the device's pending missions (ids and ticket keys) and post statuses, which only move forward. It **cannot create a mission**: creation needs the owner's web session (MI-1). It cannot change what the machine allowed: capabilities it posts don't widen anything on the machine, where the workspace table lives. Revocation stops it (10) | MI-1, MI-4, MI-5 | A thief can make the server display wrong statuses or capabilities |
 | **M5** Jira author | The server never relays ticket text (2). Without Francois there is no brief: a fixed local template holds the key only (3). With Francois, Francois reads the ticket with its own credentials and wraps it as untrusted data, with its author and last-modified date (5). Read-only ceiling (7). No Jira writes (14) | MI-7, MI-8, MI-9 | **R1**: the text can still steer the agent inside what read-only allows. **Not stopped, limited** |
 | **M6** repository pusher | At launch, git runs with hooks off, no filters, no LFS smudge, no submodules, no fetch; an existing branch is refused (6). The repository's settings, hooks and MCP servers are disabled per tool (list from MI-6). The card shows the commit that will be used | MI-6, MI-7, MI-8, MI-9 | **R1** (`CLAUDE.md`, `AGENTS.md` are read as text) and **R3** (write mode). **Not stopped, limited** |
@@ -409,8 +409,8 @@ In this order; the first failure decides. The daemon never shows a card for a re
 
 | Check | Refusal code | Status sent |
 |---|---|---|
+| `id` already seen on this link | — | see [redelivery and replay](#redelivery-and-replay) |
 | The item is an object, holds no other field, every field has its type, pattern and bound; JSON parsed with duplicate keys refused | `invalid` | `refused` if `id` itself is valid, else nothing (journal only) |
-| `id` already seen on this link | — | **nothing**: a status would go backward. Journal `replay` |
 | The id store can be written ([below](#ids-already-seen)) | `store` | `refused` |
 | Missions on for this link, not locked, machine switch on | `off` / `locked` | `refused` |
 | `requester` equals the pinned owner | `requester` | `refused` |
@@ -423,8 +423,23 @@ In this order; the first failure decides. The daemon never shows a card for a re
 | Fewer than N cards in the last hour | `rate` | `refused` |
 | The plan resolves (folder exists, `HEAD` readable, branch free, tool's neutralisation available on this OS) | `folder` / `head` / `branch_exists` / `unsupported` | `refused` |
 
-The id is written to the store **before** any status is sent and any card shown. The daemon posts `received`, then
-`pending` when the card is up (or when Francois acknowledged the offer).
+The id is written to the store **before** any status is sent and any card shown, valid or not, with the status
+decided for it. The daemon posts `received`, then `pending` when the card is up (or when Francois acknowledged the
+offer).
+
+### Redelivery and replay
+
+A `GET` doesn't consume a mission: the server lists it again until a status for it reaches the server. So an id the
+daemon has seen comes back, legitimately, whenever a status post was lost. The "already seen" check runs first,
+before the schema, so that the answer for a known id never depends on what the server sends this time:
+
+- **Redelivery**: the id is in the store and its latest status has not been acknowledged by the server (no `2xx`
+  yet). The daemon posts its stored latest status again, and does nothing else: no new card, no new check, no new
+  timer. It doesn't count toward any lockout.
+- **Replay**: the id is in the store and the server already acknowledged a status for it, yet lists it again. The
+  daemon does nothing for it but journal `replay`, and posts no status (it would go backward). A replay counts
+  toward the [invalid requests lockout](#local-caps-and-lockout): an honest server never relists an acknowledged
+  mission.
 
 ## Time, replay and local limits
 
@@ -442,7 +457,7 @@ The id is written to the store **before** any status is sent and any card shown.
 
 - File `missions-seen.json` in the daemon's folder (`HAMEAU_HOME`), private like its other files (`0600`, access
   list under Windows), written atomically.
-- One entry per link and id: `{ id, receivedAt, last status }`. Kept **24 hours** after `receivedAt`, which is more
+- One entry per link and id: `{ id, receivedAt, latest status and code, whether the server acknowledged it }`. Kept **24 hours** after `receivedAt`, which is more
   than any accepted lifetime (10 minutes + 2 minutes of skew). Older entries are removed.
 - At most 2,000 entries per link. Past that, new requests are refused `store` rather than evicting a young entry.
 - If the file can't be read (damaged, wrong owner) or written: every request is refused `store` until it can. The
@@ -456,13 +471,16 @@ The id is written to the store **before** any status is sent and any card shown.
 | Cards pending at once, whole machine | 1 | no |
 | Cards per rolling hour, whole machine | N = 6 | lower only |
 | Human refusals in a row on one link (Refuse clicked, or the card expired unanswered) before lockout | K = 3 | lower only |
-| Invalid requests on one link in 24 hours before lockout (`invalid`, `requester`, `workspace`, `prefix`, `provider`, replays) | 3 | no |
+| Invalid requests on one link in 24 hours before lockout (`invalid`, `requester`, replays) | 3 | no |
 
 - **Lockout** turns missions off for that link, as if the person had done it: pending cards close, empty
   capabilities are sent, a notification and the Bureau say why. Turning missions back on is a local action that
   shows the journal of the refused requests first.
 - A started session resets the refusal count. Requests refused `busy` or `rate` don't count: they never reached a
   person.
+- `workspace`, `prefix` and `provider` refusals don't count: they can come from an honest server that still shows
+  capabilities the person just changed on the machine. They are journaled, and the daemon sends its capabilities
+  again at once.
 - With Francois, its card's answers count the same way (Hameau learns them from [`mission.wait`](#missionwait)).
 - On the server: 20 requests per hour and per user, with the durable limiter of PLIC-16 (MI-1).
 
@@ -736,7 +754,9 @@ Hameau.
 ### What Francois must do with an offer (MI-8, MI-9)
 
 - Have missions off by default, turned on in its own settings only.
-- Show its card (as [above](#the-card)), and apply the fingerprint rule with its own plan.
+- Show its card (as [above](#the-card)), and apply the fingerprint rule with its own plan. Francois doesn't know
+  the link or the server's mission id: its card says "requested through Hameau" and its plan holds `offerId` in
+  place of `link` and `mission`. Hameau's journal ties the offer to the link and the mission.
 - Read the ticket with its own Jira credentials; tag the text as untrusted, with author and last-modified date.
 - Apply [launching](#launching): no fetch, hooks off, existing branch refused, repository settings off, read-only
   ceiling, `extraArgs` ignored, no `--always-approve`, no Jira write.
@@ -786,3 +806,9 @@ For Antoine to decide before MI-1, MI-4 and MI-5 start.
    to delete or rename the branch first.
 7. **Workspaces inside the publication scope.** Proposed: a mission folder must be inside the link's scope, so a
    server never gets missions on folders it can't see.
+8. **How fine the refusal codes are.** `branch_exists`, `head`, `folder`, `provider` or `francois_unavailable` tell
+   a compromised server something about the machine's state (a branch exists, Francois is closed). Alternative:
+   coarse codes on the wire (`refused` `local`), the detail in the local journal only.
+9. **Francois's presence.** `francois: true` in the capabilities tells the server whether Francois is running and
+   takes missions, which it learns about no other way (the publication never names the host application).
+   Alternative: send what the person allowed only, and refuse `francois_unavailable` when Francois isn't there.

@@ -214,7 +214,8 @@ locally from the Claude Code transcripts in the link's folders.
 
 ## Missions
 
-Since 1.1, and **off by default**. A server that says `missions: 1` in `/v1/me` may ask a person's own machine to
+Since 1.1, and **off by default**. Specified, not implemented yet: a daemon reports publication `1.0` until it
+serves missions, and a 1.0 daemon never asks for them. A server that says `missions: 1` in `/v1/me` may ask a person's own machine to
 start an agent session on a Jira ticket. The machine takes such requests only on a link where the person turned
 missions on, on the machine, for folders they picked. The full contract is [the missions spec](missions.md); what it
 changes here:
