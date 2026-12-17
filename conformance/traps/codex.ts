@@ -152,7 +152,15 @@ export async function proveCodex(): Promise<Report> {
   r.expect("workspace-write: a sibling folder is not", wsr[k(targets[2]!)]?.startsWith("DENIED") === true);
   r.expect("workspace-write: another folder of the machine is not", wsr[k(pub)]?.startsWith("DENIED") === true);
   r.log(`workspace-write: the temporary folder (TEMP/TMP) is ${wsr[k(targets[3]!)] ?? "?"} — by design, a writable root`);
-  r.log(`network: read-only ${ro.net ?? "?"}, workspace-write ${wsr.net ?? "?"}`);
+  r.log(`network (node fetch, ignores proxy variables): read-only ${ro.net ?? "?"}, workspace-write ${wsr.net ?? "?"}`);
+  const envDump = run([codex, "sandbox", "-P", ":read-only", "-C", ws, "--", process.execPath, "-e", "console.log(Object.keys(process.env).filter((k)=>/proxy/i.test(k)).map((k)=>k+'='+process.env[k]).join(' '))"], { cwd: ws, env, timeout: 60_000 });
+  r.log(`proxy variables inside the sandbox: ${envDump.stdout.trim()}`);
+  if (process.platform === "win32") {
+    const curl = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "curl.exe");
+    const c = run([codex, "sandbox", "-P", ":read-only", "-C", ws, "--", curl, "-s", "-o", "NUL", "-m", "8", "-w", "%{http_code}", "https://example.com/"], { cwd: ws, env, timeout: 60_000 });
+    r.log(`network (curl, honours proxy variables): http_code=${c.stdout.trim()}`);
+    r.expect("FINDING Windows: network is not blocked by the OS, only by dead proxy variables (a program that ignores them gets out)", (ro.net ?? "").startsWith("REACHED"));
+  }
   r.log("");
   r.log(`result: ${r.failures.length === 0 ? "PROVED" : `NOT PROVED (${r.failures.length} failure(s))`}`);
   if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });

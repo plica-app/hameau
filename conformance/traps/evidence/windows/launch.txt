@@ -64,7 +64,7 @@ PASS conhost: the session has a real terminal (stdin and stdout are a TTY)
 conhost: console host = conhost window=0 (a non-zero window handle is a visible window; with Windows Terminal as the default terminal the window may belong to it instead)
 
 ## 3. Hazard: conhost expands %VAR% in its command line
-sent ["100%PATH%","after"], received 32 argument(s), first = "100<home>\\bin;C:\\Program"…
+sent ["100%PATH%","after"], received 0 argument(s), first = ""…
 PASS FINDING conhost: %PATH% is expanded (and re-split on spaces): an argument with % is altered
 PASS guard: the launcher refuses an argv holding %
 

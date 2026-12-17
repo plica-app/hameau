@@ -22,7 +22,7 @@ exit=0
   | [stderr]
   | Cloning into '<root>\clone-mission'...
   | done.
-$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 checkout --no-track -b mission/DEMO-137 30979f8578565ee0cbb9c537587c1bfe129e9c8b   # checkout
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 checkout --no-track -b mission/DEMO-137 03900b72cff01c3960b67d143ab04e8eb31ae181   # checkout
 exit=0
   | [stderr]
   | Switched to a new branch 'mission/DEMO-137'

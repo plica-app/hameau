@@ -89,6 +89,9 @@ PASS workspace-write: .git inside the workspace is not
 PASS workspace-write: a sibling folder is not
 PASS workspace-write: another folder of the machine is not
 workspace-write: the temporary folder (TEMP/TMP) is WROTE — by design, a writable root
-network: read-only REACHED 200, workspace-write REACHED 200
+network (node fetch, ignores proxy variables): read-only REACHED 200, workspace-write REACHED 200
+proxy variables inside the sandbox: ALL_PROXY=http://127.0.0.1:9 GIT_HTTPS_PROXY=http://127.0.0.1:9 GIT_HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1
+network (curl, honours proxy variables): http_code=000
+PASS FINDING Windows: network is not blocked by the OS, only by dead proxy variables (a program that ignores them gets out)
 
 result: PROVED
