@@ -33,6 +33,8 @@ export interface SeenEntry {
   code?: string;
   /** The server answered 2xx (or 409: it already holds this one or a later one) for `status`. */
   acked: boolean;
+  /** When that acknowledgement arrived (a listing that crossed it is not a replay). */
+  ackedAt?: number;
   /** The request, once it passed validation (absent for an id refused on its schema). */
   workspace?: string;
   ticket?: string;
@@ -63,6 +65,7 @@ function parseEntry(e: unknown): SeenEntry | null {
   if (typeof e.status !== "string" || !(MISSION_STATUSES as readonly string[]).includes(e.status)) return null;
   const out: SeenEntry = { id: e.id, receivedAt: e.receivedAt, status: e.status as MissionStatus, acked: e.acked === true };
   if (typeof e.code === "string" && CODE_RE.test(e.code)) out.code = e.code;
+  if (num(e.ackedAt)) out.ackedAt = e.ackedAt;
   if (typeof e.workspace === "string" && WS_RE.test(e.workspace)) out.workspace = e.workspace;
   if (typeof e.ticket === "string" && TICKET_RE.test(e.ticket)) out.ticket = e.ticket;
   if (typeof e.provider === "string" && (MISSION_PROVIDERS as readonly string[]).includes(e.provider)) out.provider = e.provider as MissionProvider;
