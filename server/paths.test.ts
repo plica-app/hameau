@@ -35,6 +35,7 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
       costsSent: path.join(cfg, "costs-sent.json"),
       missions: path.join(cfg, "missions.json"),
       missionsSeen: path.join(cfg, "missions-seen.json"),
+      missionsSessions: path.join(cfg, "missions-sessions.json"),
       missionsLog: path.join(cfg, "missions.log"),
       claudeDirs: path.join(cfg, "claude-dirs.json"),
       claudeProjects: path.join(cfg, "claude-projects.json"),
@@ -58,7 +59,7 @@ test("each file's own variable still wins over HAMEAU_HOME", () => {
     const p = all();
     assert.deepEqual([p.token, p.socket, p.config, p.cloud, p.roster, p.declarations, p.account, p.costsSent, p.missions, p.uploads], ["/t", "/s", "/c", "/l", "/r", "/d", "/p", "/k", "/m", "/u"]);
     assert.deepEqual([p.hooks, p.bin], [path.join("/x/h", "hooks"), path.join("/x/h", "bin")]);
-    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/m", "/p", "/r", "/t", p.missionsSeen, p.missionsLog, p.claudeDirs, p.claudeProjects].sort());
+    assert.deepEqual(privateFiles().sort(), ["/c", "/d", "/k", "/l", "/m", "/p", "/r", "/t", p.missionsSeen, p.missionsLog, p.missionsSessions, p.claudeDirs, p.claudeProjects].sort());
   });
 });
 

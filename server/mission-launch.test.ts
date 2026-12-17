@@ -55,6 +55,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     home,
     env: o.env ?? { PATH: "C:\\Windows", SystemRoot: "C:\\Windows", USERPROFILE: home, LOCALAPPDATA: path.win32.join(home, "AppData", "Local"), SECRET_THING: "nope", GROK_FOLDER_TRUST: "0" },
     dataDir,
+    worktreesDir: path.join(home, "hameau-missions"),
     lang: () => "fr",
     gitExe: () => git,
     git: (_exe, args, cwd): GitResult => {
@@ -106,7 +107,7 @@ test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Code
   const r = resolvePlan(handoff("codex", m.folder), m.d);
   assert.ok(r.ok);
   const wt = r.plan.worktree;
-  assert.match(wt, /[\\/]missions[\\/]worktrees[\\/]DEMO-137-[0-9a-f]{8}$/);
+  assert.match(wt, /[\\/]hameau-missions[\\/]DEMO-137-[0-9a-f]{8}$/);
   const key = (p: string) => path.win32.normalize(p).replace(/^([a-z]):/, (_, x: string) => `${x.toUpperCase()}:`);
   assert.deepEqual(r.plan.argv, [
     m.codex,

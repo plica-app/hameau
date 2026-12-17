@@ -129,7 +129,7 @@ const missionLauncher =
           lang: () => storedLang() ?? "fr",
           sessions: missionSessions,
           maxSessions: () => readMachine().limits.sessions,
-          helper: () => ensureLauncher(path.join(hameauHome(), "bin")),
+          helper: () => ensureLauncher(path.join(hameauHome(), "missions", "bin")),
           open: openConsole,
         }),
       )

@@ -153,8 +153,13 @@ export interface LaunchDeps {
   home: string;
   /** The service's environment (the source of the kept names, and of the tools' folders). */
   env: NodeJS.ProcessEnv;
-  /** Hameau's private folder: worktrees, the empty hooks folder, the helper. */
+  /** Hameau's private folder: the empty hooks folder. */
   dataDir: string;
+  /**
+   * Where the missions' worktrees go: outside every repository and outside Hameau's data folder (an
+   * uninstall removes that one; the person's work in a worktree must survive it). The launcher's choice.
+   */
+  worktreesDir: string;
   lang: () => Lang;
   /** git by absolute path, or null when none of the known installs is there. */
   gitExe: () => string | null;
@@ -277,7 +282,7 @@ export function resolvePlan(h: MissionHandoff, d: LaunchDeps): Resolved {
   if (exists.status !== 1) return { ok: false, code: "head" };
 
   // The worktree: the launcher's folder, outside the repository, named from the key and the mission.
-  const parent = path.join(d.dataDir, "missions", "worktrees");
+  const parent = d.worktreesDir;
   try {
     fs.mkdirSync(parent, { recursive: true });
   } catch {
@@ -410,6 +415,9 @@ export class WindowsMissionLauncher implements MissionLauncher {
 
 // --- The machine's real dependencies ---------------------------------------------------------------------
 
+/** The missions' worktrees: `~/hameau-missions/<KEY>-<8 hex>`. */
+export const worktreesFolder = (home = os.homedir()) => path.join(home, "hameau-missions");
+
 export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => string | null; open: LaunchDeps["open"] }): LaunchDeps {
   const env = process.env;
   const home = os.homedir();
@@ -418,6 +426,7 @@ export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions:
     home,
     env,
     dataDir: o.dataDir,
+    worktreesDir: worktreesFolder(home),
     lang: o.lang,
     gitExe: () => gitCandidates(env, home).find((p) => isFile(p)) ?? null,
     git: (exe, args, cwd) => {
