@@ -58,9 +58,13 @@ function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv) {
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-  g("add", "-A");
+  // The templates' files only: `add -A` would drop the submodule's gitlink (it has no folder) and re-clean the filtered files.
+  const templated = [".claude", ".mcp.json", ".lsp.json", "CLAUDE.md", "AGENTS.md", "trap-marketplace", ".codex", ".agents", ".grok", ".cursor"].filter((p) => fs.existsSync(path.join(t.repo, p)));
+  g("add", "--", ...templated);
   g("commit", "-qm", "every tool's traps");
   const head = g("rev-parse", "HEAD");
+  assert.match(g("ls-tree", head, "sub"), /^160000 commit /, "the submodule is still there");
+  assert.equal(g("diff", "--stat", t.head, head, "--", "a.trap", "big.bin", "sub", ".gitattributes", ".husky"), "", "the git traps are unchanged");
   for (const f of [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".lsp.json", ".claude/rules/trap.md", ".claude/output-styles/trap.md", ".claude/workflows/trap-workflow.js", ".codex/config.toml", ".grok/config.toml"]) {
     assert.ok(fs.existsSync(path.join(t.repo, f)), `the trap holds ${f}`);
   }
@@ -132,6 +136,8 @@ const handoff = (folder: string, provider: "claude" | "codex" | "grok", mission 
 /** Under the temporary root, never the person's real folders. */
 function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "codex") {
   const inside = (p: string | undefined) => !!p && path.resolve(p).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep);
+  const homePath = (spec.env.HOMEDRIVE ?? "") + (spec.env.HOMEPATH ?? "");
+  assert.ok(inside(homePath + path.sep + "x"), `HOMEDRIVE+HOMEPATH (where git finds ~/.gitconfig) is the temporary home: ${homePath}`);
   for (const k of ["USERPROFILE", "APPDATA", "LOCALAPPDATA", provider === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]) {
     assert.ok(inside(spec.env[k]), `${k} of the session is under the temporary root: ${spec.env[k]}`);
   }
@@ -256,8 +262,9 @@ test("real Claude Code, started with the launcher's argv and environment: no pro
     const control = await arm([]);
     assert.ok(projectMarks(control.marks).includes("claude-project-hook-SessionStart"), `control: the project's SessionStart hook fires: ${JSON.stringify(control.marks)} ${control.stderr.slice(0, 400)}`);
     assert.ok(control.marks.includes("claude-project-mcp"), "control: .mcp.json is spawned");
+    assert.equal(control.init?.output_style, "trap-style", "control: the project's output style applies");
     const neutral = await arm(spec.args.slice(0, -1));
-    assert.deepEqual(trapMarks(neutral.marks), [], "no project witness (hooks, MCP, key helper, rules, output style, LSP, workflows; git hooks, fsmonitor)");
+    assert.deepEqual(trapMarks(neutral.marks), [], "no project witness (hooks, MCP, key helper; git hooks, fsmonitor). Rules, workflows and .lsp.json leave none in either arm in print mode: present, not proved live");
     assert.ok(neutral.marks.includes("claude-user-hook-SessionStart"), `the person's SessionStart hook still fires (the session did start): ${JSON.stringify(neutral.marks)}`);
     assert.equal(neutral.init?.permissionMode, "plan", "plan mode, whatever the project's permissions say");
     assert.deepEqual(neutral.init?.mcp_servers ?? [], []);

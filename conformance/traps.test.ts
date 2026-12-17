@@ -53,6 +53,7 @@ test("isolatedEnv ne laisse passer aucune variable de configuration réelle", ()
     assert.equal(env.GIT_DIR, undefined);
     assert.equal(env.ANTHROPIC_API_KEY, undefined);
     assert.equal(env.GIT_CONFIG_NOSYSTEM, "1");
+    if (process.platform === "win32") assert.ok(`${env.HOMEDRIVE}${env.HOMEPATH}`.toLowerCase() === env.HOME!.toLowerCase(), `${env.HOMEDRIVE}${env.HOMEPATH}`);
   } finally {
     process.env = saved;
     fs.rmSync(root, { recursive: true, force: true });

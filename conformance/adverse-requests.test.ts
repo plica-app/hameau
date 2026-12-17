@@ -201,6 +201,7 @@ test("the corpus: every entry refused, journaled, no card", { skip: SKIP, timeou
       const b = m.base();
       const ctx = { now: m.clock.now, otherLinkWorkspace: WS2 };
       const before = m.journal.read().length;
+      const sentBefore = srv.received.length;
       let id: unknown = b.id;
       if (e.raw) await m.serve(e.raw(b, ctx));
       else {
@@ -210,6 +211,12 @@ test("the corpus: every entry refused, journaled, no card", { skip: SKIP, timeou
       }
       assertNoCard(m, what);
       assertOutcome(m, id, e.expect, before, what);
+      // Exactly one GET, and exactly the statuses expected, all to this entry's id: nothing posted to any other path.
+      const sent = srv.received.slice(sentBefore);
+      assert.equal(sent.filter((r) => r.method === "GET").length, 1, what);
+      const posts = sent.filter((r) => r.method !== "GET");
+      assert.equal(posts.length, e.expect.kind === "refused" ? e.expect.statuses.length : 0, `${what}: ${JSON.stringify(posts.map((p) => p.path))}`);
+      for (const p of posts) assert.equal(p.path, `/v1/missions/${String(id)}/status`, what);
     } finally {
       m.close();
     }

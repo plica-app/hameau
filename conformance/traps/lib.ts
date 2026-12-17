@@ -149,6 +149,9 @@ export function isolatedEnv(root: string, extra: Record<string, string> = {}): N
   Object.assign(env, {
     HOME: home,
     USERPROFILE: home,
+    // Windows: git finds the global config through HOMEDRIVE + HOMEPATH when HOME is not set (a session's
+    // environment built by the launcher keeps these two, not HOME): both point at the temporary home too.
+    ...(process.platform === "win32" ? { HOMEDRIVE: path.parse(home).root.replace(/[\\/]+$/, ""), HOMEPATH: home.slice(path.parse(home).root.length - 1) } : {}),
     APPDATA: path.join(home, "AppData", "Roaming"),
     LOCALAPPDATA: path.join(home, "AppData", "Local"),
     XDG_CONFIG_HOME: path.join(home, ".config"),
