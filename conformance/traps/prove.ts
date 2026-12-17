@@ -13,6 +13,7 @@ import { proveGit } from "./git.ts";
 import { proveGrok } from "./grok.ts";
 import { proveLaunch } from "./launch.ts";
 import { proveSessionGit } from "./session-git.ts";
+import { proveVisibleLaunch } from "./visible-launch.ts";
 import { proveClaudeTty, proveCodexTty } from "./tty.ts";
 import type { Report } from "./lib.ts";
 
@@ -25,6 +26,7 @@ const PROOFS: Record<string, () => Report | Promise<Report>> = {
   "codex-tty": proveCodexTty,
   launch: proveLaunch,
   "session-git": proveSessionGit,
+  "visible-launch": proveVisibleLaunch,
 };
 
 const which = process.argv[2] ?? "all";
