@@ -86,8 +86,13 @@ export function startCapabilityPublisher(d: CapabilityDeps, every = 60_000) {
     }
   }
 
+  let again = false;
   async function tick(): Promise<void> {
-    if (running) return;
+    // A setting changed while a pass runs: one more pass right after, never two at once.
+    if (running) {
+      again = true;
+      return;
+    }
     running = true;
     try {
       const all = links();
@@ -121,6 +126,10 @@ export function startCapabilityPublisher(d: CapabilityDeps, every = 60_000) {
       }
     } finally {
       running = false;
+    }
+    if (again) {
+      again = false;
+      await tick();
     }
   }
 

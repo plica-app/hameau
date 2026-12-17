@@ -118,7 +118,10 @@ const app: App = {
         hookSource: HOOK_SOURCE,
         costsTick: () => void costs.tick(),
         refreshAccount: () => refreshAccountNow(),
-        capabilitiesTick: () => void capabilities.tick(),
+        capabilitiesTick: () => {
+          missionTools.clear(); // a tool installed since is offered as soon as the person changes a setting
+          void capabilities.tick();
+        },
         missionsMe: async (link) => {
           await refreshAccount();
           return missionsMeFor(link);

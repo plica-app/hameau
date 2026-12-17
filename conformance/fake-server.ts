@@ -6,8 +6,11 @@
 //   node conformance/fake-server.ts [port]     then: hameau link http://127.0.0.1:<port> --include ~/dev
 
 import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
-import { COST_LIMITS, PUBLISH_LIMITS, type MeResponse } from "../shared/protocol.ts";
+import https from "node:https";
+import path from "node:path";
+import { CAPABILITY_LIMITS, COST_LIMITS, PUBLISH_LIMITS, type MeResponse } from "../shared/protocol.ts";
 import { assertSchema } from "./lib.ts";
 
 export interface Received {
@@ -27,12 +30,19 @@ export interface FakeServer {
   close: () => Promise<void>;
 }
 
-export async function startFakeServer(opts: { port?: number; me?: Partial<MeResponse> } = {}): Promise<FakeServer> {
+/** The test-only certificate (conformance/fixtures/tls): give it to the daemon as NODE_EXTRA_CA_CERTS. */
+export const TEST_CA = path.join(import.meta.dirname, "fixtures", "tls", "cert.pem");
+
+/**
+ * `tls`: serve https://127.0.0.1 with the test-only certificate (missions never use http://, loopback
+ * included). `me`: fields added to /v1/me (`missions`, `owner`…).
+ */
+export async function startFakeServer(opts: { port?: number; me?: Partial<MeResponse>; tls?: boolean } = {}): Promise<FakeServer> {
   const received: Received[] = [];
   const tokens = new Set<string>();
   const codes = new Map<string, string>();
   let url = "";
-  const server = http.createServer((req, res) => {
+  const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
     let body = "";
     req.setEncoding("utf8");
     req.on("data", (c) => (body += c));
@@ -92,15 +102,26 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
           if (c.days.length > COST_LIMITS.maxDays) throw new Error("trop de jours");
           return send(200, { ok: true });
         }
+        if (req.method === "POST" && r.path === "/v1/capabilities") {
+          if (!authed) return send(401, { error: "unauthorized" });
+          if (!url.startsWith("https://")) throw new Error("capacités envoyées en http://");
+          if (Buffer.byteLength(body) > CAPABILITY_LIMITS.maxBodyBytes) throw new Error("corps trop gros");
+          const c = JSON.parse(body) as { workspaces: { id: string }[] };
+          assertSchema("PublicCapabilities", c);
+          if (new Set(c.workspaces.map((w) => w.id)).size !== c.workspaces.length) throw new Error("workspace en double");
+          return send(200, { ok: true });
+        }
         return send(404, { error: "not found" });
       } catch (e) {
         r.problem = (e as Error).message;
         return send(400, { error: r.problem });
       }
     });
-  });
+  };
+  const dir = path.join(import.meta.dirname, "fixtures", "tls");
+  const server = opts.tls ? https.createServer({ key: fs.readFileSync(path.join(dir, "key.pem")), cert: fs.readFileSync(TEST_CA) }, handler) : http.createServer(handler);
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  url = `${opts.tls ? "https" : "http"}://127.0.0.1:${(server.address() as { port: number }).port}`;
   return { url, received, tokens, close: () => new Promise((r) => server.close(() => r())) };
 }
 

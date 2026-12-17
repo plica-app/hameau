@@ -55,8 +55,8 @@ function mission<T>(d: ActionDeps, change: () => T): T {
   } catch (e) {
     throw new BadRequest((e as Error).message, ...codeOf(e));
   }
+  d.capabilitiesTick?.(); // also looks for the tools again
   d.live.schedule(0);
-  d.capabilitiesTick?.();
   return out;
 }
 

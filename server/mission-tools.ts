@@ -213,15 +213,16 @@ export function defaultToolEnv(): ToolEnv {
   return { home: os.homedir(), platform: process.platform, appData: process.env.APPDATA, localAppData: process.env.LOCALAPPDATA };
 }
 
-/** Detection is cheap but not free: kept for a few minutes. */
+/** Detection is cheap but not free: kept for a few minutes, or until `clear` (a setting changed). */
 export function cachedTools(ttlMs = 5 * 60_000, detect: () => ToolsFound = () => detectTools()) {
   let at = 0;
   let last: ToolsFound | null = null;
-  return (now = Date.now()): ToolsFound => {
+  const get = (now = Date.now()): ToolsFound => {
     if (!last || now - at > ttlMs) {
       last = detect();
       at = now;
     }
     return last;
   };
+  return Object.assign(get, { clear: () => void (last = null) });
 }

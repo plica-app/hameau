@@ -262,3 +262,30 @@ test("/v1/me: missions and owner are read strictly", () => {
   assert.equal(p({ owner: "short" }).owner, null);
   assert.equal(p({}).missions, false);
 });
+
+test("a change made while a send is in flight is sent right after, not at the next round", async () => {
+  freshLinks();
+  enableA();
+  let release: () => void = () => {};
+  const sent: string[] = [];
+  const pub = startCapabilityPublisher(
+    {
+      me: () => ({ missions: true, owner: OWNER }),
+      tools: () => TOOLS,
+      fetch: (async (_url: URL, init: RequestInit) => {
+        sent.push(String(init.body));
+        if (sent.length === 1) await new Promise<void>((r) => (release = r));
+        return new Response(null, { status: 204 });
+      }) as typeof fetch,
+    },
+    0,
+  );
+  const first = pub.tick();
+  await new Promise((r) => setTimeout(r, 10));
+  ml.setWorkspace("A", { path: api, prefixes: ["DEMO"], providers: ["claude"], francois: false });
+  void pub.tick(); // while the first send waits
+  release();
+  await first;
+  assert.equal(sent.length, 2);
+  assert.match(sent[1]!, /"workspaces":\[\{/);
+});
