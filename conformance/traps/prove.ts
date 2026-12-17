@@ -13,7 +13,7 @@ import { proveGit } from "./git.ts";
 import { proveGrok } from "./grok.ts";
 import { proveLaunch } from "./launch.ts";
 import { proveSessionGit } from "./session-git.ts";
-import { proveClaudeTty } from "./tty.ts";
+import { proveClaudeTty, proveCodexTty } from "./tty.ts";
 import type { Report } from "./lib.ts";
 
 const PROOFS: Record<string, () => Report | Promise<Report>> = {
@@ -22,6 +22,7 @@ const PROOFS: Record<string, () => Report | Promise<Report>> = {
   codex: proveCodex,
   grok: proveGrok,
   "claude-tty": proveClaudeTty,
+  "codex-tty": proveCodexTty,
   launch: proveLaunch,
   "session-git": proveSessionGit,
 };

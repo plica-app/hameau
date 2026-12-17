@@ -111,7 +111,8 @@ export function trapVars(w: Witness, extra: Record<string, string> = {}): Record
  * temporary folder is one of the sandbox's writable roots, so "outside the workspace" must not be inside it.
  */
 export function tempRoot(name: string, outsideTemp = false): string {
-  const base = outsideTemp ? path.join(path.parse(TRAPS).root, ".hameau-traps") : os.tmpdir();
+  // Windows: the drive's root (any user may create a folder there). macOS, Linux: the home folder.
+  const base = outsideTemp ? (process.platform === "win32" ? path.join(path.parse(TRAPS).root, ".hameau-traps") : path.join(os.homedir(), ".hameau-traps")) : os.tmpdir();
   fs.mkdirSync(base, { recursive: true });
   return fs.mkdtempSync(path.join(base, `hameau-traps-${name}-`));
 }

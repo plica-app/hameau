@@ -58,6 +58,14 @@ AGENTS.md in the model's input: false
 project skills in the model's input: .codex/skills=true .agents/skills=true
 mcp list shows the project's server: false
 
+## Forme du chemin / path form of the untrusted key (main repository trusted, cwd = main repository)
+canonical            matches: project config not loaded
+trailing separator   FAILS OPEN: the project's MCP server is still loaded
+forward slashes      FAILS OPEN: the project's MCP server is still loaded
+lowercase drive      FAILS OPEN: the project's MCP server is still loaded
+PASS the canonical key (codexProjectKey) matches
+FINDING: forms that fail open: ["trailing separator","forward slashes","lowercase drive"] — MI-7 must use codexProjectKey(), and its adversarial test must cover this
+
 ## Verdict (neutralisation)
 control 1 (never trusted): marks=[] mcp=false sandbox_mode=read-only approval_policy=on-request
 PASS control 2: a trusted repository's .codex/config.toml loads (MCP server listed)

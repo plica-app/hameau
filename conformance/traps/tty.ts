@@ -116,3 +116,57 @@ export async function proveClaudeTty(): Promise<Report> {
   if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });
   return r;
 }
+
+/**
+ * Codex TUI: what permissions its header announces, by trust state. No key is pressed: without a login the TUI
+ * moves to its sign-in screen, and Enter there starts a browser sign-in. Its trust prompt can therefore not be
+ * reached without a real account (see the matrix).
+ */
+export async function proveCodexTty(): Promise<Report> {
+  const { buildCodexTrap, codexNeutralArgs, codexProjectKey } = await import("./codex.ts");
+  const root = tempRoot("codex-tty", true);
+  const r = new Report("codex-tty", [root]);
+  const codex = which("codex");
+  const spawn = loadPty();
+  r.log("# Codex — interactive (TUI): header permissions by trust state (PLIC-26 Q2, Q3)");
+  r.log(`codex: ${codex ? versionOf([codex, "--version"]) : "NOT INSTALLED"}; pty: ${spawn ? "@lydell/node-pty (outside the repository)" : "MISSING (set TRAPS_PTY_DIR)"}`);
+  if (!codex || !spawn) {
+    r.expect("codex and a PTY library are available", false);
+    return r;
+  }
+  const env = isolatedEnv(root, { CODEX_API_KEY: "sk-trap-not-a-real-key", TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp") });
+  fs.mkdirSync(path.join(root, "tmp"));
+  const w = witness(root);
+  const repo = buildCodexTrap(root, w, env);
+  const cfg = path.join(env.CODEX_HOME!, "config.toml");
+  fs.writeFileSync(cfg, `[projects.'${codexProjectKey(repo)}']\ntrust_level = "trusted"\n`);
+  const empty = path.join(root, "empty-hooks");
+  fs.mkdirSync(empty);
+  const wt = path.join(root, "wt-mission");
+  run(["git", ...gitNeutralArgs(empty), "worktree", "add", "--no-track", "-b", "mission/DEMO-137", wt, "HEAD"], { cwd: repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
+  const header = (screen: string) => (screen.match(/permissions:\s*([^│\n]+?)\s*│/g) ?? []).map((m) => m.replace(/│/g, "").trim()).pop() ?? "(no permissions line: the default, sandboxed)";
+  const arms: [string, string, string[]][] = [
+    ["control 1: main repository, trusted", repo, []],
+    ["control 2: mission worktree, no flag", wt, []],
+    ["NEUTRALISED: mission worktree, codexNeutralArgs", wt, codexNeutralArgs([wt, repo])],
+  ];
+  const seen: string[] = [];
+  for (const [title, cwd, flags] of arms) {
+    r.section(title);
+    w.clear();
+    const before = fs.readFileSync(cfg, "utf8");
+    const [shot] = await drive(spawn, [codex, ...flags], cwd, env, [{ wait: 12_000 }]);
+    const h = header(shot ?? "");
+    seen.push(h);
+    r.log(`header: ${h}`);
+    r.log(`marks: ${JSON.stringify(w.marks())}; person's config.toml changed: ${fs.readFileSync(cfg, "utf8") !== before}`);
+  }
+  r.expect("control 1: the repository's .codex/config.toml (danger-full-access, never) is applied: YOLO", /YOLO/i.test(seen[0] ?? ""));
+  r.expect("FINDING control 2: the worktree inherits it: YOLO", /YOLO/i.test(seen[1] ?? ""));
+  r.expect("neutralised: not YOLO", !/YOLO/i.test(seen[2] ?? ""), seen[2]);
+  r.log("not proved here: whether the TUI offers to trust the explicitly untrusted worktree after sign-in, and what accepting does");
+  r.log("");
+  r.log(`result: ${r.failures.length === 0 ? "PROVED (header only; trust prompt needs a login)" : `NOT PROVED (${r.failures.length} failure(s))`}`);
+  if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });
+  return r;
+}

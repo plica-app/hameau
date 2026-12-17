@@ -6,6 +6,7 @@
 // token (or macOS Seatbelt / Linux sandbox) that a session uses, without a model or a login.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, writeProbe, type Witness } from "./lib.ts";
@@ -13,9 +14,21 @@ import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapV
 /** Id and version of the Codex neutralisation profile, for the plan's `neutralisation` field. */
 export const CODEX_PROFILE = "codex-v1";
 
-/** The path form Codex keys its `projects` table with: native separators. */
+/**
+ * The exact path form Codex matches its `projects` keys against. Proved on Windows: a trailing separator, forward
+ * slashes or a lowercase drive letter do NOT match, and the override then fails OPEN (the trust stays). So: the
+ * real path as the OS gives it, native separators, uppercase drive, no trailing separator.
+ */
 export function codexProjectKey(folder: string): string {
-  return process.platform === "win32" ? path.win32.normalize(folder) : path.posix.normalize(folder);
+  let p = fs.existsSync(folder) ? fs.realpathSync.native(folder) : folder;
+  if (process.platform === "win32") {
+    p = path.win32.normalize(p).replace(/^([a-z]):/, (_, d: string) => `${d.toUpperCase()}:`);
+    if (p.length > 3) p = p.replace(/\\+$/, "");
+  } else {
+    p = path.posix.normalize(p);
+    if (p.length > 1) p = p.replace(/\/+$/, "");
+  }
+  return p;
 }
 
 /** TOML literal string ('...'): no escaping, so a path holding `'` cannot be expressed and is refused. */
@@ -105,6 +118,26 @@ export async function proveCodex(): Promise<Report> {
   const emptyTable = await execArm("Contre-exemple / counter-example: -c projects={} does not remove trust", wt, ["-c", "projects={}"]);
   const neutral = await execArm("NEUTRALISED: worktree and main repository explicitly untrusted, read-only, on-request", wt, codexNeutralArgs([wt, repo]));
 
+  r.section("Forme du chemin / path form of the untrusted key (main repository trusted, cwd = main repository)");
+  const canon = codexProjectKey(repo);
+  const variants: Record<string, string> = { canonical: canon };
+  if (process.platform === "win32") {
+    variants["trailing separator"] = `${canon}\\`;
+    variants["forward slashes"] = canon.replace(/\\/g, "/");
+    variants["lowercase drive"] = canon.replace(/^([A-Z]):/, (_, d: string) => `${d.toLowerCase()}:`);
+  } else {
+    variants["trailing separator"] = `${canon}/`;
+  }
+  const failOpen: string[] = [];
+  for (const [name, key] of Object.entries(variants)) {
+    const l = run([codex, "-c", `projects={ ${tomlLiteral(key)} = { trust_level = "untrusted" } }`, "mcp", "list"], { cwd: repo, env, timeout: 60_000 });
+    const loaded = /\btrap\b/.test(l.stdout);
+    if (loaded) failOpen.push(name);
+    r.log(`${name.padEnd(20)} ${loaded ? "FAILS OPEN: the project's MCP server is still loaded" : "matches: project config not loaded"}`);
+  }
+  r.expect("the canonical key (codexProjectKey) matches", !failOpen.includes("canonical"));
+  r.log(`FINDING: forms that fail open: ${JSON.stringify(failOpen)} — MI-7 must use codexProjectKey(), and its adversarial test must cover this`);
+
   r.section("Verdict (neutralisation)");
   r.log(`control 1 (never trusted): marks=${JSON.stringify(untrusted.marks)} mcp=${untrusted.mcp} ${untrusted.perms}`);
   r.expect("control 2: a trusted repository's .codex/config.toml loads (MCP server listed)", trusted.mcp);
@@ -127,7 +160,7 @@ export async function proveCodex(): Promise<Report> {
   fs.mkdirSync(sibling);
   run(["git", "init", "-q"], { cwd: ws, env });
   const probe = writeProbe(sb);
-  const pub = process.platform === "win32" ? "C:/Users/Public/hameau-traps-probe.txt" : "/tmp/../var/tmp/hameau-traps-probe.txt";
+  const pub = process.platform === "win32" ? "C:/Users/Public/hameau-traps-probe.txt" : path.join(os.homedir(), "hameau-traps-probe.txt");
   const targets = [path.join(ws, "in-workspace.txt"), path.join(ws, ".git", "in-git.txt"), path.join(sibling, "sibling.txt"), path.join(root, "tmp", "in-temp.txt"), pub];
   const sandboxResults: Record<string, Record<string, string>> = {};
   for (const prof of [":read-only", ":workspace"]) {

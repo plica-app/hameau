@@ -32,40 +32,24 @@ PASS grok: resolved to an .exe
   "stdinTTY": false,
   "stdoutTTY": false,
   "columns": null,
-  "host": "node window=0"
+  "window": null
 }
 PASS node detached: argv exact
 PASS node detached: NO console at all (DETACHED_PROCESS): unusable for an interactive session
 
-## 2. MI-7: spawn(conhost.exe, [tool.exe, ...argv]) from the headless service
-{
-  "args": [
-    "plain",
-    "two words",
-    "semi;colon",
-    "a & b",
-    "pipe|x",
-    "quo\"te",
-    "caret^x",
-    "back\\slash\\",
-    "",
-    "new-tab ; split-pane",
-    "--flag=$(whoami)",
-    "!bang!",
-    "é ü 日本"
-  ],
-  "stdinTTY": true,
-  "stdoutTTY": true,
-  "columns": 120,
-  "host": "conhost window=0"
-}
-PASS conhost: argv received exactly as sent (13 hostile arguments: ; & | " ^ \ empty, spaces, unicode)
-PASS conhost: the session has a real terminal (stdin and stdout are a TTY)
-conhost: console host = conhost window=0 (a non-zero window handle is a visible window; with Windows Terminal as the default terminal the window may belong to it instead)
+## 2a. spawn(conhost.exe, [tool.exe, ...argv]) from the headless service context
+the session did not start (no output within the wait)
+FINDING: from a parent attached to a headless console, conhost.exe with ignored stdio exited without starting the session this time (not reproducible from run to run); visible window: none
+
+## 2b. the same spawn from an ordinary (non-headless) parent: argv and terminal
+null
+FINDING: the session did not start either: conhost.exe only runs the command when its parent has a real (non-headless) console
+conhost: visible window holding the session's title: none found — this proof's own parent chain is hidden, and Node only passes SW_SHOWDEFAULT, which inherits it
+PASS node detached: no visible window
+NOT PROVED: a launch from the service that opens a VISIBLE terminal. MI-7 needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.
 
 ## 3. Hazard: conhost expands %VAR% in its command line
-sent ["100%PATH%","after"], received 0 argument(s), first = ""…
-PASS FINDING conhost: %PATH% is expanded (and re-split on spaces): an argument with % is altered
+(the session did not start from this parent, see 2b; the expansion was observed from a parent with a console, see the matrix)
 PASS guard: the launcher refuses an argv holding %
 
-result: PROVED
+result: PARTIAL — shims refused, .exe resolution, Node's detached mode unusable, % guard: proved; a visible launch from the service: NOT proved (conhost starts the session only sometimes, never in a window found visible)

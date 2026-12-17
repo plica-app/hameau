@@ -13,7 +13,7 @@ trust dialog on the first screen: false
 first screen (excerpt): ▐ ▛███▛█ Claude Code v2.1.345 
 ▝▜ █████ █▀ Opus 5.5 · API Usage Billing 
  ▝▝ ▝▝ <root>\wt-mission ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
-❯  
+❯  T ry "fix lint errors" 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ manual mode on ◐ medium · /effort · ← for agents
 marks after Enter + 15 s: ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart"]
 
@@ -22,9 +22,43 @@ $ claude --setting-sources user --strict-mcp-config --permission-mode plan   (cw
 trust dialog on the first screen: false
 first screen (excerpt): ▐ ▛███▛█ Claude Code v2.1.345 
 ▝▜ █████ █▀ Opus 5.5 · API Usage Billing 
- ▝▝ ▝▝ <root>\wt-mission ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
-❯  
-──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ plan mode on ◐ medium · /effort (shift+tab to cycle) · ← for agents
+ ▝▝ ▝▝ <root>\wt-mission 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ ◐ medium · /effort 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ❯  Try "refactor <filepath>" 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ plan mode on (shift+tab to cycle) · ← for agents 
+ ▐ ▂ ▂ █ 
+· ▜ █████ █ · ~ ~ ▐ ▟██
 marks after Enter + 15 s: ["claude-user-apikeyhelper","claude-user-hook-SessionStart"]
 
 ## Verdict
