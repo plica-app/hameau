@@ -413,6 +413,13 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/action -H 'content-ty
 | Folders a server may see | `{ "action": "village_scope", "link": "<id>", "scope": {…} }` | `{ "scope" }` |
 | Rename the building there | `{ "action": "village_rename", "link": "<id>", "name": "…" }` | `{ "name" }` |
 | Ticket keys, waits and consumption to that server | `{ "action": "village_direct", "link": "<id>", "direct": true }` | `{ "direct" }` |
+| Missions: the consent wording | `{ "action": "missions_consent" }` | `{ "version", "text": { "fr", "en" } }` |
+| Missions: accept them from that server | `{ "action": "missions_enable", "link": "<id or address>", "consent": 1 }` | `{ "on" }`, see [Missions](missions.md#turning-missions-on-on-the-machine) |
+| Missions: stop accepting them | `{ "action": "missions_disable", "link": "<id or address>" }` | `{ "on": false }` |
+| Missions: add or change an allowed folder | `{ "action": "missions_workspace", "link": "<id>", "path": "~/dev/x", "label": "…", "prefixes": ["DEMO"], "providers": ["claude"], "francois": false }` (with `"workspace": "<id>"` to change one) | `{ "workspace", "label" }` |
+| Missions: remove a folder | `{ "action": "missions_workspace_remove", "link": "<id>", "workspace": "<id>" }` | |
+| Missions: emergency switch | `{ "action": "missions_halt", "halted": true }` | `{ "halted" }` |
+| Missions: local limits | `{ "action": "missions_limits", "sessions": 1, "cardsPerHour": 6, "refusals": 3 }` | `{ "limits" }` |
 | End every browser session (new token) | `{ "action": "rotate_token" }` | |
 | Name on the signs | `{ "action": "set_brand", "name": "…" }` | `{ "brand" }` |
 | Interface language, every window | `{ "action": "set_lang", "lang": "en" }` | `{ "lang" }` |

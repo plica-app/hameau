@@ -15,6 +15,7 @@ Installée avec les hooks (`npm run hooks:install`). Elle ne parle qu'au socket 
 | `hameau open` | Ouvre le Bureau dans le navigateur, avec un code à usage unique |
 | `hameau status [--json]` | Le démon tourne-t-il ? Voir plus bas |
 | `hameau link <url> --include <dossier> …` | Relie la machine à un serveur d'équipe : voir plus bas |
+| `hameau missions [status\|enable\|disable\|off\|resume]` | Missions acceptées ou non, par serveur relié, et interrupteur d'urgence : voir plus bas |
 | `hameau` (sans argument) | Affiche l'aide |
 
 ### `hameau mission`
@@ -49,6 +50,20 @@ hameau link https://equipe.example --include ~/dev/mon-projet [--include ~/code/
 ```
 
 L'adresse et au moins un `--include` sont obligatoires : Hameau ne connaît aucun serveur par défaut. La commande affiche un code et la page où le saisir, puis attend la confirmation (Ctrl-C arrête d'attendre ; la liaison continue dans le Bureau). Voir [Serveur d'équipe](team-server.md#relier-une-machine).
+
+### `hameau missions`
+
+Les [missions](../spec/missions.md) sont désactivées sur chaque serveur relié, ancien ou nouveau, tant que tu ne les acceptes pas sur cette machine. Aucune mission n'est encore récupérée ni lancée par cette version : seul le réglage local et l'annonce des dossiers existent.
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `hameau missions` ou `hameau missions status` | L'interrupteur d'urgence, et pour chaque serveur relié : missions acceptées ou refusées |
+| `hameau missions enable <serveur>` | Affiche ce qu'accepter implique (ce qui sort de la machine, ce qu'une demande peut faire, les risques R1 à R4) et attend que tu tapes « oui ». Seulement dans un terminal : sans terminal, la commande refuse. Jamais sur un serveur en `http://`, même local |
+| `hameau missions disable <serveur>` | Ne plus accepter les missions de ce serveur : ce qui lui avait été annoncé est retiré |
+| `hameau missions off` | Interrupteur d'urgence : missions coupées sur tous les serveurs d'un coup |
+| `hameau missions resume` | Relâche l'interrupteur. Aucun serveur n'est rallumé : `enable`, un par un |
+
+`<serveur>` est l'adresse que montre `hameau status`. Les dossiers autorisés (libellé, préfixes de tickets, outils) et les limites locales se règlent dans le Bureau : Réglages, Mes villages.
 
 ## Les scripts npm
 

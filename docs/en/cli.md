@@ -15,6 +15,7 @@ This page lists the `hameau` command and its subcommands, the npm scripts, every
 | `hameau open` | Opens the Bureau in your browser, with a one-time code |
 | `hameau status [--json]` | Says whether the daemon runs, and how it is set up |
 | `hameau link <url> --include <dir> [options]` | Links this machine to a team server |
+| `hameau missions [status\|enable\|disable\|off\|resume]` | Whether each linked server's missions are accepted, and the emergency switch |
 
 Any other word prints the usage.
 
@@ -69,6 +70,20 @@ hameau link https://team.example --include ~/dev/my-project [--include <dir>] [-
 | `--name <name>` | The building's name on that server. Default: "Atelier" and four random characters |
 
 The command prints a code and the page where you enter it, then waits for the confirmation. Ctrl-C stops waiting; the linking goes on in the Bureau. See [Team server](team-server.md).
+
+### hameau missions
+
+[Missions](../spec/missions.md) are off on every linked server, old or new, until you accept them on this machine. This version fetches and launches no mission yet: only the local setting and the announcement of the folders exist.
+
+| Command | What it does |
+|---|---|
+| `hameau missions` or `hameau missions status` | The emergency switch, and for each linked server: missions accepted or refused |
+| `hameau missions enable <server>` | Shows what accepting means (what leaves the machine, what a request can do, risks R1 to R4) and waits for you to type "yes". Only in a terminal: without one, the command refuses. Never on an `http://` server, even a local one |
+| `hameau missions disable <server>` | Stop accepting that server's missions: what was announced to it is withdrawn |
+| `hameau missions off` | Emergency switch: missions off on every server at once |
+| `hameau missions resume` | Releases the switch. No server is turned back on: `enable`, one by one |
+
+`<server>` is the address `hameau status` shows. The allowed folders (label, ticket prefixes, tools) and the local limits are set in the Bureau: Settings, My villages.
 
 ## npm scripts
 
