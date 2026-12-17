@@ -17,6 +17,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { cscPath, ensureLauncher } from "../../server/windows-launch.ts";
+import { missionBrief } from "../../server/mission-launch.ts";
+import { CLAUDE_NEUTRAL_ARGS, codexNeutralArgs } from "../../server/mission-profiles.ts";
 import { runPowerShell } from "../../server/private.ts";
 import { HOSTILE_ARGS, PERCENT_ARG } from "./launch.ts";
 import { Report, tempRoot } from "./lib.ts";
@@ -135,6 +137,9 @@ export async function proveVisibleLaunch(): Promise<Report> {
     add("control-node-detached", HOSTILE_ARGS, true);
     for (let i = 1; i <= REPEAT; i++) add(`helper-${i}`, HOSTILE_ARGS);
     add("helper-tricky", TRICKY_ARGS);
+    // The real shapes of the two allowed cells (the stand-in receives them instead of the tool).
+    add("argv-claude", [...CLAUDE_NEUTRAL_ARGS, missionBrief("DEMO-137", "fr")]);
+    add("argv-codex", [...codexNeutralArgs([cwd, spaced]), missionBrief("DEMO-137", "en")]);
 
     const parent = path.join(root, "parent.mjs");
     fs.writeFileSync(parent, PARENT);
@@ -182,7 +187,8 @@ export async function proveVisibleLaunch(): Promise<Report> {
       r.expect(`${c.name}: the environment is exactly the one given`, JSON.stringify(got?.env) === JSON.stringify(Object.keys(env).sort()), JSON.stringify(got?.env));
     }
     r.log("");
-    r.log(`summary: ${visible}/${cases.length - 1} launches visible with a terminal; ${exact}/${cases.length - 1} argv exact (including % and line breaks: no console host parses the command line)`);
+    r.log(`summary: ${visible}/${cases.length - 1} launches visible with a terminal; ${exact}/${cases.length - 1} argv exact (including %, line breaks and the two allowed cells' real argv: no console host parses the command line)`);
+    r.log("limit: proved with this machine's default terminal application (above). With the classic console host (conhost) as the default, the same call is the textbook case but was NOT replayed here (the setting was not changed).");
     r.log(`result: ${r.failures.length === 0 ? "PROVED — a visible, interactive launch from the service's context, argv as a vector, no shell" : `NOT PROVED (${r.failures.length} failure(s))`}`);
   } finally {
     runPowerShell(TASK_PS, { OP: "delete", NAME: taskName }, 60_000);

@@ -37,6 +37,8 @@ export type PreparedPlan = { ok: true; card: MissionCardPlan } | { ok: false; co
 export interface MissionLauncher {
   prepare(h: MissionHandoff): Promise<PreparedPlan>;
   start(h: MissionHandoff, fingerprint: string, report: (status: "accepted" | "started" | "finished" | { failed: MissionFailureCode }) => void): Promise<void>;
+  /** Whether the session it started for this mission still runs (after a restart of the daemon). */
+  running?(link: string, mission: string): boolean;
 }
 
 /**

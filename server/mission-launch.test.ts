@@ -48,7 +48,8 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
   const git = "C:\\Program Files\\Git\\cmd\\git.exe";
   for (const f of [claude, codex, helper, git]) files.set(f, { size: 100, mtimeMs: 1_000 });
   const calls: string[][] = [];
-  const state = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
+  const state: { head: string; branchExists: boolean; top?: string; common?: string } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
+  fs.mkdirSync(path.join(folder, ".git"), { recursive: true });
   const opened: ConsoleSpec[] = [];
   const d: LaunchDeps = {
     platform: o.platform ?? "win32",
@@ -63,6 +64,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       const sub = args.filter((a) => !a.startsWith("-c") && !a.startsWith("core.") && !a.startsWith("submodule.") && !a.startsWith("protocol.") && !a.startsWith("--attr-source"));
       if (sub[0] === "--version") return { status: 0, stdout: o.gitVersion ?? "git version 2.51.2.windows.1\n" };
       if (sub[0] === "rev-parse" && sub[1] === "--is-inside-work-tree") return { status: 0, stdout: "true\n" };
+      if (sub[0] === "rev-parse" && sub[1] === "--path-format=absolute") return { status: 0, stdout: `${state.top ?? folder}\n${state.common ?? path.join(folder, ".git")}\n` };
       if (sub[0] === "rev-parse") return { status: 0, stdout: `${state.head}\n` };
       if (sub[0] === "log") return { status: 0, stdout: "Ada\t2026-12-17T10:00:00+01:00\tFirst line\n" };
       if (sub[0] === "show-ref") return { status: state.branchExists ? 0 : 1, stdout: "" };
@@ -173,10 +175,22 @@ test("an existing branch: refused branch_exists before the card", async () => {
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "branch_exists" });
 });
 
+test("the folder must be the main working tree's root: a subfolder or a linked worktree is refused `folder` (Codex's key would fail open)", async () => {
+  const m = fakeMachine();
+  fs.mkdirSync(path.join(m.root, "outer", ".git"), { recursive: true });
+  m.state.top = path.join(m.root, "outer"); // the workspace is a subfolder of another repository's work tree
+  m.state.common = path.join(m.root, "outer", ".git");
+  assert.deepEqual(await resolvePlan(handoff("codex", m.folder), m.d), { ok: false, code: "folder" });
+  m.state.top = m.folder; // a linked worktree: its common git folder is another repository's
+  assert.deepEqual(await resolvePlan(handoff("codex", m.folder), m.d), { ok: false, code: "folder" });
+  m.state.common = path.join(m.folder, ".git");
+  assert.ok((await resolvePlan(handoff("codex", m.folder), m.d)).ok);
+});
+
 test("a missing folder → folder; the cap of sessions of remote origin → busy", async () => {
   const m = fakeMachine();
   assert.deepEqual(await resolvePlan(handoff("claude", path.join(m.root, "gone")), m.d), { ok: false, code: "folder" });
-  m.d.sessions.add({ token: "a".repeat(32), pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 0 });
+  m.d.sessions.add({ token: "a".repeat(32), pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 0, cwd: "C:\\wt" });
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "busy" });
 });
 

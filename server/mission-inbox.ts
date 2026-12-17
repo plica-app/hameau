@@ -42,6 +42,11 @@ import type { CloudLink } from "./publish.ts";
 export const POLL_WAITS = { ok: MISSION_LIMITS.pollIntervalMs, response: 5 * 60_000, gone: 3600_000, error: 60_000, unauthorized: 10 * 60_000, retryAfter: 60_000, retryAfterMin: 20_000 } as const;
 /** Retries of a status post (spec, POST /v1/missions/{id}/status). */
 export const STATUS_RETRIES = [20_000, 60_000, 5 * 60_000] as const;
+/**
+ * Start works only once the card has been up this long (spec, "The card"). The Bureau also waits before
+ * enabling its button; this holds it for any other caller of the local API.
+ */
+export const START_DELAY_MS = 2_000;
 /** Invalid requests (invalid, requester, replay) on one link in 24 hours before lockout. Not settable. */
 export const INVALID_LOCKOUT = 3;
 
@@ -74,6 +79,8 @@ interface Active {
   handoff: MissionHandoff;
   /** With Francois: the offer's id. */
   offer?: string;
+  /** When this card came up (the daemon's clock). */
+  openedAt: number;
   timer?: NodeJS.Timeout;
 }
 
@@ -100,6 +107,8 @@ export class MissionInbox {
   private reserved = false;
   /** Offers accepted in Francois, still followed to their end (not cards anymore). */
   private readonly following = new Set<string>();
+  /** Sessions started before a restart, still running: `finished` once their process ends. */
+  private readonly watched = new Set<string>();
   francoisUntrusted = false;
   private timer: NodeJS.Timeout | null = null;
 
@@ -130,6 +139,12 @@ export class MissionInbox {
   /** One pass: revocations, due polls, due status posts. */
   async tick(): Promise<void> {
     this.sync();
+    for (const k of [...this.watched]) {
+      const [linkId, id] = k.split("\n") as [string, string];
+      if (this.d.launcher?.running?.(linkId, id)) continue;
+      this.watched.delete(k);
+      this.advance(linkId, id, "finished");
+    }
     const now = this.now();
     const jobs: Promise<unknown>[] = [];
     for (const link of this.d.links()) {
@@ -362,7 +377,7 @@ export class MissionInbox {
       startable: offer === undefined && !!this.d.launcher && !!plan,
       ...(plan ? { plan } : {}),
     };
-    const a: Active = { card, handoff: h, ...(offer ? { offer } : {}) };
+    const a: Active = { card, handoff: h, openedAt: this.now(), ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
     a.timer.unref();
     this.active = a;
@@ -410,6 +425,7 @@ export class MissionInbox {
   confirm(cardId: string, fp: string): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer || !this.d.launcher || !a.card.plan || a.card.plan.fingerprint !== fp) return false;
+    if (this.now() - a.openedAt < START_DELAY_MS) return false; // the card stays: Start again, a moment later
     if (this.expired(a.handoff)) {
       this.expire(cardId);
       return false;
@@ -566,6 +582,12 @@ export class MissionInbox {
       const ws = missionsOf(link).workspaces.find((w) => w.id === entry.workspace);
       if (entry.status === "accepted" && !entry.francois) {
         this.advance(linkId, entry.id, "failed", "interrupted");
+        continue;
+      }
+      // Started here before the restart: it runs on in its own window; ended meanwhile, it is finished.
+      if (entry.status === "started" && !entry.francois) {
+        if (!this.d.launcher?.running?.(linkId, entry.id)) this.advance(linkId, entry.id, "finished");
+        else this.watched.add(key(linkId, entry.id));
         continue;
       }
       if (!ws || !entry.ticket || !entry.provider) {

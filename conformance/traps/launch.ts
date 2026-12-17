@@ -24,8 +24,8 @@ export function conhostSafe(argv: string[]): boolean {
 }
 
 /**
- * How MI-7 starts a session on Windows: conhost.exe (absolute path, System32), no shell, with the tool's absolute
- * path and argv after it. conhost opens a new visible console window in the person's session and runs the command
+ * The spike's candidate (MI-6), NOT what MI-7 ships: MI-7 uses its own helper (server/windows-launch.ts, proof in
+ * visible-launch.ts). conhost.exe (absolute path, System32), no shell, with the tool's absolute path and argv after it. conhost opens a new visible console window in the person's session and runs the command
  * line it received; Node quotes each argument (MSVC rules) and the tool parses them back.
  */
 export function windowsLaunchArgv(toolExe: string, args: string[]): string[] {

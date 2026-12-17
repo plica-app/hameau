@@ -19,6 +19,8 @@ export interface MissionSession {
   ticket: string;
   provider: MissionProvider;
   startedAt: number;
+  /** The session's worktree. */
+  cwd: string;
 }
 
 export const MISSION_AGENT_PREFIX = "mission:";
@@ -87,7 +89,8 @@ function load(file: string): MissionSession[] {
         (s.pid as number) > 0 &&
         typeof s.ticket === "string" &&
         (s.provider === "claude" || s.provider === "codex" || s.provider === "grok") &&
-        typeof s.startedAt === "number",
+        typeof s.startedAt === "number" &&
+        typeof s.cwd === "string",
     );
   } catch {
     return [];

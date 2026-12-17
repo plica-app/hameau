@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
+import { CLAUDE_NEUTRAL_ARGS, codexNeutralArgs, GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
 import type { MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
@@ -113,7 +113,11 @@ for (const provider of ["claude", "codex"] as const) {
       assert.equal(opened[0]!.cwd, wt);
       assert.equal(run([git!, "rev-parse", "mission/DEMO-137"], { cwd: t.repo, env }).stdout.trim(), t.head);
       assert.equal(run([git!, "-c", "core.hooksPath=NUL", "rev-parse", "--abbrev-ref", "HEAD"], { cwd: t.repo, env }).stdout.trim(), "main", "the main working tree is untouched");
-      if (provider === "codex") assert.ok(plan.plan.argv[2]!.includes(`'${fs.realpathSync.native(wt)}' = { trust_level = "untrusted" }`), "the worktree's real path is the key");
+      if (provider === "codex") {
+        assert.ok(plan.plan.argv[2]!.includes(`'${fs.realpathSync.native(wt)}' = { trust_level = "untrusted" }`), "the worktree's real path is the key");
+        // Exactly the flags MI-6 proved (codexNeutralArgs), now that both folders exist.
+        assert.deepEqual(plan.plan.argv.slice(1, -1), codexNeutralArgs([wt, t.repo]));
+      } else assert.deepEqual(plan.plan.argv.slice(1, -1), CLAUDE_NEUTRAL_ARGS);
 
       // A second request for the same ticket: refused before any card.
       assert.deepEqual(await resolvePlan(handoff(t.repo, provider, "m-again"), d), { ok: false, code: "branch_exists" });

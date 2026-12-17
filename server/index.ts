@@ -120,7 +120,10 @@ const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => 
 // Missions without Francois (MI-7, server/mission-launch.ts): the sessions Hameau started (the cap, and the
 // "mission" origin in the hamlet), and the launcher the Bureau's card starts, Windows only (MI-6's matrix).
 const missionSessions = new MissionSessions(paths.missionsSessions());
-setMissionOrigin((id) => !!missionSessions.byAgentId(id));
+setMissionOrigin(
+  (id) => !!missionSessions.byAgentId(id),
+  () => missionSessions.running().map((s) => ({ agentId: `mission:${s.token}`, cwd: s.cwd, provider: s.provider, startedAt: s.startedAt })),
+);
 const missionLauncher =
   process.platform === "win32"
     ? new WindowsMissionLauncher(

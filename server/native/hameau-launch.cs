@@ -12,7 +12,8 @@
 // - The environment is exactly the one given (no inheritance), the working folder too.
 // - The command line is rebuilt from the vector with the MSVC rules, the ones the tools parse it with.
 // - The new process gets its own console (CREATE_NEW_CONSOLE), shown normally, no handle inherited, and
-//   leaves the service's job when the job allows it: restarting Hameau never ends a session.
+//   leaves the service's job when the job allows it, so that a restart of Hameau should not end a session
+//   (not proved: the proof covers the launch, not a restart of the service).
 //
 // Output (one line each, on stdout): `started <pid>`, then `exit <code>` when the session ends; or
 // `error <reason> <win32 code>` and exit code 2. Compiled on the machine by the C# compiler that ships with

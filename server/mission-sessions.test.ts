@@ -14,8 +14,8 @@ test("running: only sessions whose process is alive; kept across a restart in th
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hameau-ms-")), "missions-sessions.json");
   const alive = new Set([10]);
   const s = new MissionSessions(file, (pid) => alive.has(pid));
-  s.add({ token: T, pid: 10, ticket: "DEMO-1", provider: "claude", startedAt: 1 });
-  s.add({ token: "f".repeat(32), pid: 11, ticket: "DEMO-2", provider: "codex", startedAt: 2 });
+  s.add({ token: T, pid: 10, ticket: "DEMO-1", provider: "claude", startedAt: 1, cwd: "C:\\wt" });
+  s.add({ token: "f".repeat(32), pid: 11, ticket: "DEMO-2", provider: "codex", startedAt: 2, cwd: "C:\\wt" });
   assert.deepEqual(s.running().map((x) => x.pid), [10]);
   const again = new MissionSessions(file, (pid) => alive.has(pid));
   assert.deepEqual(again.running().map((x) => x.ticket), ["DEMO-1"]);
@@ -25,7 +25,7 @@ test("running: only sessions whose process is alive; kept across a restart in th
 
 test("byAgentId: only `mission:<token>` of a session Hameau started; a made-up id is nothing", () => {
   const s = new MissionSessions(null, () => true);
-  s.add({ token: T, pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 1 });
+  s.add({ token: T, pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 1, cwd: "C:\\wt" });
   assert.equal(s.byAgentId(`mission:${T}`)?.ticket, "DEMO-1");
   assert.equal(s.byAgentId(`mission:${"a".repeat(32)}`), null);
   assert.equal(s.byAgentId(T), null);
@@ -40,7 +40,7 @@ test("a damaged file is an empty list, never a crash", () => {
 
 test("the hamlet shows a session started for a mission like the others, with origin \"mission\"; any other id without", () => {
   const s = new MissionSessions(null, () => true);
-  s.add({ token: T, pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 1 });
+  s.add({ token: T, pid: 1, ticket: "DEMO-1", provider: "claude", startedAt: 1, cwd: "C:\\wt" });
   setMissionOrigin((id) => !!s.byAgentId(id));
   try {
     const now = Date.now();
@@ -52,6 +52,32 @@ test("the hamlet shows a session started for a mission like the others, with ori
     assert.equal(a?.origin, "mission");
     assert.equal(b?.origin, undefined, "HAMEAU_AGENT_ID set by hand is not a mission");
     assert.equal(a?.source, "hooks", "shown like the other sessions the hooks report");
+  } finally {
+    setMissionOrigin(() => false);
+  }
+});
+
+test("a mission session no hook reports (Codex) still shows in the hamlet, read-only, origin \"mission\", until a hook claims it", () => {
+  const s = new MissionSessions(null, () => true);
+  const cwd = path.join(os.tmpdir(), "hameau-missions", "DEMO-9-abcdef01");
+  s.add({ token: "c".repeat(32), pid: 1, ticket: "DEMO-9", provider: "codex", startedAt: 5, cwd });
+  setMissionOrigin(
+    (id) => !!s.byAgentId(id),
+    () => s.running().map((x) => ({ agentId: `mission:${x.token}`, cwd: x.cwd, provider: x.provider, startedAt: x.startedAt })),
+  );
+  try {
+    const now = Date.now();
+    const a = orphanAgents(new Set(), now).find((x) => x.id === `mission:${"c".repeat(32)}`);
+    assert.ok(a);
+    assert.equal(a.origin, "mission");
+    assert.equal(a.status, "unknown");
+    assert.deepEqual(a.caps, { prompt: false, keys: false, terminal: false, focus: false });
+    assert.match(a.place ?? "", /\(Codex\)$/);
+    // Its hooks speak (Claude Code): the hook session takes its place, no double.
+    ingestHook({ hook_event_name: "SessionStart", session_id: "33333333-3333-3333-3333-333333333333", cwd }, { agent: `mission:${"c".repeat(32)}` }, now);
+    const all = orphanAgents(new Set(), now).filter((x) => x.origin === "mission" && x.cwd === cwd);
+    assert.equal(all.length, 1);
+    assert.equal(all[0]!.sessionId, "33333333-3333-3333-3333-333333333333");
   } finally {
     setMissionOrigin(() => false);
   }

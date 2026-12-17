@@ -394,6 +394,7 @@ test("a status decided long after receipt (finished) is still posted once, not r
   const t = setup({ launcher, statusAnswer: () => answer });
   const r = req();
   await t.list(r);
+  t.clock.now += 2_000;
   assert.ok(t.inbox.confirm(t.inbox.state().card!.id, "f".repeat(64)));
   await new Promise((res) => setTimeout(res, 0));
   reports[0]!("accepted");
@@ -421,6 +422,10 @@ test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerpr
   const card = t.inbox.state().card!;
   assert.equal(card.startable, true);
   assert.equal(card.plan?.fingerprint, "1".repeat(64));
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "within 2 s of the card coming up: refused, whoever calls");
+  t.clock.now += 1_999;
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false);
+  t.clock.now += 1;
   assert.equal(t.inbox.confirm(card.id, "2".repeat(64)), false, "another fingerprint: refused, the card stays");
   assert.ok(t.inbox.state().card);
   assert.ok(t.inbox.confirm(card.id, "1".repeat(64)));
@@ -444,4 +449,36 @@ test("MI-7: a launcher whose prepare throws refuses `unsupported`, never shows a
   await t.list(r);
   assert.equal(t.inbox.state().card, null);
   assert.deepEqual(t.statusOf(r.id), ["received", "refused:unsupported"]);
+});
+
+test("MI-7: after a restart, a session started here still running sends nothing; once its process ends, `finished`", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-inbox-started-"));
+  let alive = true;
+  const launcher: MissionLauncher = {
+    prepare: async () => ({ ok: true, card: cardPlan() }),
+    start: async (_h, _fp, report) => {
+      report("accepted");
+      report("started");
+    },
+    running: () => alive,
+  };
+  const a = setup({ dir, launcher });
+  const r = req();
+  await a.list(r);
+  a.clock.now += 2_000;
+  assert.ok(a.inbox.confirm(a.inbox.state().card!.id, "f".repeat(64)));
+  await new Promise((res) => setTimeout(res, 0));
+  await a.inbox.flush();
+  assert.deepEqual(a.statusOf(r.id), ["received", "pending", "accepted", "started"]);
+  a.inbox.stop();
+
+  const b = setup({ dir, launcher });
+  b.clock.now = a.clock.now + 60_000;
+  b.inbox.run(0);
+  await b.inbox.flush();
+  assert.deepEqual(b.statusOf(r.id), [], "still running: nothing (never a status going backward)");
+  alive = false;
+  await b.inbox.tick();
+  await b.inbox.flush();
+  assert.deepEqual(b.statusOf(r.id), ["finished"]);
 });

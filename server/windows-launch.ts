@@ -93,8 +93,9 @@ export interface ConsoleSession {
 }
 
 /**
- * Starts `spec` in a new visible console through `helper`. The helper is detached (outside Node's job):
- * restarting Hameau never ends a session. Its only output is read: `started`, `exit`, `error`.
+ * Starts `spec` in a new visible console through `helper`. The helper is detached (outside Node's job), so
+ * that a restart of Hameau should not end a session (not proved). Its only output is read: `started`,
+ * `exit`, `error`.
  */
 export function openConsole(helper: string, spec: ConsoleSpec): ConsoleSession {
   const problem = consoleSpecProblem(spec);

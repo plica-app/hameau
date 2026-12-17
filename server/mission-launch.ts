@@ -71,8 +71,11 @@ export interface MissionPlan {
   sandbox: "none" | "read-only";
   neutralisation: string[];
   argv: string[];
-  /** Set (a value), removed (null); the names kept from the service's environment are listed in `kept`. */
-  env: { set: Record<string, string>; removed: string[]; kept: string[] };
+  /**
+   * The session's: set (names and values), removed, and the names kept from the service's environment.
+   * `git`: what the launcher's own git calls get (never the session).
+   */
+  env: { set: Record<string, string>; removed: string[]; kept: string[]; git: Record<string, string> };
   /** SHA-256 of the brief given to the agent (the fixed template filled with the key). */
   brief: string;
   /** The tool, the launch helper and git: path, size, modification time. */
@@ -222,6 +225,11 @@ export function userAllowRules(provider: MissionProvider, configDir: string): nu
 
 const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, max);
 
+/** The token of the session started for a mission (HAMEAU_AGENT_ID=mission:<token>): derived, so a re-resolved plan is equal. */
+export function missionSessionToken(link: string, mission: string): string {
+  return crypto.createHash("sha256").update(`session\n${link}\n${mission}`).digest("hex").slice(0, 32);
+}
+
 /** A short, deterministic name for this mission's worktree folder. */
 function worktreeName(ticket: string, link: string, mission: string): string {
   return `${ticket}-${crypto.createHash("sha256").update(`${link}\n${mission}`).digest("hex").slice(0, 8)}`;
@@ -269,6 +277,13 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const version = await d.git(gitExe, ["--version"], d.dataDir);
   if (version.status !== 0 || !gitVersionOk(version.stdout)) return { ok: false, code: "unsupported" };
   if ((await git(["rev-parse", "--is-inside-work-tree"])).stdout.trim() !== "true") return { ok: false, code: "folder" };
+  // The folder must be the main working tree's root: not a subfolder, not a linked worktree. Codex keys its
+  // trust on the exact folder, and a worktree inherits its main repository's: keying anything else fails open.
+  const where = (await git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"])).stdout.split(/\r?\n/);
+  const top = where[0] ? d.realpath(where[0]) : null;
+  const common = where[1] ? d.realpath(where[1]) : null;
+  const realFolder = d.realpath(folder);
+  if (!top || !common || !realFolder || !samePath(top, realFolder) || !samePath(common, path.join(realFolder, ".git"))) return { ok: false, code: "folder" };
   const headOut = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const head = headOut.stdout.trim();
   if (headOut.status !== 0 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, code: "head" };
@@ -307,7 +322,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   if (argv.some((a) => a.includes("\0")) || worktree.includes("\0")) return { ok: false, code: "unsupported" };
 
   // The environment: explicit. HAMEAU_AGENT_ID tells the hamlet this session is a mission's.
-  const token = crypto.createHash("sha256").update(`session\n${h.link.id}\n${h.mission}`).digest("hex").slice(0, 32);
+  const token = missionSessionToken(h.link.id, h.mission);
   const set = { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` };
   const { env, kept } = sessionEnv(d.env, h.provider, set);
   const configDir = toolConfigDir(h.provider, d.home, d.env);
@@ -330,7 +345,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     sandbox: h.provider === "claude" ? "none" : "read-only",
     neutralisation: [GIT_PROFILE, h.provider === "claude" ? CLAUDE_PROFILE : CODEX_PROFILE],
     argv,
-    env: { set, removed: [...REMOVED_ENV], kept },
+    env: { set, removed: [...REMOVED_ENV], kept, git: { ...GIT_NEUTRAL_ENV } },
     brief: crypto.createHash("sha256").update(brief).digest("hex"),
     files: files as FileId[],
   };
@@ -360,6 +375,11 @@ export class WindowsMissionLauncher implements MissionLauncher {
   private readonly d: LaunchDeps;
   constructor(d: LaunchDeps) {
     this.d = d;
+  }
+
+  running(link: string, mission: string): boolean {
+    const token = missionSessionToken(link, mission);
+    return this.d.sessions.running().some((s) => s.token === token);
   }
 
   async prepare(h: MissionHandoff): Promise<PreparedPlan> {
@@ -405,7 +425,7 @@ export class WindowsMissionLauncher implements MissionLauncher {
       return report({ failed: "launch" });
     }
     const token = plan.env.set.HAMEAU_AGENT_ID!.slice(MISSION_AGENT_PREFIX.length);
-    this.d.sessions.add({ token, pid: started.pid, ticket: plan.ticket, provider: plan.provider, startedAt: Date.now() });
+    this.d.sessions.add({ token, pid: started.pid, ticket: plan.ticket, provider: plan.provider, startedAt: Date.now(), cwd: plan.worktree });
     report("started");
     void s.ended.then((code) => {
       if (code !== null) report("finished");
@@ -463,6 +483,11 @@ function gitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k)) out[k] = v;
   return out;
+}
+
+function samePath(a: string, b: string): boolean {
+  const n = (p: string) => path.resolve(p).replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
 }
 
 function isFile(p: string): boolean {
