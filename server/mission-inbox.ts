@@ -113,7 +113,7 @@ export class MissionInbox {
   // --- Running ---------------------------------------------------------------------------------------
 
   /** Picks up what a restart left (cards, offers, statuses not acknowledged), then ticks every second. */
-  start(everyMs = 1_000): void {
+  run(everyMs = 1_000): void {
     this.resume();
     if (everyMs > 0) {
       this.timer = setInterval(() => void this.tick(), everyMs);
@@ -368,7 +368,7 @@ export class MissionInbox {
    * Start clicked on the Bureau's card (MI-7). Refused after expiry, even by a millisecond. Returns
    * whether the launcher was handed the mission.
    */
-  start(cardId: string): boolean {
+  confirm(cardId: string): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer || !this.d.launcher) return false;
     if (this.expired(a.handoff)) {
@@ -641,12 +641,29 @@ export class MissionInbox {
     return true;
   }
 
-  private flushing = false;
-  /** Posts what is due. One pass at a time. */
-  async flush(): Promise<void> {
-    if (this.flushing) return;
-    this.flushing = true;
-    try {
+  private flushRun: Promise<void> | null = null;
+  private flushAgain = false;
+  /** Posts what is due. One pass at a time; asked during a pass, another one follows it. */
+  flush(): Promise<void> {
+    if (this.flushRun) {
+      this.flushAgain = true;
+      return this.flushRun;
+    }
+    this.flushRun = (async () => {
+      try {
+        do {
+          this.flushAgain = false;
+          await this.flushOnce();
+        } while (this.flushAgain);
+      } finally {
+        this.flushRun = null;
+      }
+    })();
+    return this.flushRun;
+  }
+
+  private async flushOnce(): Promise<void> {
+    {
       const now = this.now();
       for (const [k, o] of [...this.outbox]) {
         if (o.nextAt > now) continue;
@@ -678,8 +695,6 @@ export class MissionInbox {
           this.outbox.set(k, { attempt: o.attempt + 1, nextAt: this.now() + delay });
         }
       }
-    } finally {
-      this.flushing = false;
     }
   }
 

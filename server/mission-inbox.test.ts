@@ -1,0 +1,383 @@
+// From a request on the server to a card (docs/spec/missions.md, "Validation", "Statuses", "Local caps
+// and lockout", "Redelivery and replay"). A fake server behind an injected fetch, a fake clock, a fake
+// Francois: nothing leaves the process, nothing is launched.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
+import type { MissionStatusBody } from "../shared/protocol.ts";
+import { MissionInbox, INVALID_LOCKOUT, type InboxDeps } from "./mission-inbox.ts";
+import { MissionJournal } from "./mission-journal.ts";
+import type { LinkMissions } from "./mission-links.ts";
+import type { FrancoisProbe, FrancoisRoute, MissionLauncher, OfferAnswer } from "./mission-route.ts";
+import { SeenStore } from "./mission-seen.ts";
+import type { CloudLink } from "./publish.ts";
+
+const OWNER = "u_8Hq2Lm4Np6Rt0000";
+const WS = "k3Jx9QwErTyUiOpAsDfGhJ";
+const T0 = 1_767_225_600_000;
+const tools = { claude: { installed: true, version: "1" }, codex: { installed: true, version: "1" }, grok: { installed: true, version: "1" }, francois: { installed: true, version: "1" } };
+const machine = () => ({ halted: false, limits: { sessions: 1, cardsPerHour: 6, refusals: 3 } });
+
+let n = 0;
+const mid = () => `mission${String(++n).padStart(12, "0")}`;
+const req = (o: Record<string, unknown> = {}) => ({ id: mid(), workspace: WS, ticket: "DEMO-137", provider: "claude", francois: false, createdAt: T0, requester: OWNER, ...o });
+
+interface Posted {
+  url: string;
+  body: MissionStatusBody;
+}
+
+function setup(o: { platform?: NodeJS.Platform; francois?: Partial<FrancoisRoute> & { probeAs?: FrancoisProbe }; launcher?: MissionLauncher; dir?: string; statusAnswer?: () => number } = {}) {
+  const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "hameau-inbox-"));
+  const folder = path.join(dir, "repo");
+  fs.mkdirSync(folder, { recursive: true });
+  const clock = { now: T0 };
+  const missions: LinkMissions = { on: true, consent: MISSIONS_CONSENT_VERSION, owner: OWNER, alert: null, announced: true, workspaces: [{ id: WS, path: folder, label: "API", prefixes: ["DEMO"], providers: ["claude", "codex", "grok"], francois: true }] };
+  const link: CloudLink = { id: "L1", url: "https://srv.test", token: "hmu_x", name: "Atelier", secret: "s", scope: { include: [dir], exclude: [] }, missions };
+  const links = [link];
+  const posted: Posted[] = [];
+  const inits: RequestInit[] = [];
+  let listing: string | (() => Response) = JSON.stringify({ v: 1, missions: [] });
+  const fetchFake = (async (url: URL, init: RequestInit) => {
+    inits.push(init);
+    if (init.method === "GET") return typeof listing === "function" ? listing() : new Response(listing, { status: 200 });
+    posted.push({ url: String(url), body: JSON.parse(String(init.body)) });
+    return new Response(null, { status: o.statusAnswer?.() ?? 204 });
+  }) as unknown as typeof fetch;
+  const offers: unknown[] = [];
+  const cancels: string[] = [];
+  const francois: FrancoisRoute = {
+    probe: async () => o.francois?.probeAs ?? "ok",
+    offer: o.francois?.offer ?? (async (p) => (offers.push(p), { ok: true, state: "awaitingApproval" })),
+    wait: o.francois?.wait ?? (() => new Promise<OfferAnswer>(() => {})),
+    cancel: async (id) => (cancels.push(id), { ok: true, state: "cancelled" }),
+  };
+  const changes = { n: 0, caps: 0 };
+  const store = new SeenStore(path.join(dir, "missions-seen.json"), () => clock.now);
+  const journal = new MissionJournal(path.join(dir, "missions.log"), () => clock.now);
+  const deps: InboxDeps = {
+    store,
+    journal,
+    links: () => links,
+    tools: () => tools,
+    machine,
+    fetch: fetchFake,
+    now: () => clock.now,
+    home: dir,
+    platform: o.platform ?? "win32",
+    francois,
+    launcher: o.launcher,
+    capabilitiesTick: () => changes.caps++,
+    changed: () => changes.n++,
+    lock: (id) => {
+      const l = links.find((x) => x.id === id)!;
+      (l.missions as LinkMissions).on = false;
+      (l.missions as LinkMissions).alert = "locked";
+    },
+  };
+  const inbox = new MissionInbox(deps);
+  const list = async (...items: unknown[]) => {
+    listing = JSON.stringify({ v: 1, missions: items });
+    await inbox.poll(link);
+    await inbox.flush();
+  };
+  const raw = async (body: string | (() => Response)) => {
+    listing = body;
+    await inbox.poll(link);
+    await inbox.flush();
+  };
+  const statusOf = (id: string) => posted.filter((p) => p.url.endsWith(`/v1/missions/${id}/status`)).map((p) => (p.body.status === "refused" || p.body.status === "failed" ? `${p.body.status}:${p.body.code}` : p.body.status));
+  return { dir, folder, clock, link, links, posted, inits, offers, cancels, inbox, deps, store, journal, list, raw, statusOf, changes };
+}
+
+test("a valid request: stored, a card in the Bureau, `pending` sent; no launch without MI-7", async () => {
+  const t = setup();
+  const r = req();
+  await t.list(r);
+  const card = t.inbox.state().card;
+  assert.ok(card);
+  assert.deepEqual(
+    { ticket: card.ticket, provider: card.provider, francois: card.francois, startable: card.startable, label: card.workspace.label, link: card.link, expiresAt: card.expiresAt - card.receivedAt },
+    { ticket: "DEMO-137", provider: "claude", francois: false, startable: false, label: "API", link: { id: "L1", url: "https://srv.test", name: "Atelier" }, expiresAt: 600_000 },
+  );
+  assert.notEqual(card.id, r.id, "the card's id is local, never the server's");
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending"]);
+  assert.equal(t.store.get("L1", r.id)?.status, "pending");
+  assert.equal(t.inbox.confirm(card.id), false, "no launcher: Start does nothing");
+});
+
+test("GET over https only, no redirect followed, the token as Bearer; statuses too", async () => {
+  const t = setup();
+  await t.list(req());
+  assert.ok(t.inits.length >= 2);
+  for (const i of t.inits) {
+    assert.equal(i.redirect, "error");
+    assert.equal((i.headers as Record<string, string>).authorization, "Bearer hmu_x");
+  }
+  t.link.url = "http://127.0.0.1:1";
+  const before = t.inits.length;
+  await t.inbox.poll(t.link);
+  assert.equal(t.inits.length, before, "http://, loopback included: never asked");
+});
+
+test("corpus: every hostile or wrong request is refused with a code, never a card", async () => {
+  const cases: [string, () => Record<string, unknown> | unknown, string | null, Parameters<typeof setup>[0]?][] = [
+    ["unknown field", () => req({ expiresAt: T0 + 1 }), "refused:invalid"],
+    ["prompt", () => req({ prompt: "rm -rf ~" }), "refused:invalid"],
+    ["path", () => req({ cwd: "C:\\Windows" }), "refused:invalid"],
+    ["mode", () => req({ mode: "bypassPermissions" }), "refused:invalid"],
+    ["type", () => req({ francois: "false" }), "refused:invalid"],
+    ["ticket with a newline", () => req({ ticket: "DEMO-1\nrm" }), "refused:invalid"],
+    ["ticket with markup", () => req({ ticket: "<img src=x>" }), "refused:invalid"],
+    ["tool outside the list", () => req({ provider: "bash" }), "refused:invalid"],
+    ["createdAt float", () => req({ createdAt: 1.5 }), "refused:invalid"],
+    ["missing requester", () => ({ ...req(), requester: undefined }), "refused:invalid"],
+    ["another requester", () => req({ requester: "u_someoneElse00000" }), "refused:requester"],
+    ["clock: 3 minutes ahead", () => req({ createdAt: T0 + 180_000 }), "refused:clock"],
+    ["clock: 3 minutes late", () => req({ createdAt: T0 - 180_000 }), "refused:clock"],
+    ["unknown workspace", () => req({ workspace: "AAAAAAAAAAAAAAAAAAAAAA" }), "refused:workspace"],
+    ["prefix not accepted", () => req({ ticket: "OPS-1" }), "refused:prefix"],
+    ["grok under Windows", () => req({ provider: "grok" }), "received,refused:unsupported"],
+    ["Linux without Francois", () => req(), "received,refused:unsupported", { platform: "linux" }],
+    ["macOS without Francois", () => req(), "received,refused:unsupported", { platform: "darwin" }],
+    ["Francois absent", () => req({ francois: true }), "received,refused:francois_unavailable", { francois: { probeAs: "unavailable" } }],
+    ["Francois's pipe served by someone else", () => req({ francois: true }), "received,refused:francois_untrusted", { francois: { probeAs: "untrusted" } }],
+    ["Francois refuses the folder", () => req({ francois: true }), "received,refused:folder", { francois: { offer: async () => ({ ok: false, error: "MISSION_UNKNOWN_PROJECT" }) } }],
+    ["Francois off", () => req({ francois: true }), "received,refused:francois_unavailable", { francois: { offer: async () => ({ ok: false, error: "MISSION_DISABLED" }) } }],
+  ];
+  for (const [name, make, expected, opts] of cases) {
+    const t = setup(opts);
+    const item = make() as Record<string, unknown>;
+    await t.list(JSON.parse(JSON.stringify(item)));
+    assert.equal(t.inbox.state().card, null, name);
+    assert.deepEqual(t.statusOf(item.id as string), expected ? expected.split(",") : [], name);
+    for (const p of t.posted) assert.deepEqual(Object.keys(p.body).sort(), p.body.status === "refused" || p.body.status === "failed" ? ["code", "status", "v"] : ["status", "v"], name);
+    if (name.includes("someone else")) assert.equal(t.inbox.state().francoisUntrusted, true);
+  }
+});
+
+test("corpus: an id that isn't one, and responses ignored whole, send nothing at all", async () => {
+  const t = setup();
+  await t.list(req({ id: "../../v1/admin" }), req({ id: "short" }), { ...req(), id: 12 });
+  assert.equal(t.posted.length, 0);
+  assert.equal(t.inbox.state().card, null);
+  const r = req();
+  for (const body of [
+    JSON.stringify({ v: 1, missions: [r, r, r, r, r] }),
+    JSON.stringify({ v: 2, missions: [r] }),
+    JSON.stringify({ v: 1, missions: [r], next: "x" }),
+    JSON.stringify({ v: 1, missions: [r, "x"] }),
+    `{"v":1,"missions":[${JSON.stringify(r).replace('"ticket"', '"ticket":"OPS-1","ticket"')}]}`,
+    `{"v":1,"v":1,"missions":[${JSON.stringify(r)}]}`,
+    JSON.stringify({ v: 1, missions: [r] }) + " ".repeat(5000),
+    "<html>",
+  ]) {
+    await t.raw(body);
+    assert.equal(t.posted.length, 0, body.slice(0, 60));
+    assert.equal(t.inbox.state().card, null);
+  }
+  assert.ok(t.journal.read().some((e) => e.outcome === "response"));
+  // __proto__ is an own key, refused as an unknown field, and pollutes nothing.
+  const p = req();
+  await t.raw(`{"v":1,"missions":[${JSON.stringify(p).slice(0, -1)},"__proto__":{"francois":true}}]}`);
+  assert.deepEqual(t.statusOf(p.id), ["refused:invalid"]);
+  assert.equal(({} as Record<string, unknown>).francois, undefined);
+});
+
+test("expiry counts from the local receipt, whatever createdAt says; Start after it is refused", async () => {
+  const launched: string[] = [];
+  const launcher: MissionLauncher = { prepare: async () => ({ ok: true }), start: async (h) => void launched.push(h.mission) };
+  const t = setup({ launcher });
+  const r = req({ createdAt: T0 + 110_000 }); // within the skew, "younger" than the local clock
+  await t.list(r);
+  const card = t.inbox.state().card!;
+  assert.equal(card.startable, true);
+  assert.equal(card.expiresAt, T0 + 600_000);
+  t.clock.now = T0 + 600_000;
+  assert.equal(t.inbox.confirm(card.id), false);
+  await t.inbox.flush();
+  assert.deepEqual(launched, []);
+  assert.equal(t.inbox.state().card, null);
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:expired"]);
+});
+
+test("Refuse: `refused declined`; K refusals in a row lock the link out, with the Bureau told", async () => {
+  const t = setup();
+  for (let i = 0; i < 3; i++) {
+    const r = req();
+    await t.list(r);
+    assert.ok(t.inbox.refuse(t.inbox.state().card!.id));
+    await t.inbox.flush();
+    assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:declined"]);
+  }
+  const m = t.link.missions as LinkMissions;
+  assert.equal(m.on, false);
+  assert.equal(m.alert, "locked");
+  assert.ok(t.journal.read().some((e) => e.outcome === "lockout"));
+  assert.ok(t.changes.caps > 0, "capabilities withdrawn");
+});
+
+test("one card at a time (busy), N per hour (rate); busy and rate don't count toward lockout", async () => {
+  const t = setup();
+  const a = req();
+  const b = req();
+  await t.list(a, b);
+  assert.deepEqual(t.statusOf(b.id).at(-1), "refused:busy");
+  t.inbox.refuse(t.inbox.state().card!.id);
+  t.store.setRefusals("L1", 0);
+  for (let i = 0; i < 5; i++) {
+    await t.list(req());
+    t.inbox.refuse(t.inbox.state().card!.id);
+    t.store.setRefusals("L1", 0);
+  }
+  const c = req();
+  await t.list(c);
+  assert.deepEqual(t.statusOf(c.id), ["received", "refused:rate"]);
+  assert.equal((t.link.missions as LinkMissions).on, true);
+  t.clock.now += 3600_000;
+  const d = req({ createdAt: t.clock.now });
+  await t.list(d);
+  assert.deepEqual(t.statusOf(d.id), ["received", "pending"]);
+});
+
+test("3 invalid requests in 24 hours lock the link out; clock, workspace, prefix, provider don't", async () => {
+  const t = setup();
+  await t.list(req({ createdAt: 1 }), req({ workspace: "AAAAAAAAAAAAAAAAAAAAAA" }), req({ ticket: "OPS-1" }));
+  assert.equal((t.link.missions as LinkMissions).on, true);
+  assert.ok(t.changes.caps >= 2, "capabilities sent again after workspace and prefix refusals");
+  for (let i = 0; i < INVALID_LOCKOUT - 1; i++) await t.list(req({ junk: 1 }));
+  assert.equal((t.link.missions as LinkMissions).on, true);
+  await t.list(req({ requester: "u_someoneElse00000" }));
+  assert.equal((t.link.missions as LinkMissions).alert, "locked");
+});
+
+test("after a restart, a request already seen is refused: no new card, no new check", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-inbox-restart-"));
+  const a = setup({ dir });
+  const r = req();
+  await a.list(r);
+  a.inbox.refuse(a.inbox.state().card!.id);
+  await a.inbox.flush();
+  assert.deepEqual(a.statusOf(r.id), ["received", "pending", "refused:declined"]);
+  a.inbox.stop();
+
+  // A new daemon on the same disk; the server lists it again (as a hostile one would).
+  const b = setup({ dir });
+  b.clock.now = T0 + 60_000;
+  await b.list(r);
+  assert.equal(b.inbox.state().card, null);
+  assert.deepEqual(b.statusOf(r.id), [], "acknowledged already: nothing posted (it would go backward)");
+  assert.ok(b.journal.read().some((e) => e.outcome === "replay" && e.mission === r.id));
+});
+
+test("redelivery: a status not acknowledged is posted again, nothing else; 409 ends it", async () => {
+  let answer = 500;
+  const t = setup({ statusAnswer: () => answer });
+  const r = req();
+  await t.list(r);
+  const card = t.inbox.state().card!;
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending"]);
+  // Listed again (the server never got the status): the latest status again, the same card.
+  await t.list(r);
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending", "pending"]);
+  assert.equal(t.inbox.state().card!.id, card.id);
+  // Retries with backoff (20 s, 1 min, 5 min; the repost above was one of them).
+  t.clock.now += 59_000;
+  await t.inbox.flush();
+  assert.equal(t.statusOf(r.id).length, 3);
+  t.clock.now += 1_000;
+  await t.inbox.flush();
+  assert.equal(t.statusOf(r.id).length, 4);
+  answer = 409;
+  t.clock.now += 300_000;
+  await t.inbox.flush();
+  assert.equal(t.store.get("L1", r.id)?.acked, true);
+  t.clock.now += 300_000;
+  await t.inbox.flush();
+  assert.equal(t.statusOf(r.id).length, 5, "never retried after 409");
+});
+
+test("statuses only move forward", async () => {
+  const t = setup();
+  const r = req();
+  await t.list(r);
+  t.inbox.refuse(t.inbox.state().card!.id);
+  assert.equal(t.inbox.advance("L1", r.id, "pending"), false);
+  assert.equal(t.inbox.advance("L1", r.id, "started"), false);
+  assert.equal(t.inbox.advance("L1", r.id, "refused", "expired"), false);
+  await t.inbox.flush();
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:declined"]);
+});
+
+test("missions turned off, workspace removed: the card closes, `refused revoked`; a 401: closes, nothing sent", async () => {
+  const t = setup();
+  const r = req();
+  await t.list(r);
+  (t.link.missions as LinkMissions).on = false;
+  t.inbox.sync();
+  await t.inbox.flush();
+  assert.equal(t.inbox.state().card, null);
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:revoked"]);
+
+  const u = setup();
+  const s = req();
+  await u.list(s);
+  await u.raw(() => new Response(null, { status: 401 }));
+  assert.equal(u.inbox.state().card, null);
+  assert.deepEqual(u.statusOf(s.id), ["received", "pending"]);
+});
+
+test("with Francois: one offer (its own id, the local folder, the time left), a line, no card button", async () => {
+  const t = setup();
+  const r = req({ francois: true });
+  await t.list(r);
+  const card = t.inbox.state().card!;
+  assert.equal(card.francois, true);
+  assert.equal(card.startable, false);
+  assert.equal(t.offers.length, 1);
+  const o = t.offers[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(o).sort(), ["cwd", "offerId", "provider", "ticket", "ttlMs"]);
+  assert.notEqual(o.offerId, r.id, "Francois never learns the server's id");
+  assert.equal(o.cwd, t.folder);
+  assert.equal(o.ttlMs, 600_000);
+  assert.equal(t.inbox.refuse(card.id), false, "the answer is given in Francois");
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending"]);
+});
+
+test("with Francois: its answers move the mission forward, refusals count", async () => {
+  const states: OfferAnswer[] = [
+    { ok: true, state: "accepted" },
+    { ok: true, state: "started" },
+    { ok: true, state: "finished" },
+  ];
+  const t = setup({ francois: { wait: async () => states.shift() ?? new Promise(() => {}) } });
+  const r = req({ francois: true });
+  await t.list(r);
+  await new Promise((res) => setTimeout(res, 20));
+  await t.inbox.flush();
+  assert.equal(t.inbox.state().card, null);
+  assert.equal(t.store.get("L1", r.id)?.status, "finished");
+});
+
+test("ids are per link: another link's workspace id is unknown here", async () => {
+  const t = setup();
+  const other = crypto.createHmac("sha256", "other").update("x").digest("base64url").slice(0, 22);
+  const r = req({ workspace: other });
+  await t.list(r);
+  assert.deepEqual(t.statusOf(r.id), ["refused:workspace"]);
+});
+
+test("the store can't be written: refused `store`, never a card", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.dir, "missions-seen.json"), "{damaged");
+  t.store.load();
+  const r = req();
+  await t.list(r);
+  assert.equal(t.inbox.state().card, null);
+  assert.deepEqual(t.statusOf(r.id), ["refused:store"]);
+});
