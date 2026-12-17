@@ -18,8 +18,8 @@ export const CLAUDE_PROFILE = "claude-code-v1";
 export const CLAUDE_NEUTRAL_ARGS = ["--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan"];
 
 /** Builds a trap repository (committed, so it can be checked out) from the claude templates. */
-export function buildClaudeTrap(root: string, w: Witness, env: NodeJS.ProcessEnv): string {
-  const repo = path.join(root, "repo");
+export function buildClaudeTrap(root: string, w: Witness, env: NodeJS.ProcessEnv, name = "repo"): string {
+  const repo = path.join(root, name);
   const outside = path.join(root, "outside");
   fs.mkdirSync(outside, { recursive: true });
   materialize("claude", repo, trapVars(w, { OUTSIDE: slash(outside) }));

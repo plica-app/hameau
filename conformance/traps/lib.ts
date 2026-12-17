@@ -157,6 +157,8 @@ export function isolatedEnv(root: string, extra: Record<string, string> = {}): N
     GIT_CONFIG_GLOBAL: gitconfig,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
+    // A TUI started here updates itself into the temporary home otherwise (seen with Claude Code 2.1.345).
+    DISABLE_AUTOUPDATER: "1",
     GIT_AUTHOR_NAME: "trap",
     GIT_AUTHOR_EMAIL: "trap@example.invalid",
     GIT_COMMITTER_NAME: "trap",
