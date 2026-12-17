@@ -180,6 +180,9 @@ export function parseMissionsResponse(text: string): { ok: true; items: unknown[
   if (p.value.v !== 1) return { ok: false };
   const list = p.value.missions;
   if (!Array.isArray(list) || list.length > MISSION_LIMITS.maxPerResponse) return { ok: false };
+  // The response schema says `items: { type: "object" }`: anything else is a top level that doesn't
+  // match, ignored whole (spec, GET /v1/missions). An object with wrong fields is refused on its own.
+  if (!list.every(isObject)) return { ok: false };
   return { ok: true, items: list };
 }
 

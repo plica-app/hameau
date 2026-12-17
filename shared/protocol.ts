@@ -609,8 +609,8 @@ export interface MissionRequest {
 /** GET /v1/missions → 200. More than 4 missions, or a body over 4 KiB, is ignored whole. */
 export interface MissionsResponse {
   v: 1;
-  /** @maxItems 4 */
-  missions: unknown[];
+  /** Objects, each checked alone against MissionRequest. @maxItems 4 */
+  missions: Record<string, unknown>[];
 }
 
 export const MISSION_STATUSES = ["received", "pending", "accepted", "refused", "started", "finished", "failed"] as const;

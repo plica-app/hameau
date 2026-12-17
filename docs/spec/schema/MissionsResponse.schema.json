@@ -9,7 +9,11 @@
     },
     "missions": {
       "type": "array",
-      "items": {},
+      "items": {
+        "type": "object",
+        "additionalProperties": {}
+      },
+      "description": "Objects, each checked alone against MissionRequest.",
       "maxItems": 4
     }
   },

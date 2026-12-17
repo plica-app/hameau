@@ -67,8 +67,8 @@ test("the response: v 1, at most 4 missions, nothing else, under 4 KiB; otherwis
   const body = (o: unknown) => JSON.stringify(o);
   assert.deepEqual(plain(parseMissionsResponse(body({ v: 1, missions: [ok] }))), { ok: true, items: [ok] });
   assert.deepEqual(parseMissionsResponse(body({ v: 1, missions: [] })), { ok: true, items: [] });
-  // A bad item doesn't spoil the response: it is refused on its own later.
-  assert.deepEqual(plain(parseMissionsResponse(body({ v: 1, missions: [ok, "x"] }))), { ok: true, items: [ok, "x"] });
+  // An object with bad fields doesn't spoil the response: it is refused on its own later.
+  assert.deepEqual(plain(parseMissionsResponse(body({ v: 1, missions: [ok, { id: "x" }] }))), { ok: true, items: [ok, { id: "x" }] });
   for (const bad of [
     body({ v: 2, missions: [] }),
     body({ v: 1 }),
@@ -76,6 +76,10 @@ test("the response: v 1, at most 4 missions, nothing else, under 4 KiB; otherwis
     body({ v: 1, missions: [], next: "x" }),
     body({ v: 1, missions: [ok, ok, ok, ok, ok] }),
     body([ok]),
+    // Items that aren't objects: the top level doesn't match the schema.
+    body({ v: 1, missions: [ok, "x"] }),
+    body({ v: 1, missions: [null] }),
+    body({ v: 1, missions: [[ok]] }),
     '{"v":1,"v":1,"missions":[]}',
     '{"v":1,"missions":[' + body(ok).replace('"ticket"', '"ticket":"A-1","ticket"') + "]}",
     "not json",
