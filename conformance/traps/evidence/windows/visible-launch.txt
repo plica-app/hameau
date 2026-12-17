@@ -4,10 +4,10 @@ default terminal application (HKCU\Console\%%Startup DelegationTerminal): {00000
 C# compiler: present (.NET Framework 4, part of Windows)
 
 ## 1. The shipped helper, compiled on this machine (ensureLauncher)
-PASS the helper compiles from server/native/hameau-launch.cs — hameau-launch-3b59fa861d70.exe
+PASS the helper compiles from server/native/hameau-launch.cs — hameau-launch-467b65d5cdb0.exe
 PASS the proof's window finder compiles
 
-## 2. A temporary scheduled task shaped like the service runs the parent (12 launches)
+## 2. A temporary scheduled task shaped like the service runs the parent (14 launches)
 task: InteractiveToken, LeastPrivilege, conhost.exe --headless <node> parent.mjs spec.json (unique name, deleted at the end)
 PASS the task is registered and started
 parent (the service's place): {"stdinTTY":true,"stdoutTTY":true,"windows":[]}
@@ -20,7 +20,7 @@ PASS the parent finished every launch
   "parent": {
     "name": "control-node-detached",
     "control": true,
-    "ms": 24197
+    "ms": 24509
   },
   "session": {
     "args": "(exact)",
@@ -54,7 +54,7 @@ PASS control (Node detached): no terminal and no window found — the finder doe
     "name": "helper-1",
     "started": "pid",
     "ended": 7,
-    "ms": 2347
+    "ms": 2563
   },
   "session": {
     "args": "(exact)",
@@ -92,7 +92,7 @@ PASS helper-1: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-2",
     "started": "pid",
     "ended": 7,
-    "ms": 2528
+    "ms": 2254
   },
   "session": {
     "args": "(exact)",
@@ -130,7 +130,7 @@ PASS helper-2: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-3",
     "started": "pid",
     "ended": 7,
-    "ms": 3127
+    "ms": 2301
   },
   "session": {
     "args": "(exact)",
@@ -168,7 +168,7 @@ PASS helper-3: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-4",
     "started": "pid",
     "ended": 7,
-    "ms": 3259
+    "ms": 2270
   },
   "session": {
     "args": "(exact)",
@@ -206,7 +206,7 @@ PASS helper-4: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-5",
     "started": "pid",
     "ended": 7,
-    "ms": 3381
+    "ms": 2294
   },
   "session": {
     "args": "(exact)",
@@ -244,7 +244,7 @@ PASS helper-5: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-6",
     "started": "pid",
     "ended": 7,
-    "ms": 3160
+    "ms": 2339
   },
   "session": {
     "args": "(exact)",
@@ -282,7 +282,7 @@ PASS helper-6: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-7",
     "started": "pid",
     "ended": 7,
-    "ms": 2326
+    "ms": 2303
   },
   "session": {
     "args": "(exact)",
@@ -320,7 +320,7 @@ PASS helper-7: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-8",
     "started": "pid",
     "ended": 7,
-    "ms": 2320
+    "ms": 2319
   },
   "session": {
     "args": "(exact)",
@@ -358,7 +358,7 @@ PASS helper-8: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-9",
     "started": "pid",
     "ended": 7,
-    "ms": 2429
+    "ms": 2296
   },
   "session": {
     "args": "(exact)",
@@ -396,7 +396,7 @@ PASS helper-9: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-10",
     "started": "pid",
     "ended": 7,
-    "ms": 2309
+    "ms": 2264
   },
   "session": {
     "args": "(exact)",
@@ -434,7 +434,7 @@ PASS helper-10: the environment is exactly the one given — ["SystemRoot","TEMP
     "name": "helper-tricky",
     "started": "pid",
     "ended": 7,
-    "ms": 2334
+    "ms": 2266
   },
   "session": {
     "args": "(exact)",
@@ -466,6 +466,83 @@ PASS helper-tricky: argv received exactly as sent
 PASS helper-tricky: a terminal (stdin and stdout are a TTY)
 PASS helper-tricky: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
 PASS helper-tricky: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### argv-claude
+{
+  "parent": {
+    "name": "argv-claude",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2265
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS argv-claude: started, then reported its exit code (7)
+PASS argv-claude: argv received exactly as sent
+PASS argv-claude: a terminal (stdin and stdout are a TTY)
+PASS argv-claude: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS argv-claude: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### argv-codex
+{
+  "parent": {
+    "name": "argv-codex",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2273
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS argv-codex: started, then reported its exit code (7)
+PASS argv-codex: argv received exactly as sent
+PASS argv-codex: a terminal (stdin and stdout are a TTY)
+PASS argv-codex: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS argv-codex: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
 
-summary: 11/11 launches visible with a terminal; 11/11 argv exact (including % and line breaks: no console host parses the command line)
+summary: 13/13 launches visible with a terminal; 13/13 argv exact (including %, line breaks and the two allowed cells' real argv: no console host parses the command line)
+limit: proved with this machine's default terminal application (above). With the classic console host (conhost) as the default, the same call is the textbook case but was NOT replayed here (the setting was not changed).
 result: PROVED — a visible, interactive launch from the service's context, argv as a vector, no shell

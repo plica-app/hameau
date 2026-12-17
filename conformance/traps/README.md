@@ -19,8 +19,9 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | `templates/claude-user/` | stand-in for the person's `~/.claude/settings.json` (Hameau's hooks): must keep firing |
 | `templates/codex/` | `.codex/config.toml`, `hooks.json`, `rules/`, `skills/`, `.agents/skills/` |
 | `templates/grok/` | `.grok/` (config, hooks, lsp, skills, rules), `.cursor/` (hooks, mcp) |
-| `git.ts` | the git trap (hooks via husky's `core.hooksPath` and `.git/hooks`, filter driver, LFS driver, submodule, fsmonitor, partial clone) and the `git-v1` profile |
+| `git.ts` | the git trap (hooks via husky's `core.hooksPath` and `.git/hooks`, filter driver, LFS driver, submodule, fsmonitor, partial clone); the `git-v1` profile itself lives in `server/mission-profiles.ts`, with `claude-code-v1` and `codex-v1` |
 | `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`CLAUDE_NEUTRAL_ARGS`, `codexNeutralArgs`, ...) |
+| `visible-launch.ts`, `native/find-window.cs` | MI-7: the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
 | `prove.ts` | `node conformance/traps/prove.ts <proof>\|all` |
 | `evidence/<os>/` | scrubbed outputs, committed |
 

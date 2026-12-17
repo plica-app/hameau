@@ -1,9 +1,10 @@
 # Missions: launch matrix (MI-6 spike)
 
-> **Status: study (PLIC-26), not a feature.** This document records what was proved, on which version and how to
-> replay it. It feeds invariants 6 and 7 of [missions.md](missions.md), the launcher MI-7 (Hameau, without
-> Francois) and MI-9 (Francois, remote origins). Nothing here is implemented in Hameau or Francois.
-> **The list of excluded cells waits for Antoine's validation.**
+> **Status: study (PLIC-26), completed by MI-7 (PLIC-27).** This document records what was proved, on which version
+> and how to replay it. It feeds invariants 6 and 7 of [missions.md](missions.md), the launcher MI-7 (Hameau, without
+> Francois, implemented in `server/mission-launch.ts`) and MI-9 (Francois, remote origins).
+> **Antoine's decision:** without Francois, Claude Code and Codex read-only stay in V1 on Windows; Grok is excluded
+> on Windows; macOS and Linux are excluded until there is proof. MI-7 proved the visible launch section 6 asked for.
 
 ## Résumé en français
 
@@ -37,20 +38,25 @@ Ce qui est prouvé, sur une machine Windows 11 :
   l'approbation du dépôt principal, ce qui recharge les hooks et serveurs MCP du dépôt (`.grok/`, mais aussi
   `.claude/` et `.cursor/`). Aucune option ne force « non approuvé ». Un clone partagé (`git clone --shared`)
   n'hérite pas.
-- **Lancement Windows sans François : non prouvé.** Le service Hameau tourne sous `conhost --headless`. Le mode
-  détaché de Node ne donne aucune console ; `conhost.exe <outil> <args>` garde l'argv intact (`;`, `&`, `|`, `"`,
-  `^`, vide, espaces, unicode) et donne un vrai terminal quand le parent a une console visible, mais depuis le
-  contexte du service il ne démarre la session qu'une fois sur deux, et jamais dans une fenêtre trouvée visible.
-  conhost **développe aussi `%VAR%`**. Il faut à MI-7 un mécanisme qui force une fenêtre visible (par exemple un
-  petit lanceur natif `CreateProcessW` + `CREATE_NEW_CONSOLE` + `SW_SHOWNORMAL`) et sa preuve.
+- **Lancement Windows sans François : prouvé par MI-7** avec un petit lanceur natif (`server/native/hameau-launch.cs`,
+  compilé sur la machine par le compilateur C# livré avec Windows : aucun binaire dans le dépôt) qui appelle
+  `CreateProcessW` avec `CREATE_NEW_CONSOLE` et `SW_SHOWNORMAL`, le programme par chemin absolu, l'argv en vecteur
+  et un environnement explicite. Depuis une vraie tâche planifiée du même type que le service (`conhost --headless`),
+  13 lancements sur 13 : fenêtre visible, terminal, argv exact (`%VAR%`, sauts de ligne et les argv réels des deux
+  cases compris : aucun hôte de console ne relit la ligne de commande), environnement exactement celui donné
+  ([visible-launch.txt](../../conformance/traps/evidence/windows/visible-launch.txt)). Limite : prouvé avec
+  Windows Terminal comme application de terminal par défaut ; avec l'hôte de console classique, non rejoué. Ce qu'en
+  disait le spike (`conhost.exe <outil> <args>` : une fois sur deux, jamais visible, `%VAR%` développé) reste vrai
+  et n'est plus utilisé.
 - **Codex, forme du chemin** : l'entrée « untrusted » ne prend que la forme exacte du chemin (séparateurs natifs,
   lettre de lecteur majuscule, sans séparateur final) ; toute autre forme **échoue en ouvert** (la confiance reste).
 
-Décision proposée (à valider par Antoine) : **sans François, tout est exclu en V1** tant qu'un lancement visible
-n'est pas prouvé sous Windows et qu'aucune preuve n'existe sous macOS et Linux. La neutralisation, elle, est
-prouvée sous Windows pour Claude Code (modes print et interactif) et Codex (exec, en-tête de la TUI) : **avec
-François** (MI-8, MI-9), Claude Code et Codex en lecture seule sous Windows sont **autorisés sous réserve** que
-MI-9 applique ces profils, et Grok sous Windows est **exclu**.
+Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
+Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est
+prouvée sous Windows pour Claude Code (modes print et interactif) et Codex (exec, en-tête de la TUI) ; l'invite de
+confiance de la TUI de Codex **une fois connectée** reste non prouvée (il faut un compte). **Avec François**
+(MI-8, MI-9), Claude Code et Codex en lecture seule sous Windows sont **autorisés sous réserve** que MI-9 applique
+ces profils, et Grok sous Windows est **exclu**.
 
 The rest of this document is in English, like the other protocol specs.
 
@@ -96,8 +102,8 @@ template holding the ticket key; the working directory is `<wt>`. Two statuses p
 
 | Tool × OS | Exact argv (program by absolute path) | Neutralisation (profile id) | Sandbox | Without Francois | With Francois |
 |---|---|---|---|---|---|
-| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | `claude-code-v1`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept. **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Exclu en V1**: no visible launch proved ([6](#6-interactive-session-without-francois)) | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
-| **Codex × Windows** | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Exclu en V1**: no visible launch proved | **Autorisé sous réserve**, read-only: MI-9 must apply the override on `app-server` and prove it |
+| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | `claude-code-v1`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept. **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
+| **Codex × Windows** | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Autorisé (MI-7, Antoine's decision), read-only**, with two limits stated: the network is not blocked (said on the card), and the signed-in TUI's trust prompt for an explicitly untrusted folder is **not proved** (needs an account) | **Autorisé sous réserve**, read-only: MI-9 must apply the override on `app-server` and prove it |
 | **Grok × Windows** | none | cannot be met: no flag forces a folder untrusted, a worktree inherits trust ([grok.txt](../../conformance/traps/evidence/windows/grok.txt)) | **None**: "this build has no sandbox enforcement for this platform" | **Exclu en V1** | **Exclu en V1** |
 | **Claude Code × Linux** | `<abs>/claude --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | same flags expected; not proved | not applicable (plan) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
 | **Codex × Linux** | as Windows, POSIX paths | not proved | Landlock/seccomp per Codex; not proved | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
@@ -107,7 +113,8 @@ template holding the ticket key; the working directory is `<wt>`. Two statuses p
 | **Grok × macOS** | as Linux | not proved | Seatbelt per the Grok guide; **network blocking is a no-op on macOS** (Grok guide) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
 
 Git, all tools and OS: profile `git-v1` ([5](#5-git-without-execution)), proved on Windows
-([git.txt](../../conformance/traps/evidence/windows/git.txt)). macOS and Linux also need a terminal that takes an
+([git.txt](../../conformance/traps/evidence/windows/git.txt)), and with MI-7's own git calls
+(`conformance/mission-launch.test.ts`: the trap's `post-checkout` fires in the control arm, nothing in the launcher's). macOS and Linux also need a terminal that takes an
 argv without a shell ([6](#6-interactive-session-without-francois)): until one is proved there, those cells stay
 excluded even for Claude Code.
 
@@ -279,10 +286,28 @@ title:
 | `cmd /c`, `start`, PowerShell `Start-Process`, `.cmd`/`.bat` | shell parsing | forbidden; Node itself refuses to spawn a `.cmd` without a shell (`EINVAL`, proved) |
 
 Node can only ask for `SW_HIDE` or `SW_SHOWDEFAULT`, and the latter inherits the hidden show state of the
-service's chain. **No safe visible launch from the service is proved on Windows.** Candidates for MI-7, each to be
-proved: a small native launcher that calls `CreateProcessW` with `CREATE_NEW_CONSOLE` and `STARTUPINFO`
-`SW_SHOWNORMAL` and the argv as a vector; or the Bureau (a browser page) handing the launch to a process that
-runs in the person's visible session.
+service's chain.
+
+**MI-7: proved.** A helper (`server/native/hameau-launch.cs`) calls `CreateProcessW` with `lpApplicationName` = the
+absolute `.exe`, `CREATE_NEW_CONSOLE`, `STARTUPINFO` `STARTF_USESHOWWINDOW` + `SW_SHOWNORMAL`, no inherited
+handle, an explicit environment block, and leaves the service's job when allowed. It takes every value in base64,
+refuses anything but an existing regular `.exe` (CreateProcessW would hand a `.cmd` or `.bat` to cmd.exe), and
+rebuilds the command line from the vector with the MSVC rules. It is compiled on the machine, once, from that source
+only, by the C# compiler of .NET Framework 4 that ships with Windows
+(`%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`), into Hameau's private folder, under a name that
+holds the source's hash; no binary is in the repository. Node starts it detached, by absolute path, without a shell,
+and reads only `started <pid>` / `exit <code>` / `error <reason>`.
+
+| How | Result | Verdict |
+|---|---|---|
+| The helper, from a temporary scheduled task shaped like the service (InteractiveToken, least privilege, `conhost --headless` → node → the shipped `openConsole`) ([visible-launch.txt](../../conformance/traps/evidence/windows/visible-launch.txt)) | 13/13 launches: a visible window (not minimised, not cloaked) shows the session, stdin and stdout are a TTY, argv exact including `%PATH%`, `%%`, CR, LF, tab and the real argv of both cells, environment exactly the one given, exit code reported | **proved** |
+| Control arm: Node's detached spawn from the same parent | no TTY, no window: the window finder does say no | control |
+
+Limits, stated: the machine's default terminal application was "let Windows decide" (Windows Terminal hosted the
+window); with the classic console host as the default, the call is the textbook case but was **not replayed**.
+That a restart of the Hameau service leaves a running session alone (the helper is detached and leaves the job) is
+**not proved**. `%` in an argument is **no longer refused**: no console host parses the command line any more
+(open question 4).
 
 **Binary resolution**, absolute and known, never a shim:
 
@@ -293,7 +318,9 @@ runs in the person's visible session.
 | Grok | `%GROK_HOME%\bin\grok.exe` (default `%USERPROFILE%\.grok\bin`) | `grok` on PATH is `grok.cmd` → node → bootstrap → this file |
 
 The launcher records the resolved path in the plan's `argv[1]`; the fingerprint covers it. Each path must be a
-regular `.exe` file owned by the person (not resolved through PATH at launch time). Claude Code's TUI updates
+regular `.exe` file owned by the person (not resolved through PATH at launch time). MI-7 checks a regular `.exe`
+(its real path; a link is followed once, as Codex's `current` is one) at a known path inside the person's profile;
+it does **not** read the file's owner (that takes PowerShell, half a second): see the report of MI-7. Claude Code's TUI updates
 itself in the background ("Update installed · Restart to update" was seen): the binary on disk can change between
 card and launch; the re-resolution of step 4 of the fingerprint catches a different path, not a different file
 at the same path. Recording the file's size and modification time in the plan would.
@@ -310,6 +337,9 @@ a shell:
 
 ## What MI-7 must apply
 
+Applied in `server/mission-launch.ts` (profiles in `server/mission-profiles.ts`, which the trap kit imports, so
+the proofs run on the shipped values; launch helper in `server/windows-launch.ts`).
+
 - Git: profile `git-v1` exactly. Proved with git 2.51.2; refuse an older git unless the same proof passes with it
   (`--attr-source` and `GIT_NO_LAZY_FETCH` are recent).
 - Claude Code: the matrix's argv; never `--safe-mode`, `--bare`, `--restricted`, `disableAllHooks` (they lose
@@ -317,7 +347,7 @@ a shell:
 - Codex: both folders explicitly untrusted, with `codexProjectKey()`, read-only, on-request. Test with an account
   that the TUI doesn't offer to trust an explicitly untrusted folder, or that accepting doesn't load `.codex/`.
 - Grok: `unsupported` on Windows.
-- Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`.
+- Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`. **Done** (the helper; conhost isn't involved, so only NUL is refused).
 - Plan fields: `neutralisation` = `["git-v1", "claude-code-v1"]` (or `codex-v1`), `argv` as above, `env` = the
   git variables plus removed `GROK_FOLDER_TRUST`.
 - Card: add "your git filters apply" (R4 class) and, for Codex on Windows, "network is not blocked".
@@ -352,7 +382,8 @@ node conformance/traps/prove.ts codex          # Q1, Q2, Q4
 TRAPS_PTY_DIR=<dir> node conformance/traps/prove.ts codex-tty    # Codex TUI header by trust state
 node conformance/traps/prove.ts grok           # Q1, Q2, Q4
 node conformance/traps/prove.ts session-git    # git run by the tools at start
-node conformance/traps/prove.ts launch         # Q6 (Windows)
+node conformance/traps/prove.ts launch         # Q6 (Windows), the spike's candidates
+node conformance/traps/prove.ts visible-launch # Q6 (Windows), MI-7's helper from a scheduled task like the service's
 node conformance/traps/prove.ts all
 ```
 
@@ -366,19 +397,20 @@ login (`XAI_API_KEY` refused when fake).
 
 Decisions for Antoine:
 
-1. **Validate the exclusions**: everything without Francois (no visible launch proved on Windows, nothing proved
-   on macOS and Linux); with Francois, Grok on Windows and every macOS and Linux cell. (Acceptance criterion.)
+1. **Validate the exclusions**: decided. Without Francois, Claude Code and Codex read-only on Windows are in V1
+   (MI-7); Grok on Windows and every macOS and Linux cell are excluded, with or without Francois.
 2. **Codex write mode on Windows**: filesystem enforced, network not, `%TEMP%` writable. Proposed: the card never
    offers write mode for remote sessions on Windows in V1.
 3. **Grok and worktrees**: a linked worktree inherits trust; a `git clone --shared` doesn't. missions.md says
    "worktree". Proposed: keep worktrees for V1 (Grok is excluded anyway); revisit with a shared clone when a Grok
    sandbox is proved.
-4. **`%` in paths**: a workspace path holding `%` can't be launched on Windows if conhost is used (`unsupported`).
-   Proposed: accept.
+4. **`%` in paths**: moot with MI-7's helper (no console host parses the command line; `%` proved intact). A path
+   holding `'` still can't be a Codex key (TOML literal): `unsupported`.
 5. **The person's git filters at session start** (git-lfs, git-crypt, any driver of their config, selected by the
    repository's `.gitattributes`): proposed to accept as a residual risk of the R4 class and say it on the card.
-6. **A native launcher for Windows** (MI-7): accept a small compiled helper in Hameau, or keep missions without
-   Francois off on Windows.
+6. **A native launcher for Windows** (MI-7): default applied, a small helper **compiled on the machine** from its
+   source by Windows' own C# compiler (no binary in the repository, Node-only install kept). Without that compiler,
+   missions without Francois are `unsupported`. To confirm.
 
 Open questions of [missions.md](missions.md) this spike depends on: **6, branch name** — default applied,
 `mission/<KEY>`, refused when it exists (`missionBranch()` in `conformance/traps/git.ts`, one place).

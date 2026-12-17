@@ -25,6 +25,16 @@ see [docs/spec/README.md](docs/spec/README.md).
   Bureau (Refuse only for now), or an offer to Francois after checking that its pipe or socket is served by your own
   account; Hameau never starts Francois. A private journal (`missions.log`) and a fixed-text notification. Nothing
   is launched yet (MI-7).
+- Missions without Francois, Windows ([spec](docs/spec/missions.md), [matrix](docs/spec/missions-launch-matrix.md),
+  MI-7): the Bureau's card shows the plan resolved on the machine (commit, branch `mission/<KEY>`, worktree in
+  `~/hameau-missions`, program, account, read-only mode, exact command, fixed first message, your allow rules and git
+  filters, Codex's open network) and Start (a click, after 2 seconds) sends its fingerprint; the plan is resolved again
+  just before the launch, and any difference is `failed changed`. git runs with the `git-v1` profile, the tools with
+  `claude-code-v1` or `codex-v1`, from a closed list (Claude Code and Codex; Grok, macOS and Linux refused
+  `unsupported`). The session opens in a new visible console through a small helper compiled on the machine by
+  Windows' own C# compiler (no binary in the repository), argv as a vector, explicit environment, and shows in the
+  hamlet with the origin `mission`. Proofs: `node conformance/traps/prove.ts visible-launch`, and MI-6's trap
+  repository against the shipped launcher in `npm run conformance`.
 
 - Protocol 1.1 (declarations and local API): sessions with a host application (`HAMEAU_HOST`), and the Windows
   transport, a named pipe with a mutual proof.
