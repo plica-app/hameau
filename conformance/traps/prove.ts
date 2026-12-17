@@ -8,12 +8,14 @@
 // `npm run conformance`: it runs the real CLIs, some of which need a login (see each proof).
 
 import { proveClaude } from "./claude.ts";
+import { proveCodex } from "./codex.ts";
 import { proveGit } from "./git.ts";
 import type { Report } from "./lib.ts";
 
 const PROOFS: Record<string, () => Report | Promise<Report>> = {
   git: proveGit,
   claude: proveClaude,
+  codex: proveCodex,
 };
 
 const which = process.argv[2] ?? "all";

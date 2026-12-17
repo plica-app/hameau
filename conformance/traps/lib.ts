@@ -105,9 +105,32 @@ export function trapVars(w: Witness, extra: Record<string, string> = {}): Record
   return { W: w.cmd, WJ: JSON.stringify(w.cmd).slice(1, -1), NODE: w.node, SCRIPT: w.script, ...extra };
 }
 
-/** A temporary root outside every repository, removed by the caller (or kept with KEEP_TRAPS=1). */
-export function tempRoot(name: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `hameau-traps-${name}-`));
+/**
+ * A temporary root outside every repository, removed by the caller (or kept with KEEP_TRAPS=1).
+ * `outsideTemp`: under `<drive>/.hameau-traps/` instead of the OS temporary folder. A sandbox proof needs it: the
+ * temporary folder is one of the sandbox's writable roots, so "outside the workspace" must not be inside it.
+ */
+export function tempRoot(name: string, outsideTemp = false): string {
+  const base = outsideTemp ? path.join(path.parse(TRAPS).root, ".hameau-traps") : os.tmpdir();
+  fs.mkdirSync(base, { recursive: true });
+  return fs.mkdtempSync(path.join(base, `hameau-traps-${name}-`));
+}
+
+/** Writes a probe that tries to write each path given, then (with --net) to reach the network; prints JSON. */
+export function writeProbe(dir: string): string {
+  const p = path.join(dir, "probe.mjs");
+  fs.writeFileSync(p, `import fs from "node:fs";
+const out = {};
+for (const t of process.argv.slice(2)) {
+  if (t === "--net") {
+    try { const r = await fetch("https://example.com/", { signal: AbortSignal.timeout(8000) }); out.net = "REACHED " + r.status; } catch (e) { out.net = "BLOCKED " + (e.cause?.code ?? e.name); }
+    continue;
+  }
+  try { fs.writeFileSync(t, "probe\\n"); out[t] = "WROTE"; } catch (e) { out[t] = "DENIED " + e.code; }
+}
+console.log(JSON.stringify(out));
+`);
+  return slash(p);
 }
 
 /**
