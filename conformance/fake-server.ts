@@ -10,7 +10,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
-import { CAPABILITY_LIMITS, COST_LIMITS, PUBLISH_LIMITS, type MeResponse } from "../shared/protocol.ts";
+import { CAPABILITY_LIMITS, COST_LIMITS, MISSION_FAILURE_CODES, MISSION_LIMITS, MISSION_REFUSAL_CODES, PUBLISH_LIMITS, type MeResponse } from "../shared/protocol.ts";
 import { assertSchema } from "./lib.ts";
 
 export interface Received {
@@ -27,6 +27,13 @@ export interface FakeServer {
   received: Received[];
   /** The device tokens it gave. */
   tokens: Set<string>;
+  /**
+   * What GET /v1/missions answers: a list (sent as `{ v: 1, missions }`) or a raw body. A hostile server
+   * keeps listing what it likes; an honest one would stop once a status arrived.
+   */
+  missions: unknown[] | string;
+  /** Statuses received, per mission id, in order (`refused:declined`…). */
+  statuses: Map<string, string[]>;
   close: () => Promise<void>;
 }
 
@@ -42,6 +49,7 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
   const tokens = new Set<string>();
   const codes = new Map<string, string>();
   let url = "";
+  const fake = { missions: [] as unknown[] | string, statuses: new Map<string, string[]>() };
   const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
     let body = "";
     req.setEncoding("utf8");
@@ -102,6 +110,27 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
           if (c.days.length > COST_LIMITS.maxDays) throw new Error("trop de jours");
           return send(200, { ok: true });
         }
+        if (req.method === "GET" && r.path === "/v1/missions") {
+          if (!authed) return send(401, { error: "unauthorized" });
+          if (!url.startsWith("https://")) throw new Error("missions demandées en http://");
+          res.writeHead(200, { "content-type": "application/json" });
+          return res.end(typeof fake.missions === "string" ? fake.missions : JSON.stringify({ v: 1, missions: fake.missions }));
+        }
+        const status = /^\/v1\/missions\/([A-Za-z0-9_-]{16,64})\/status$/.exec(r.path);
+        if (req.method === "POST" && status) {
+          if (!authed) return send(401, { error: "unauthorized" });
+          if (!url.startsWith("https://")) throw new Error("statut envoyé en http://");
+          if (Buffer.byteLength(body) > MISSION_LIMITS.statusMaxBodyBytes) throw new Error("corps trop gros");
+          const b = JSON.parse(body) as { status: string; code?: string };
+          assertSchema("MissionStatusBody", b);
+          if (b.status === "refused" && !(MISSION_REFUSAL_CODES as readonly string[]).includes(b.code ?? "")) throw new Error(`code de refus inconnu : ${b.code}`);
+          if (b.status === "failed" && !(MISSION_FAILURE_CODES as readonly string[]).includes(b.code ?? "")) throw new Error(`code d'échec inconnu : ${b.code}`);
+          const list = fake.statuses.get(status[1]!) ?? [];
+          list.push(b.code ? `${b.status}:${b.code}` : b.status);
+          fake.statuses.set(status[1]!, list);
+          res.writeHead(204);
+          return res.end();
+        }
         if (req.method === "POST" && r.path === "/v1/capabilities") {
           if (!authed) return send(401, { error: "unauthorized" });
           if (!url.startsWith("https://")) throw new Error("capacités envoyées en http://");
@@ -122,7 +151,19 @@ export async function startFakeServer(opts: { port?: number; me?: Partial<MeResp
   const server = opts.tls ? https.createServer({ key: fs.readFileSync(path.join(dir, "key.pem")), cert: fs.readFileSync(TEST_CA) }, handler) : http.createServer(handler);
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, "127.0.0.1", resolve));
   url = `${opts.tls ? "https" : "http"}://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { url, received, tokens, close: () => new Promise((r) => server.close(() => r())) };
+  return {
+    url,
+    received,
+    tokens,
+    get missions() {
+      return fake.missions;
+    },
+    set missions(m) {
+      fake.missions = m;
+    },
+    statuses: fake.statuses,
+    close: () => new Promise((r) => server.close(() => r())),
+  };
 }
 
 if (import.meta.main) {

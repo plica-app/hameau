@@ -63,10 +63,11 @@ export function addressProblem(given: string, windows = process.platform === "wi
 }
 
 /** The daemon under test: the one given by HAMEAU_CONFORMANCE_SOCKET, or this repository's. */
-export async function startDaemon(extra: Record<string, string> = {}): Promise<Daemon> {
+/** `opts.home`: start in that home again (a restart), and leave it in place when stopped. */
+export async function startDaemon(extra: Record<string, string> = {}, opts: { home?: string } = {}): Promise<Daemon> {
   const given = process.env.HAMEAU_CONFORMANCE_SOCKET;
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-"));
-  const clean = () => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  const home = opts.home ?? fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-"));
+  const clean = () => (opts.home ? undefined : fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
   if (given) {
     const problem = addressProblem(given);
     if (problem) {

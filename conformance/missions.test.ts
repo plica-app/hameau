@@ -89,7 +89,9 @@ test("turned on, on the machine: the capabilities fit the strict schema and hold
   const body = JSON.parse(sent.body) as { workspaces: { label: string; prefixes: string[]; providers: string[]; francois: boolean }[] };
   assert.deepEqual(body.workspaces.map((w) => [w.label, w.prefixes, w.providers, w.francois]), [["Workspace 1", ["DEMO"], ["claude"], false]]);
   for (const secret of [tmp, folder(), "Client-Secret-Corp", "payments-api", d.home, "\\\\", "/"]) assert.ok(!sent.body.includes(secret), secret);
-  assert.ok(!srv.received.some((r) => r.path.startsWith("/v1/missions")), "MI-4 never asks for missions");
+  // Missions on: the daemon asks for requests (MI-5), over https:// only, with the device token.
+  const asked = await until("asked for missions", () => srv.received.find((r) => r.path === "/v1/missions"), 20_000);
+  assert.equal(asked.auth, `Bearer ${TOKEN}`);
 
   const off = await request(d, "POST", "/api/action", { action: "missions_disable", link: "k1Link" });
   assert.equal(off.status, 200, off.text);
