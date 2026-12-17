@@ -99,10 +99,17 @@ A desktop app or a native cockpit talks to the daemon over the socket only, neve
 ## What leaves your machine
 
 - **Nothing, unless you link the machine to a team server.** Then only the thin snapshot described in [Team server](team-server.md#what-is-published), for the folders you chose. Hameau knows no server by default.
+- **If you turn missions on** (specified, not released yet, off by default): for each folder you allowed, a label you choose, ticket prefixes and tools, and a status code for each request. See [Missions](#missions).
 - **Real weather, if you turn it on.** Your coordinates, rounded to about 1 km, go to [Open-Meteo](https://open-meteo.com) every 15 minutes. It is off by default and only asks for your position when you click "📍 weather".
 - **No telemetry.** Hameau sends no usage data, no crash report, no analytics, anywhere.
 
 The interface language, your declarations, your mission boards and your first names stay on the machine.
+
+## Missions
+
+Specified in [the missions spec](../spec/missions.md), not released yet, and off by default. With missions on, a team server may ask your own machine to start an agent session on a Jira ticket. Hameau pulls those requests over HTTPS; nothing new listens. A request carries no text, path, mode or argument, and nothing starts until you confirm, on the machine, a card built from local data; what starts is exactly what the card showed, read-only, with the repository's hooks, settings and MCP servers disabled.
+
+Starting an agent runs code on your machine, and this doesn't remove every risk: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent, a compromised server can propose a plausible launch that you accept, a Codex or Grok session you widen to writing runs what its sandbox allows, and your own allow rules in `~/.claude` apply. See the spec's [residual risks](../spec/missions.md#residual-risks).
 
 ## Report a vulnerability
 

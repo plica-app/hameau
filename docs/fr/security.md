@@ -90,8 +90,15 @@ Un programme malveillant qui tourne **sous ton compte** (il peut se connecter au
 ## Ce qui quitte la machine
 
 - **Rien, sans liaison.** Hameau ne connaît aucun serveur par défaut. Une fois relié à un serveur d'équipe que tu choisis, il publie un instantané réduit, seulement pour les dossiers que tu as donnés : voir [Serveur d'équipe](team-server.md#ce-qui-est-publié).
+- **Si tu actives les missions** (spécifiées, pas encore publiées, désactivées par défaut) : pour chaque dossier autorisé, un libellé que tu choisis, des préfixes de tickets et des outils, et un statut codé pour chaque demande. Voir [Missions](#missions).
 - **La météo, si tu l'actives.** Au clic sur « 📍 météo », des coordonnées arrondies à ~1 km partent vers [Open-Meteo](https://open-meteo.com), toutes les 15 minutes. Rien d'autre. Un nouveau clic coupe et oublie la position.
 - **Aucune télémétrie.** Hameau n'envoie ni statistiques, ni rapports de plantage, ni rien sur son usage.
+
+## Missions
+
+Spécifiées dans [la spec des missions](../spec/missions.md), pas encore publiées, et désactivées par défaut. Missions activées, un serveur d'équipe peut demander à ta propre machine de démarrer une session d'agent sur un ticket Jira. Hameau va chercher ces demandes en HTTPS ; rien de nouveau n'écoute. Une demande ne porte ni texte, ni chemin, ni mode, ni argument, et rien ne démarre avant que tu confirmes, sur la machine, une carte construite à partir de données locales ; ce qui démarre est exactement ce que la carte a montré, en lecture seule, avec les hooks, réglages et serveurs MCP du dépôt désactivés.
+
+Démarrer un agent, c'est exécuter du code sur ta machine, et cela n'élimine pas tous les risques : le texte d'un ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent encore orienter l'agent, un serveur compromis peut proposer un lancement plausible que tu acceptes, une session Codex ou Grok élargie à l'écriture exécute ce que son sandbox autorise, et tes propres règles « autoriser » de `~/.claude` s'appliquent. Voir les [risques résiduels](../spec/missions.md#residual-risks) de la spec.
 
 ## Pour une app native
 

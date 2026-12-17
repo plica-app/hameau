@@ -30,6 +30,8 @@ Pour chaque agent des dossiers choisis : son prénom, son statut, s'il est orche
 
 **Jamais** les titres de missions, chemins, dépôts, branches, messages, prompts ni sorties de terminal. Les identifiants sont remplacés par un HMAC dont le secret ne quitte pas la machine, différent pour chaque liaison ; le nom d'équipe aussi. La langue de l'interface n'est jamais envoyée.
 
+Par défaut, le serveur ne renvoie rien qui pilote ta machine : il répond, et `GET /v1/me` dit ce qu'il accepte. La seule exception, les [missions](#missions), reste coupée tant que tu ne l'actives pas, sur la machine.
+
 ## Portée par dossiers
 
 Une machine peut être reliée à plusieurs serveurs (celui de ta boîte, le tien…). Chacun ne reçoit que les agents qui travaillent dans **les dossiers que tu lui as donnés** : un dossier couvre ses sous-dossiers, on peut en exclure. Rien n'est publié tant qu'aucun dossier n'est choisi. La règle est dans [`shared/scope.ts`](../../shared/scope.ts), sans dépendance, pour être réutilisée ailleurs.
@@ -54,6 +56,25 @@ Les prix sont dans [`server/prices.ts`](../../server/prices.ts) (datés, source 
 Le temps actif est défini dans [`server/costs.ts`](../../server/costs.ts) : les moments où un agent travaillait (ses réponses et le retour de ses outils, 5 minutes au plus par silence), jamais l'attente d'une personne, y compris le travail des sous-agents (leurs propres transcripts). Deux agents en même temps sur un ticket comptent une fois sur une machine, et les machines s'additionnent.
 
 Les clés déjà envoyées sont gardées dans `~/.config/hameau/costs-sent.json` (`0600`, clés et jours seulement) pour retirer, par des zéros, ce que le serveur ne doit plus garder : dossiers ou préfixes réduits, option coupée, liaison oubliée.
+
+## Missions
+
+**Spécifiées, pas encore publiées. Désactivées par défaut**, par serveur et par dossier, et toi seul peux les activer, sur ta machine. Le contrat est dans [la spec des missions](../spec/missions.md).
+
+Missions activées, le serveur d'équipe peut demander à **ta propre machine** de démarrer une session d'agent (Claude Code, Codex ou Grok) sur un ticket Jira, avec ou sans François. Ce qu'il peut envoyer est fermé : une clé de ticket, un outil, l'identifiant d'un des dossiers que tu as autorisés, François oui ou non. Jamais de prompt, de chemin, de branche, de mode de permission ni d'argument. Hameau va chercher ces demandes lui-même : rien de nouveau n'écoute sur ta machine.
+
+Rien ne démarre avant que tu confirmes, sur la machine, une carte qui montre le ticket, le dossier, le commit, l'outil, le compte et le mode, tous lus en local. Ce qui démarre est exactement ce que la carte a montré. La session démarre en lecture seule, avec les hooks git, les réglages, les hooks et les serveurs MCP du dépôt désactivés ; c'est toi qui élargis ensuite, dans la session.
+
+Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé que tu choisis (jamais son chemin ni son nom), les préfixes de tickets acceptés et les outils disponibles ; et pour chaque demande, un statut codé (reçue, refusée, démarrée…).
+
+Démarrer un agent, c'est exécuter du code sur ta machine, et des risques demeurent :
+
+- le texte du ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent orienter l'agent, dans ce que la lecture seule permet ;
+- un serveur compromis peut proposer un lancement plausible : lis la carte avant de cliquer ;
+- une fois une session Codex ou Grok élargie à l'écriture, elle exécute sans demander ce que son sandbox autorise ;
+- tes propres règles « autoriser » de `~/.claude` s'appliquent toujours.
+
+Le détail est dans les [risques résiduels](../spec/missions.md#residual-risks) de la spec.
 
 ## Nom du bâtiment
 

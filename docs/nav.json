@@ -9,5 +9,5 @@
     { "section": "Use", "pages": ["bureau", "declare", "francois", "team-server"] },
     { "section": "Reference", "pages": ["cli", "service", "security", "uninstall", "faq", "architecture"] }
   ],
-  "spec": ["README", "declarations", "local-api", "publication"]
+  "spec": ["README", "declarations", "local-api", "publication", "missions"]
 }

@@ -34,7 +34,7 @@ Once linked, the daemon publishes a reduced snapshot of its building, for the fo
 - how full the context is;
 - the interns' first names.
 
-It **never** publishes mission titles, paths, repositories, branches, messages, prompts or terminal output. Identifiers are replaced by an HMAC computed with a secret that never leaves the machine. The team server sends nothing back to drive your machine: it only answers, and `GET /v1/me` says what it accepts.
+It **never** publishes mission titles, paths, repositories, branches, messages, prompts or terminal output. Identifiers are replaced by an HMAC computed with a secret that never leaves the machine. By default, the team server sends nothing back to drive your machine: it only answers, and `GET /v1/me` says what it accepts. The one exception, [missions](#missions), is off until you turn it on, on the machine.
 
 The Bureau on your machine always shows everything, whatever you publish.
 
@@ -70,6 +70,25 @@ Active time is defined in [`server/costs.ts`](../../server/costs.ts): the moment
 The keys already sent are kept in `~/.config/hameau/costs-sent.json` (`0600`, keys and days only), so Hameau can withdraw, by sending zeros, what the server must no longer keep: folders or prefixes reduced, option turned off, link removed.
 
 The exact payloads are in [the publication spec](../spec/publication.md#the-direct-option).
+
+## Missions
+
+**Specified, not released yet. Off by default**, per server and per folder, and only you can turn it on, on your machine. The contract is [the missions spec](../spec/missions.md).
+
+With missions on, the team server can ask **your own machine** to start an agent session (Claude Code, Codex or Grok) on a Jira ticket, with or without Francois. What it can send is closed: a ticket key, a tool, an id for one of the folders you allowed, Francois yes or no. Never a prompt, a path, a branch, a permission mode or an argument. Hameau fetches these requests itself; nothing new listens on your machine.
+
+Nothing starts until you confirm it on the machine, on a card that shows the ticket, the folder, the commit, the tool, the account and the mode, all read locally. What starts is exactly what the card showed. The session starts read-only, with the repository's git hooks, settings, hooks and MCP servers disabled; you widen it yourself, in the session.
+
+What leaves the machine in addition: for each folder you allowed, a label you choose (never its path or name), the accepted ticket prefixes and the available tools; and for each request, a status code (received, refused, started…).
+
+Starting an agent runs code on your machine, and some risks remain:
+
+- the ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, within what read-only allows;
+- a compromised server can propose a launch that looks plausible: read the card before you click;
+- once you widen a Codex or Grok session to writing, it runs what its sandbox allows without asking;
+- your own "allow" rules in `~/.claude` still apply.
+
+They are detailed in the spec's [residual risks](../spec/missions.md#residual-risks).
 
 ## Building name
 
