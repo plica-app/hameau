@@ -128,3 +128,15 @@ test("an answer for another offer, or a state outside the list, is not taken", a
   const d = new FrancoisClient(async (): Promise<Exchange> => ({ ok: true, line: JSON.stringify({ id: 1, result: { offerId: "x", state: "launchedEverything" } }) }));
   assert.deepEqual(await d.wait("x", 1000), { ok: false, error: "UNAVAILABLE" });
 });
+
+test("a connection refused before the request (id -1): CLI_BUSY is tried once more, then unavailable", async () => {
+  let calls = 0;
+  const busy = new FrancoisClient(async (): Promise<Exchange> => (calls++, { ok: true, line: JSON.stringify({ id: -1, error: { code: "CLI_BUSY", message: "too many" } }) }));
+  assert.equal(await busy.probe(), "unavailable");
+  assert.equal(calls, 2);
+  const once = new FrancoisClient(async (): Promise<Exchange> => (calls++ === 2 ? { ok: true, line: JSON.stringify({ id: -1, error: { code: "CLI_BUSY", message: "x" } }) } : { ok: true, line: JSON.stringify({ id: 1, result: { app: "1", protocol: 1, missions: 1 } }) }));
+  assert.equal(await once.probe(), "ok");
+  // A result can't come with id -1.
+  const odd = new FrancoisClient(async (): Promise<Exchange> => ({ ok: true, line: JSON.stringify({ id: -1, result: { missions: 1 } }) }));
+  assert.equal(await odd.probe(), "unavailable");
+});

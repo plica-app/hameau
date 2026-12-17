@@ -268,7 +268,8 @@ export class FrancoisClient implements FrancoisRoute {
     } catch {
       return { ok: false, error: "UNAVAILABLE" };
     }
-    if (!isRecord(msg) || msg.id !== 1) return { ok: false, error: "UNAVAILABLE" };
+    // `id: -1`: Francois refused the connection before reading the request (CLI_BUSY, protocol mismatch).
+    if (!isRecord(msg) || !(msg.id === 1 || (msg.id === -1 && isRecord(msg.error)))) return { ok: false, error: "UNAVAILABLE" };
     if (isRecord(msg.error)) {
       const code = typeof msg.error.code === "string" && CODE_RE.test(msg.error.code) ? msg.error.code : "UNAVAILABLE";
       if (code === "CLI_BUSY" && !retried) {
