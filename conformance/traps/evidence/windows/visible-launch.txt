@@ -20,7 +20,7 @@ PASS the parent finished every launch
   "parent": {
     "name": "control-node-detached",
     "control": true,
-    "ms": 24960
+    "ms": 24197
   },
   "session": {
     "args": "(exact)",
@@ -54,7 +54,7 @@ PASS control (Node detached): no terminal and no window found — the finder doe
     "name": "helper-1",
     "started": "pid",
     "ended": 7,
-    "ms": 2436
+    "ms": 2347
   },
   "session": {
     "args": "(exact)",
@@ -92,7 +92,7 @@ PASS helper-1: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-2",
     "started": "pid",
     "ended": 7,
-    "ms": 2317
+    "ms": 2528
   },
   "session": {
     "args": "(exact)",
@@ -130,7 +130,7 @@ PASS helper-2: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-3",
     "started": "pid",
     "ended": 7,
-    "ms": 2395
+    "ms": 3127
   },
   "session": {
     "args": "(exact)",
@@ -168,7 +168,7 @@ PASS helper-3: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-4",
     "started": "pid",
     "ended": 7,
-    "ms": 2379
+    "ms": 3259
   },
   "session": {
     "args": "(exact)",
@@ -206,7 +206,7 @@ PASS helper-4: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-5",
     "started": "pid",
     "ended": 7,
-    "ms": 2367
+    "ms": 3381
   },
   "session": {
     "args": "(exact)",
@@ -244,7 +244,7 @@ PASS helper-5: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-6",
     "started": "pid",
     "ended": 7,
-    "ms": 2386
+    "ms": 3160
   },
   "session": {
     "args": "(exact)",
@@ -282,7 +282,7 @@ PASS helper-6: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-7",
     "started": "pid",
     "ended": 7,
-    "ms": 2512
+    "ms": 2326
   },
   "session": {
     "args": "(exact)",
@@ -320,7 +320,7 @@ PASS helper-7: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-8",
     "started": "pid",
     "ended": 7,
-    "ms": 2303
+    "ms": 2320
   },
   "session": {
     "args": "(exact)",
@@ -358,7 +358,7 @@ PASS helper-8: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-9",
     "started": "pid",
     "ended": 7,
-    "ms": 2302
+    "ms": 2429
   },
   "session": {
     "args": "(exact)",
@@ -396,7 +396,7 @@ PASS helper-9: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-10",
     "started": "pid",
     "ended": 7,
-    "ms": 2321
+    "ms": 2309
   },
   "session": {
     "args": "(exact)",
@@ -434,7 +434,7 @@ PASS helper-10: the environment is exactly the one given — ["SystemRoot","TEMP
     "name": "helper-tricky",
     "started": "pid",
     "ended": 7,
-    "ms": 2454
+    "ms": 2334
   },
   "session": {
     "args": "(exact)",
