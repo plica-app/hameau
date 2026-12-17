@@ -7,7 +7,12 @@ import path from "node:path";
 import { SOCKET } from "./herdr.ts";
 import { costsAcceptedBy, missionsMeFor, refreshAccount, startAccountWatch, ticketPrefixesFor } from "./account.ts";
 import { startCapabilityPublisher } from "./capabilities.ts";
-import { missionsState } from "./mission-links.ts";
+import { FrancoisClient, francoisAddress, transportFor } from "./francois.ts";
+import { MissionInbox } from "./mission-inbox.ts";
+import { MissionJournal } from "./mission-journal.ts";
+import { missionsOf, missionsOn, missionsState } from "./mission-links.ts";
+import { SeenStore } from "./mission-seen.ts";
+import { onForgetLinks, readLinks } from "./publish.ts";
 import { cachedTools } from "./mission-tools.ts";
 import { startCostPublisher } from "./costs.ts";
 import { ensurePrivateDir, tightenPrivateFiles } from "./files.ts";
@@ -22,7 +27,7 @@ import { runAction } from "./actions.ts";
 import { HOST, type App } from "./routes.ts";
 import { makeServer } from "./router.ts";
 import { ROOT } from "./static.ts";
-import { hameauHome, privateFiles } from "./paths.ts";
+import { hameauHome, paths, privateFiles } from "./paths.ts";
 import { WINDOWS, lookAhead } from "./private.ts";
 import { cleanUploads, referencedUploads } from "./uploads.ts";
 import { httpEnabled } from "./mode.ts";
@@ -80,9 +85,16 @@ auth.onChange(() => streams.closeAll());
 let publisher: { changed: () => void };
 // Missions (docs/spec/missions.md): tools found by known paths only, nothing run (server/mission-tools.ts).
 const missionTools = cachedTools();
+// Francois, for missions: reached only through its own pipe or socket, after checking who serves it
+// (server/francois.ts). Never started by Hameau.
+const francois = new FrancoisClient(transportFor(francoisAddress()));
+let missionsInbox: MissionInbox | null = null;
 const live = new Live({
   host,
-  missions: () => missionsState({ me: missionsMeFor, tools: missionTools() }),
+  missions: () => {
+    const inbox = missionsInbox?.state();
+    return { ...missionsState({ me: missionsMeFor, tools: missionTools() }), card: inbox?.card ?? null, ...(inbox?.francoisUntrusted ? { francoisUntrusted: true as const } : {}) };
+  },
   tick: () => {
     try {
       auth.current(); // notices a rotation even when no request comes in
@@ -99,7 +111,29 @@ publisher = startPublisher(() => live.state.agents, ticketPrefixesFor);
 // Consumption numbers per ticket: only to links whose option covers them (server/costs.ts).
 const costs = startCostPublisher({ prefixes: ticketPrefixesFor, accepted: costsAcceptedBy });
 // Missions capabilities: only to links where the person turned missions on, here (server/capabilities.ts).
-const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => missionTools() });
+const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => missionTools(), francois: () => francois.answers() });
+// Missions requests (server/mission-inbox.ts): asked for only on links where the person turned missions
+// on, here; checked, then a card in the Bureau or an offer to Francois. Nothing is launched here (MI-7).
+missionsInbox = new MissionInbox({
+  store: new SeenStore(paths.missionsSeen()),
+  journal: new MissionJournal(paths.missionsLog()),
+  links: readLinks,
+  tools: () => missionTools(),
+  francois,
+  capabilitiesTick: () => void capabilities.tick(),
+  changed: () => live.schedule(0),
+});
+missionsInbox.run();
+onForgetLinks((gone) => {
+  for (const l of gone) missionsInbox?.forgetLink(l.id);
+});
+// Whether Francois takes missions, for the capabilities (`francois: true` only when it does): asked
+// through the checked pipe, only while a link with missions on allows Francois somewhere.
+const probeFrancois = () => {
+  if (readLinks().some((l) => missionsOn(l) && missionsOf(l).workspaces.some((w) => w.francois))) void francois.probe().catch(() => {});
+};
+setTimeout(probeFrancois, 5_000).unref();
+setInterval(probeFrancois, 2 * 60_000).unref();
 
 let refreshAccountNow: () => void = () => {};
 const app: App = {
@@ -120,7 +154,14 @@ const app: App = {
         refreshAccount: () => refreshAccountNow(),
         capabilitiesTick: () => {
           missionTools.clear(); // a tool installed since is offered as soon as the person changes a setting
+          probeFrancois();
           void capabilities.tick();
+        },
+        missionsInbox: {
+          refuse: (card) => missionsInbox?.refuse(card) ?? false,
+          journal: (link) => missionsInbox?.journal(link) ?? [],
+          sync: () => missionsInbox?.sync(),
+          reset: (link) => missionsInbox?.resetCounters(link),
         },
         // Only what the server answers now: offline, or an older cached answer, pins nothing.
         missionsMe: async (link) => {

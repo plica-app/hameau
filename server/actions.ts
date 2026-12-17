@@ -22,7 +22,7 @@ import { BadRequest, str } from "./http.ts";
 import type { Live } from "./live.ts";
 import type { LocalAuth } from "./auth.ts";
 import type { Host } from "./sources/types.ts";
-import { isLang, type Action, type Agent } from "../shared/protocol.ts";
+import { isLang, type Action, type Agent, type MissionJournalEntry } from "../shared/protocol.ts";
 
 export interface ActionDeps {
   host: Host;
@@ -38,6 +38,15 @@ export interface ActionDeps {
   capabilitiesTick?: () => void;
   /** A link's /v1/me as the server says it right now (asked again), for turning missions on. */
   missionsMe?: (linkId: string) => Promise<MissionsMe | null>;
+  /** The missions inbox (server/mission-inbox.ts): the Bureau's card, the journal, revocations. */
+  missionsInbox?: {
+    refuse: (card: string) => boolean;
+    journal: (link?: string) => MissionJournalEntry[];
+    /** A setting changed: a card it concerns closes (`refused revoked`). */
+    sync: () => void;
+    /** Missions turned on again by the person: the lockout counters start over. */
+    reset: (link: string) => void;
+  };
 }
 
 /** A link given by id or by address (the `hameau` command takes either). */
@@ -56,6 +65,7 @@ function mission<T>(d: ActionDeps, change: () => T): T {
     throw new BadRequest((e as Error).message, ...codeOf(e));
   }
   d.capabilitiesTick?.(); // also looks for the tools again
+  d.missionsInbox?.sync(); // missions off, a workspace removed, the switch: the card concerned closes
   d.live.schedule(0);
   return out;
 }
@@ -230,6 +240,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       // The owner to pin is the one the server gives now, not an old cached answer.
       const me = d.missionsMe ? await d.missionsMe(link) : null;
       const m = mission(d, () => enableMissions(link, consent, me));
+      if (m.on) d.missionsInbox?.reset(link);
       return { on: m.on };
     }
     case "missions_disable": {
@@ -266,6 +277,17 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
     case "missions_limits": {
       const limits = mission(d, () => setLimits({ sessions: body.sessions, cardsPerHour: body.cardsPerHour, refusals: body.refusals }));
       return { limits };
+    }
+    case "missions_card_refuse": {
+      // Refuse on the Bureau's card: nothing starts. There is no action that accepts from here (MI-7).
+      const card = str(body.card, "card");
+      const done = d.missionsInbox?.refuse(card) ?? false;
+      d.live.schedule(0);
+      return { refused: done };
+    }
+    case "missions_journal": {
+      const link = typeof body.link === "string" ? linkId(body.link) : undefined;
+      return { entries: d.missionsInbox?.journal(link) ?? [] };
     }
     default:
       throw new BadRequest(`unknown action: ${String(body.action)}`);

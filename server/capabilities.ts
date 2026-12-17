@@ -17,9 +17,9 @@ import type { ToolsFound } from "./mission-tools.ts";
 import { onForgetLinks, readLinks, type CloudLink } from "./publish.ts";
 
 /**
- * Francois takes missions right now (open question 9: announce `true` only when it does). Knowing it
- * means asking Francois's pipe, after checking who serves it (invariant 15): that is MI-5. Until then,
- * no workspace is announced with Francois.
+ * Francois takes missions right now (open question 9: announce `true` only when it does). The daemon
+ * passes `francois`, the last answer of Francois's checked pipe (server/francois.ts); without it, no
+ * workspace is announced with Francois.
  */
 export function francoisAnswers(): boolean {
   return false;

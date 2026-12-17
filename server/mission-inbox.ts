@@ -140,6 +140,20 @@ export class MissionInbox {
     await Promise.all(jobs);
   }
 
+  /** The local journal, newest first (the Bureau's view). */
+  journal(link?: string) {
+    return this.d.journal.read(link);
+  }
+
+  /** Missions turned on again by the person after a lockout: the counters start over. */
+  resetCounters(linkId: string): void {
+    try {
+      this.d.store.resetCounters(linkId);
+    } catch {
+      /* broken store: requests are refused `store` anyway */
+    }
+  }
+
   /** For the Bureau. */
   state(): { card: MissionCard | null; francoisUntrusted: boolean } {
     return { card: this.active ? { ...this.active.card } : null, francoisUntrusted: this.francoisUntrusted };
