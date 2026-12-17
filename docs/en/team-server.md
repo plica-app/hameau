@@ -81,6 +81,10 @@ Nothing starts until you confirm it on the machine, on a card that shows the tic
 
 What leaves the machine in addition: for each folder you allowed, a label you choose (never its path or name), the accepted ticket prefixes and the available tools; and for each request, a status code (received, refused, started…).
 
+When a request arrives, Hameau checks it on the machine before anything else: its exact shape, that it comes from your own account, its time, the folder, the ticket prefix and the tool you allowed there. A request that fails any check is refused with a code and never shows a card. A request that passes shows a card in the Bureau (or in Francois, if you chose it for that folder), with a fixed notification ("A session is requested — to confirm in Hameau") that never repeats anything the server sent. A card lasts 10 minutes, one at a time; after 3 refusals in a row, or 3 invalid requests in a day, missions turn off for that server until you turn them back on, after reading the journal of what was refused. Every request, its outcome and why are kept in a private journal on the machine (`missions.log`, 30 days), shown in My villages.
+
+This version doesn't launch sessions yet: a card can only be refused.
+
 Starting an agent runs code on your machine, and some risks remain:
 
 - the ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, within what read-only allows;

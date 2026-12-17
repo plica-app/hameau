@@ -67,6 +67,10 @@ Rien ne démarre avant que tu confirmes, sur la machine, une carte qui montre le
 
 Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé que tu choisis (jamais son chemin ni son nom), les préfixes de tickets acceptés et les outils disponibles ; et pour chaque demande, un statut codé (reçue, refusée, démarrée…).
 
+Quand une demande arrive, Hameau la vérifie sur la machine avant tout : sa forme exacte, qu'elle vient de ton propre compte, son heure, le dossier, le préfixe du ticket et l'outil que tu y as autorisés. Une demande qui échoue à une vérification est refusée avec un code et n'affiche jamais de carte. Une demande qui passe affiche une carte dans le Bureau (ou dans Francois, si tu l'as choisi pour ce dossier), avec une notification au texte fixe (« Une session est demandée — à confirmer dans Hameau ») qui ne reprend jamais rien de ce que le serveur a envoyé. Une carte dure 10 minutes, une à la fois ; après 3 refus de suite, ou 3 demandes invalides en une journée, les missions se coupent pour ce serveur jusqu'à ce que tu les réactives, après avoir relu le journal de ce qui a été refusé. Chaque demande, son issue et sa raison sont gardées dans un journal privé sur la machine (`missions.log`, 30 jours), affiché dans Mes villages.
+
+Cette version ne lance pas encore de session : une carte peut seulement être refusée.
+
 Démarrer un agent, c'est exécuter du code sur ta machine, et des risques demeurent :
 
 - le texte du ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent orienter l'agent, dans ce que la lecture seule permet ;

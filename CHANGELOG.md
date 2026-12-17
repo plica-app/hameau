@@ -16,6 +16,15 @@ see [docs/spec/README.md](docs/spec/README.md).
   a version or an account; it is withdrawn when you turn missions off, remove the link or pull the emergency switch
   (`hameau missions off`, or the Bureau). Tools are found by their known install paths, nothing is run. Local
   limits: remote sessions at once, cards per hour, refusals before lockout. No mission is fetched or launched yet.
+- Missions requests ([spec](docs/spec/missions.md), MI-5): once you turned missions on for a link, the daemon asks
+  `GET /v1/missions` every 20 seconds over `https://` (no redirect followed, 4 KiB read at most). Each request is
+  checked on the machine in the spec's order (exact schema, your own account, clock, folder, prefix, tool,
+  Francois), and a refused one never shows a card. Ids already seen are kept in a private file
+  (`missions-seen.json`, 24 hours, 2,000 per link) and survive a restart. One card at a time, 6 per hour; 3 refusals
+  in a row or 3 invalid requests in a day lock the link out. Statuses are codes only, forward only. A card in the
+  Bureau (Refuse only for now), or an offer to Francois after checking that its pipe or socket is served by your own
+  account; Hameau never starts Francois. A private journal (`missions.log`) and a fixed-text notification. Nothing
+  is launched yet (MI-7).
 
 - Protocol 1.1 (declarations and local API): sessions with a host application (`HAMEAU_HOST`), and the Windows
   transport, a named pipe with a mutual proof.
