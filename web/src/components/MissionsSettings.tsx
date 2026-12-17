@@ -6,8 +6,8 @@
 // The server only ever gets what server/capabilities.ts builds. Texts from the machine or the user are
 // rendered as plain text, never as markdown or HTML.
 
-import { useState, type FormEvent } from "react";
-import { MISSION_PROVIDERS, type Action, type MissionProvider, type MissionsState } from "../../../shared/protocol.ts";
+import { useEffect, useState, type FormEvent } from "react";
+import { MISSION_PROVIDERS, type Action, type MissionJournalEntry, type MissionProvider, type MissionsState } from "../../../shared/protocol.ts";
 import { MISSIONS_CONSENT, MISSIONS_CONSENT_VERSION } from "../../../shared/missions-consent.ts";
 import { postAction } from "../lib.ts";
 import { lang, t } from "../i18n.ts";
@@ -40,6 +40,7 @@ function useAct(onToast: Toast) {
 export function LinkMissions({ missions, link, name, onToast }: { missions: MissionsState; link: LinkState; name: string; onToast: Toast }) {
   const { busy, act } = useAct(onToast);
   const [reading, setReading] = useState(false);
+  const [journal, setJournal] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const possible = !link.insecure && !missions.halted;
@@ -56,6 +57,14 @@ export function LinkMissions({ missions, link, name, onToast }: { missions: Miss
       {link.alert === "locked" && <p className="setup-error">{t("missions.alertLocked")}</p>}
       {link.reconfirm && <p className="setup-error">{t("missions.reconfirm")}</p>}
       {missions.halted && <p className="setup-error">{t("missions.halted")}</p>}
+
+      {/* After a lockout, the journal of the requests comes before turning missions back on. */}
+      {(journal || (reading && link.alert === "locked")) && <MissionsJournal link={link.id} locked={link.alert === "locked"} />}
+      <footer>
+        <button type="button" className="ghost" onClick={() => setJournal(!journal)}>
+          {journal ? t("missions.journalHide") : t("missions.journal")}
+        </button>
+      </footer>
 
       {link.on ? (
         <footer>
@@ -151,6 +160,40 @@ export function LinkMissions({ missions, link, name, onToast }: { missions: Miss
         </>
       )}
     </details>
+  );
+}
+
+/** The local journal of one link (missions.log): codes and validated values only, as plain text. */
+function MissionsJournal({ link, locked }: { link: string; locked: boolean }) {
+  const [entries, setEntries] = useState<MissionJournalEntry[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    postAction({ action: "missions_journal", link })
+      .then((r) => live && setEntries(((r as { entries?: MissionJournalEntry[] }).entries ?? []).slice(0, 200)))
+      .catch(() => live && setEntries([]));
+    return () => {
+      live = false;
+    };
+  }, [link]);
+  if (!entries) return null;
+  return (
+    <>
+      {locked && <p className="setup-note setup-warn">{t("missions.journalLocked")}</p>}
+      {!entries.length ? (
+        <p className="setup-note">{t("missions.journalEmpty")}</p>
+      ) : (
+        <ul className="missions-journal">
+          {entries.map((e, i) => (
+            <li key={i}>
+              {new Date(e.at).toLocaleString()} · {e.ticket ?? "—"}
+              {e.provider ? ` · ${TOOL_NAMES[e.provider]}` : ""}
+              {e.francois ? ` · ${TOOL_NAMES.francois}` : ""} · <b>{e.outcome}</b>
+              {e.code ? ` (${e.code})` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -265,6 +308,7 @@ export function MissionsMachineSection({ missions, onToast }: { missions: Missio
           </footer>
         </>
       )}
+      {missions.francoisUntrusted && <p className="setup-error">{t("missions.francoisUntrusted")}</p>}
       <p className="setup-note">
         {found.length ? t("missions.toolsFound", { list: found.map((k) => (missions.tools[k].version ? `${TOOL_NAMES[k]} ${missions.tools[k].version}` : TOOL_NAMES[k])).join(", ") }) : t("missions.toolsNone")}
       </p>
