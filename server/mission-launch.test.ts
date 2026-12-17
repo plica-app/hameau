@@ -243,6 +243,14 @@ test("the fingerprint is stable from one resolution to the next, and changes wit
   const f = await resolvePlan(h, m.d);
   assert.ok(f.ok);
   assert.notEqual(fingerprint(f.plan), fingerprint(a.plan));
+  // An allow rule added in the person's settings: the card's count changes, so does the fingerprint.
+  fs.mkdirSync(path.join(m.home, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(m.home, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(*)"] } }));
+  const r2 = await resolvePlan(h, { ...m.d, lang: () => "fr" });
+  assert.ok(r2.ok);
+  assert.equal(r2.card.userAllowRules, 1);
+  assert.notEqual(fingerprint(r2.plan), fingerprint(a.plan));
+  fs.rmSync(path.join(m.home, ".claude", "settings.json"));
   const g = await resolvePlan(handoff("claude", m.folder, { workspace: { ...h.workspace, label: "Autre" } }), { ...m.d, lang: () => "fr" });
   assert.ok(g.ok);
   assert.notEqual(fingerprint(g.plan), fingerprint(a.plan), "the workspace's label is on the card: in the plan too");
@@ -259,10 +267,10 @@ test("start: accepted, then the worktree from the commit shown, then the console
   await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
   await new Promise((res) => setTimeout(res, 0));
   assert.deepEqual(reports, ["accepted", "started", "finished"]);
+  assert.equal(m.d.sessions.running().length, 0, "ended: no longer counted toward the cap");
   const add = m.calls.find((c) => c.includes("worktree") && c.includes("add"))!;
   assert.deepEqual(add.slice(-6), ["add", "--no-track", "-b", "mission/DEMO-137", r.plan.worktree, HEAD]);
   assert.deepEqual(m.opened, [r.spec]);
-  assert.equal(m.d.sessions.running().length, 1);
 });
 
 test("start after a change (a branch appeared, HEAD moved, another fingerprint): failed changed, nothing created", async () => {

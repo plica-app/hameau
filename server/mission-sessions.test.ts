@@ -5,8 +5,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MissionSessions } from "./mission-sessions.ts";
-import { orphanAgents, ingestHook, setMissionOrigin } from "./sources/hooks.ts";
+
+// Never the real ~/.config/hameau nor ~/.claude: set before the modules that read them are loaded.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-ms-home-"));
+process.env.HOME = tmp;
+process.env.USERPROFILE = tmp;
+process.env.HAMEAU_HOME = path.join(tmp, "data");
+process.env.CLAUDE_SETTINGS = path.join(tmp, "claude", "settings.json");
+process.env.CLAUDE_PROJECTS_DIR = path.join(tmp, "claude", "projects");
+const { MissionSessions } = await import("./mission-sessions.ts");
+const { orphanAgents, ingestHook, setMissionOrigin } = await import("./sources/hooks.ts");
 
 const T = "0123456789abcdef0123456789abcdef";
 
@@ -78,6 +86,25 @@ test("a mission session no hook reports (Codex) still shows in the hamlet, read-
     const all = orphanAgents(new Set(), now).filter((x) => x.origin === "mission" && x.cwd === cwd);
     assert.equal(all.length, 1);
     assert.equal(all[0]!.sessionId, "33333333-3333-3333-3333-333333333333");
+  } finally {
+    setMissionOrigin(() => false);
+  }
+});
+
+test("a quiet mission session (no event for long, its pid unknown) stays shown while its process runs", () => {
+  const s = new MissionSessions(null, () => true);
+  const tok = "d".repeat(32);
+  s.add({ token: tok, pid: 1, ticket: "DEMO-3", provider: "claude", startedAt: 1, cwd: os.tmpdir() });
+  setMissionOrigin(
+    (id) => !!s.byAgentId(id),
+    () => s.running().map((x) => ({ agentId: `mission:${x.token}`, cwd: x.cwd, provider: x.provider, startedAt: x.startedAt })),
+  );
+  try {
+    const then = Date.now() - 3 * 3600_000;
+    ingestHook({ hook_event_name: "SessionStart", session_id: "44444444-4444-4444-4444-444444444444", cwd: os.tmpdir() }, { agent: `mission:${tok}` }, then);
+    const shown = orphanAgents(new Set(), Date.now()).filter((x) => x.origin === "mission" && (x.sessionId === "44444444-4444-4444-4444-444444444444" || x.id === `mission:${tok}`));
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0]!.sessionId, "44444444-4444-4444-4444-444444444444");
   } finally {
     setMissionOrigin(() => false);
   }

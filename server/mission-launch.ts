@@ -78,6 +78,8 @@ export interface MissionPlan {
   env: { set: Record<string, string>; removed: string[]; kept: string[]; git: Record<string, string> };
   /** SHA-256 of the brief given to the agent (the fixed template filled with the key). */
   brief: string;
+  /** The person's own "allow" rules counted for the card (R4): shown, so in the fingerprint too. */
+  allowRules: number | null;
   /** The tool, the launch helper and git: path, size, modification time. */
   files: FileId[];
 }
@@ -326,6 +328,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const set = { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` };
   const { env, kept } = sessionEnv(d.env, h.provider, set);
   const configDir = toolConfigDir(h.provider, d.home, d.env);
+  const allowRules = userAllowRules(h.provider, configDir);
 
   const plan: MissionPlan = {
     v: 1,
@@ -347,6 +350,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     argv,
     env: { set, removed: [...REMOVED_ENV], kept, git: { ...GIT_NEUTRAL_ENV } },
     brief: crypto.createHash("sha256").update(brief).digest("hex"),
+    allowRules,
     files: files as FileId[],
   };
   const fp = fingerprint(plan);
@@ -361,7 +365,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     mode: h.provider === "claude" ? "plan" : "read-only",
     argv: [tilde(exe), ...flags, brief],
     brief,
-    userAllowRules: userAllowRules(h.provider, configDir),
+    userAllowRules: allowRules,
     networkOpen: h.provider === "codex" && d.platform === "win32",
   };
   return { ok: true, plan, card, spec: { exe, args: argv.slice(1), cwd: worktree, env }, git: gitExe, hooks };
@@ -428,7 +432,9 @@ export class WindowsMissionLauncher implements MissionLauncher {
     this.d.sessions.add({ token, pid: started.pid, ticket: plan.ticket, provider: plan.provider, startedAt: Date.now(), cwd: plan.worktree });
     report("started");
     void s.ended.then((code) => {
-      if (code !== null) report("finished");
+      if (code === null) return; // the helper was cut off: the session's process is watched instead
+      this.d.sessions.remove(token);
+      report("finished");
     });
   }
 }

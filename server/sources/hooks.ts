@@ -511,7 +511,8 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
 function hookAgents(claimed: Set<string>, now: number): RawAgent[] {
   return hookSessions(now, claimed)
     .filter((s) => !s.ended && !claimed.has(s.sessionId))
-    .filter((s) => s.host || alive(s.pid) === true || now - s.lastEventAt < SHOW_MS)
+    // A mission's session stays while Hameau knows its process runs, quiet or not (server/mission-sessions.ts).
+    .filter((s) => s.host || alive(s.pid) === true || now - s.lastEventAt < SHOW_MS || missionOrigin(s.agentId))
     .map((s): RawAgent => {
       // A drive's root has no name of its own: show it whole ("E:\").
       const project = s.cwd ? path.basename(s.cwd) || path.parse(s.cwd).root.replace(/^\/$/, "") : "claude";
