@@ -17,6 +17,7 @@ test("the address follows the spec's rule", () => {
   assert.deepEqual(francoisAddress("win32", {}, "C:\\Users\\a", "ana"), { kind: "pipe", name: "\\\\.\\pipe\\com.francois.desktop-ana" });
   assert.deepEqual(francoisAddress("linux", {}, "/home/a", "ana"), { kind: "socket", path: path.join("/home/a", ".francois", "com.francois.desktop.sock") });
   assert.deepEqual(francoisAddress("linux", { XDG_RUNTIME_DIR: "relative" }, "/home/a", "ana"), { kind: "socket", path: path.join("/home/a", ".francois", "com.francois.desktop.sock") });
+  assert.deepEqual(francoisAddress("win32", { HAMEAU_FRANCOIS_ADDRESS: "\\\\.\\pipe\\x" }, "C:\\Users\\a", "ana"), { kind: "pipe", name: "\\\\.\\pipe\\x" });
 });
 
 test("the helper's answer: anything unexpected is untrusted (fail closed)", () => {

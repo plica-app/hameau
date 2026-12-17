@@ -381,3 +381,26 @@ test("the store can't be written: refused `store`, never a card", async () => {
   assert.equal(t.inbox.state().card, null);
   assert.deepEqual(t.statusOf(r.id), ["refused:store"]);
 });
+
+test("a status decided long after receipt (finished) is still posted once, not retried past 15 minutes", async () => {
+  let answer = 204;
+  const reports: ((s: "accepted" | "started" | "finished" | { failed: "launch" }) => void)[] = [];
+  const launcher: MissionLauncher = { prepare: async () => ({ ok: true }), start: async (_h, report) => void reports.push(report) };
+  const t = setup({ launcher, statusAnswer: () => answer });
+  const r = req();
+  await t.list(r);
+  assert.ok(t.inbox.confirm(t.inbox.state().card!.id));
+  await new Promise((res) => setTimeout(res, 0));
+  reports[0]!("accepted");
+  reports[0]!("started");
+  await t.inbox.flush();
+  t.clock.now += 3600_000;
+  answer = 500;
+  reports[0]!("finished");
+  await t.inbox.flush();
+  assert.deepEqual(t.statusOf(r.id).slice(-1), ["finished"]);
+  const n = t.statusOf(r.id).length;
+  t.clock.now += 60_000;
+  await t.inbox.flush();
+  assert.equal(t.statusOf(r.id).length, n, "no retry past the window");
+});

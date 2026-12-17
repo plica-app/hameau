@@ -87,6 +87,8 @@ export async function startDaemon(extra: Record<string, string> = {}, opts: { ho
     HERDR_SOCKET: path.join(home, "no-herdr.sock"),
     CLAUDE_SETTINGS: path.join(home, ".claude", "settings.json"),
     CLAUDE_PROJECTS_DIR: path.join(home, ".claude", "projects"),
+    // Never the real Francois of this machine: an address nobody serves, unless a test gives its own.
+    HAMEAU_FRANCOIS_ADDRESS: process.platform === "win32" ? `\\\\.\\pipe\\hameau-conformance-absent-${path.basename(home)}` : path.join(home, "no-francois.sock"),
     ...extra,
   };
   const proc: ChildProcess = spawn(process.execPath, [path.join(ROOT, "server", "index.ts")], { env, stdio: ["ignore", "pipe", "pipe"] });

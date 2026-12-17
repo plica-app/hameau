@@ -28,8 +28,14 @@ export const FRANCOIS_LIMITS = { maxResponseBytes: 64 * 1024, connectMs: 2_000, 
 
 export type FrancoisAddress = { kind: "pipe"; name: string } | { kind: "socket"; path: string };
 
-/** Where Francois's CLI server is, by the spec's rule. */
+/**
+ * Where Francois's CLI server is, by the spec's rule. HAMEAU_FRANCOIS_ADDRESS (a pipe name under
+ * Windows, a socket path elsewhere) replaces it, for tests and development builds of Francois: the
+ * owner check applies all the same.
+ */
 export function francoisAddress(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, home = os.homedir(), user = safeUser()): FrancoisAddress {
+  const given = env.HAMEAU_FRANCOIS_ADDRESS;
+  if (given) return platform === "win32" ? { kind: "pipe", name: given } : { kind: "socket", path: given };
   if (platform === "win32") return { kind: "pipe", name: `\\\\.\\pipe\\${FRANCOIS_APP_ID}-${user}` };
   const xdg = env.XDG_RUNTIME_DIR;
   if (xdg && path.isAbsolute(xdg)) {

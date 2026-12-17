@@ -321,11 +321,12 @@ export class MissionInbox {
     this.advance(h.link.id, h.mission, "pending");
   }
 
-  private open(h: MissionHandoff, offer?: string): void {
+  /** `restored`: the same card after a restart, already counted toward N per hour. */
+  private open(h: MissionHandoff, offer?: string, restored = false): void {
     try {
-      this.d.store.addCard();
+      if (!restored) this.d.store.addCard();
     } catch {
-      /* counted in memory at least: the store refuses the next requests if it stays broken */
+      /* the store refuses the next requests while it stays broken */
     }
     const card: MissionCard = {
       id: crypto.randomUUID(),
@@ -514,7 +515,7 @@ export class MissionInbox {
     }
   }
 
-  /** A link removed (its token about to be forgotten): its entries and journal lines go too. */
+  /** A link removed (its token about to be forgotten): its ids go (spec); its journal lines stay, 30 days. */
   forgetLink(linkId: string): void {
     const a = this.active;
     if (a?.handoff.link.id === linkId) {
@@ -528,7 +529,6 @@ export class MissionInbox {
     } catch {
       /* the store says it is broken: requests are refused until it is fixed */
     }
-    this.d.journal.removeLink(linkId);
   }
 
   /** After a restart: statuses to post again, a card or an offer still within its 10 minutes. */
@@ -552,7 +552,7 @@ export class MissionInbox {
       const awaiting = entry.status === "received" || entry.status === "pending";
       if (entry.francois && entry.offer) {
         // Francois keeps its offers: follow it again (a card line while it waits for an answer).
-        if (awaiting && !this.active && !this.expired(h)) this.open(h, entry.offer);
+        if (awaiting && !this.active && !this.expired(h)) this.open(h, entry.offer, true);
         void this.follow(h, entry.offer);
         continue;
       }
@@ -573,7 +573,7 @@ export class MissionInbox {
         this.advance(linkId, entry.id, "refused", "unsupported");
         continue;
       }
-      this.open(h);
+      this.open(h, undefined, entry.status === "pending");
       if (entry.status === "received") this.advance(linkId, entry.id, "pending");
     }
   }
@@ -684,7 +684,8 @@ export class MissionInbox {
         const [linkId, id] = k.split("\n") as [string, string];
         const link = this.d.links().find((l) => l.id === linkId);
         const e = this.d.store.get(linkId, id);
-        if (!link || !e || e.acked || this.revoked.has(linkId) || now >= e.receivedAt + MISSION_LIMITS.statusRetryMs) {
+        // Retried until 15 minutes after the local receipt; a status decided later (finished…) gets its one try.
+        if (!link || !e || e.acked || this.revoked.has(linkId) || (o.attempt > 0 && now >= e.receivedAt + MISSION_LIMITS.statusRetryMs)) {
           this.outbox.delete(k);
           continue;
         }
