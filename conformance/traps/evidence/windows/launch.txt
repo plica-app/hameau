@@ -1,0 +1,71 @@
+# Lancement sans François / launch without Francois (PLIC-26 Q6)
+os: win32 x64
+
+## Résolution des binaires / binary resolution (absolute path of a real executable, never a shim)
+claude: <home>/.local/bin/claude.exe
+codex: <home>/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe
+grok: <home>/.grok/bin/grok.exe
+grok on PATH is a shim: C:/nvm4w/nodejs/grok.cmd → .cmd → node → bootstrap → <GROK_HOME>/bin/grok.exe
+spawn("grok.cmd") without a shell: refused by Node (EINVAL)
+PASS Node refuses to run a .cmd without a shell (so a shim can never be the launched program)
+PASS claude: resolved to an .exe
+PASS codex: resolved to an .exe
+PASS grok: resolved to an .exe
+
+## 1. spawn(tool, { detached: true }) from the headless service — Node's own detached mode
+{
+  "args": [
+    "plain",
+    "two words",
+    "semi;colon",
+    "a & b",
+    "pipe|x",
+    "quo\"te",
+    "caret^x",
+    "back\\slash\\",
+    "",
+    "new-tab ; split-pane",
+    "--flag=$(whoami)",
+    "!bang!",
+    "é ü 日本"
+  ],
+  "stdinTTY": false,
+  "stdoutTTY": false,
+  "columns": null,
+  "host": "node window=0"
+}
+PASS node detached: argv exact
+PASS node detached: NO console at all (DETACHED_PROCESS): unusable for an interactive session
+
+## 2. MI-7: spawn(conhost.exe, [tool.exe, ...argv]) from the headless service
+{
+  "args": [
+    "plain",
+    "two words",
+    "semi;colon",
+    "a & b",
+    "pipe|x",
+    "quo\"te",
+    "caret^x",
+    "back\\slash\\",
+    "",
+    "new-tab ; split-pane",
+    "--flag=$(whoami)",
+    "!bang!",
+    "é ü 日本"
+  ],
+  "stdinTTY": true,
+  "stdoutTTY": true,
+  "columns": 120,
+  "host": "conhost window=0"
+}
+PASS conhost: argv received exactly as sent (13 hostile arguments: ; & | " ^ \ empty, spaces, unicode)
+PASS conhost: the session has a real terminal (stdin and stdout are a TTY)
+conhost: console host = conhost window=0 (a non-zero window handle is a visible window; with Windows Terminal as the default terminal the window may belong to it instead)
+
+## 3. Hazard: conhost expands %VAR% in its command line
+sent ["100%PATH%","after"], received 32 argument(s), first = "100<home>\\bin;C:\\Program"…
+PASS FINDING conhost: %PATH% is expanded (and re-split on spaces): an argument with % is altered
+PASS guard: the launcher refuses an argv holding %
+
+result: PROVED
