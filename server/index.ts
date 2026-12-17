@@ -5,7 +5,10 @@
 
 import path from "node:path";
 import { SOCKET } from "./herdr.ts";
-import { costsAcceptedBy, startAccountWatch, ticketPrefixesFor } from "./account.ts";
+import { costsAcceptedBy, missionsMeFor, refreshAccount, startAccountWatch, ticketPrefixesFor } from "./account.ts";
+import { startCapabilityPublisher } from "./capabilities.ts";
+import { missionsState } from "./mission-links.ts";
+import { cachedTools } from "./mission-tools.ts";
 import { startCostPublisher } from "./costs.ts";
 import { ensurePrivateDir, tightenPrivateFiles } from "./files.ts";
 import { herdrHost } from "./sources/herdr.ts";
@@ -75,8 +78,11 @@ const streams = new EventStreams();
 auth.onChange(() => streams.closeAll());
 
 let publisher: { changed: () => void };
+// Missions (docs/spec/missions.md): tools found by known paths only, nothing run (server/mission-tools.ts).
+const missionTools = cachedTools();
 const live = new Live({
   host,
+  missions: () => missionsState({ me: missionsMeFor, tools: missionTools() }),
   tick: () => {
     try {
       auth.current(); // notices a rotation even when no request comes in
@@ -92,6 +98,8 @@ const live = new Live({
 publisher = startPublisher(() => live.state.agents, ticketPrefixesFor);
 // Consumption numbers per ticket: only to links whose option covers them (server/costs.ts).
 const costs = startCostPublisher({ prefixes: ticketPrefixesFor, accepted: costsAcceptedBy });
+// Missions capabilities: only to links where the person turned missions on, here (server/capabilities.ts).
+const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => missionTools() });
 
 let refreshAccountNow: () => void = () => {};
 const app: App = {
@@ -102,7 +110,22 @@ const app: App = {
   streams,
   http: HTTP,
   act: (body) =>
-    runAction({ host, live, auth, hookSource: HOOK_SOURCE, costsTick: () => void costs.tick(), refreshAccount: () => refreshAccountNow() }, body),
+    runAction(
+      {
+        host,
+        live,
+        auth,
+        hookSource: HOOK_SOURCE,
+        costsTick: () => void costs.tick(),
+        refreshAccount: () => refreshAccountNow(),
+        capabilitiesTick: () => void capabilities.tick(),
+        missionsMe: async (link) => {
+          await refreshAccount();
+          return missionsMeFor(link);
+        },
+      },
+      body,
+    ),
 };
 
 if (HTTP) listenTcp();

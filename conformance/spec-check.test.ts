@@ -56,7 +56,7 @@ test("publication payloads are strict, every other schema accepts fields it does
   const strict = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "spec", "schema", "PublicCosts.schema.json"), "utf8"));
   assert.equal(strict.additionalProperties, false);
   for (const f of fs.readdirSync(path.join(ROOT, "docs", "spec", "schema"))) {
-    if (f === "PublicBuilding.schema.json" || f === "PublicCosts.schema.json") continue;
+    if (f === "PublicBuilding.schema.json" || f === "PublicCosts.schema.json" || f === "PublicCapabilities.schema.json") continue;
     const text = fs.readFileSync(path.join(ROOT, "docs", "spec", "schema", f), "utf8");
     assert.doesNotMatch(text, /"additionalProperties": false/, f);
   }

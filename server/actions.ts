@@ -13,6 +13,7 @@ import { codeOf } from "./errors.ts";
 import { installHooks, uninstallAllHooks } from "./sources/hooks.ts";
 import { logout, serverUrlMissing, renameLink, setDirect, setScope, startLogin } from "./publish.ts";
 import { checkVillageUrl } from "./village-url.ts";
+import { disableMissions, enableMissions, removeWorkspace, setHalted, setLimits, setWorkspace, type MissionsMe } from "./mission-links.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
 import { normalizeScope, unreadableFolders, type Scope } from "../shared/scope.ts";
 import { expandHome } from "./paths.ts";
@@ -32,6 +33,23 @@ export interface ActionDeps {
   costsTick: () => void;
   /** Asks the village for the plan now. */
   refreshAccount: () => void;
+  /** Announces or withdraws missions capabilities now (server/capabilities.ts). */
+  capabilitiesTick?: () => void;
+  /** A link's /v1/me as the server says it right now (asked again), for turning missions on. */
+  missionsMe?: (linkId: string) => Promise<MissionsMe | null>;
+}
+
+/** A missions setting: refused with its code (the interface translates it), then announced at once. */
+function mission<T>(d: ActionDeps, change: () => T): T {
+  let out: T;
+  try {
+    out = change();
+  } catch (e) {
+    throw new BadRequest((e as Error).message, ...codeOf(e));
+  }
+  d.live.schedule(0);
+  d.capabilitiesTick?.();
+  return out;
 }
 
 /** The agent, if the daemon can do `cap` with it. */
@@ -191,6 +209,50 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       const lang = saved(() => setStoredLang(body.lang));
       scheduleRefresh(0); // every open window follows through the state stream
       return { lang };
+    }
+    // Missions (docs/spec/missions.md): local settings only. The daemon listens on this machine only
+    // (loopback, its socket or pipe, with the local token): no server can reach these.
+    case "missions_enable": {
+      const link = str(body.link, "link");
+      const consent = typeof body.consent === "number" ? body.consent : -1;
+      // The owner to pin is the one the server gives now, not an old cached answer.
+      const me = d.missionsMe ? await d.missionsMe(link) : null;
+      const m = mission(d, () => enableMissions(link, consent, me));
+      return { on: m.on };
+    }
+    case "missions_disable": {
+      const m = mission(d, () => disableMissions(str(body.link, "link")));
+      return { on: m.on };
+    }
+    case "missions_workspace": {
+      const link = str(body.link, "link");
+      const ws = mission(d, () =>
+        setWorkspace(link, {
+          workspace: typeof body.workspace === "string" ? body.workspace : undefined,
+          path: typeof body.path === "string" ? body.path : undefined,
+          label: typeof body.label === "string" ? body.label : undefined,
+          prefixes: body.prefixes,
+          providers: body.providers,
+          francois: body.francois,
+        }),
+      );
+      return { workspace: ws.id, label: ws.label };
+    }
+    case "missions_workspace_remove": {
+      const link = str(body.link, "link");
+      const id = str(body.workspace, "workspace");
+      mission(d, () => removeWorkspace(link, id));
+      return { ok: true };
+    }
+    case "missions_halt": {
+      if (typeof body.halted !== "boolean") throw new BadRequest("halted must be a boolean");
+      const halted = body.halted;
+      const m = mission(d, () => setHalted(halted));
+      return { halted: m.halted };
+    }
+    case "missions_limits": {
+      const limits = mission(d, () => setLimits({ sessions: body.sessions, cardsPerHour: body.cardsPerHour, refusals: body.refusals }));
+      return { limits };
     }
     default:
       throw new BadRequest(`unknown action: ${String(body.action)}`);

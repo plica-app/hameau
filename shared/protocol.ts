@@ -499,15 +499,39 @@ export const COST_LIMITS = { maxDays: 100, windowDays: 7, maxCents: 500_000, max
 export const MISSION_PROVIDERS = ["claude", "codex", "grok"] as const;
 export type MissionProvider = (typeof MISSION_PROVIDERS)[number];
 
+/**
+ * A Jira project key a mission may use: stricter than publication's (no `_`, 2 to 10 characters).
+ * @pattern ^[A-Z][A-Z0-9]{1,9}$
+ */
+export type MissionPrefix = string;
+
 /** One workspace as the server sees it: an opaque id, a label chosen on the machine, never a path. */
 export interface PublicCapabilityWorkspace {
-  /** base64url(HMAC-SHA256(link secret, "hameau-missions/1 workspace\n" + folder key)), 22 characters. */
+  /**
+   * base64url(HMAC-SHA256(link secret, "hameau-missions/1 workspace\n" + folder key)), 22 characters.
+   * @pattern ^[A-Za-z0-9_-]{22}$
+   */
   id: string;
-  /** 1 to 40 characters, one line, chosen by the person ("Workspace 1" by default, never the folder's name). */
+  /**
+   * 1 to 40 characters, one line, chosen by the person ("Workspace 1" by default, never the folder's name).
+   * @minLength 1
+   * @maxLength 40
+   * @pattern ^[^\u0000-\u001f\u007f]+$
+   */
   label: string;
-  /** Jira project keys this workspace accepts, set on the machine: 1 to 16, `^[A-Z][A-Z0-9]{1,9}$`. */
-  prefixes: string[];
-  /** The tools it accepts, among those installed: 1 to 3. */
+  /**
+   * Jira project keys this workspace accepts, set on the machine.
+   * @minItems 1
+   * @maxItems 16
+   * @uniqueItems true
+   */
+  prefixes: MissionPrefix[];
+  /**
+   * The tools it accepts, among those installed.
+   * @minItems 1
+   * @maxItems 3
+   * @uniqueItems true
+   */
   providers: MissionProvider[];
   /** The person allows Francois for it, and Francois takes missions right now. */
   francois: boolean;
@@ -516,6 +540,7 @@ export interface PublicCapabilityWorkspace {
 /** POST /v1/capabilities — body, same Bearer token. Full replacement; `[]` withdraws everything. */
 export interface PublicCapabilities {
   v: 1;
+  /** @maxItems 16 */
   workspaces: PublicCapabilityWorkspace[];
 }
 

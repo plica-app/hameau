@@ -81,6 +81,10 @@
       "$ref": "#/definitions/VillageState",
       "description": "The villages this machine publishes to, and a link in progress (code to enter)."
     },
+    "missions": {
+      "$ref": "#/definitions/MissionsState",
+      "description": "Missions (docs/spec/missions.md): off everywhere until turned on here, per link. Local only."
+    },
     "home": {
       "type": "string",
       "description": "The user's home folder, to show and suggest folders as \"~/…\"."
@@ -720,6 +724,200 @@
       "required": [
         "include",
         "exclude"
+      ]
+    },
+    "MissionsState": {
+      "type": "object",
+      "properties": {
+        "halted": {
+          "type": "boolean",
+          "description": "The emergency switch is on: missions are off on every link."
+        },
+        "limits": {
+          "$ref": "#/definitions/MissionLimits"
+        },
+        "consent": {
+          "type": "number",
+          "description": "Version of the consent wording the Bureau must show before turning missions on."
+        },
+        "tools": {
+          "type": "object",
+          "properties": {
+            "claude": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "codex": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "grok": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "francois": {
+              "$ref": "#/definitions/MissionTool"
+            }
+          },
+          "required": [
+            "claude",
+            "codex",
+            "grok",
+            "francois"
+          ]
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean",
+                "description": "Missions are on for this link (under the current wording, not halted)."
+              },
+              "insecure": {
+                "type": "boolean",
+                "const": true,
+                "description": "http:// link: missions are never possible there, loopback included."
+              },
+              "supported": {
+                "type": "boolean",
+                "description": "The server says it serves missions (`/v1/me`), with an owner id."
+              },
+              "alert": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ownerChanged",
+                  "locked",
+                  null
+                ],
+                "description": "Why missions went off without the person: the owner changed, or a lockout."
+              },
+              "reconfirm": {
+                "type": "boolean",
+                "const": true,
+                "description": "Turned on under an older wording: off until confirmed again."
+              },
+              "workspaces": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "The folder, as \"~/…\" when under home. Local only."
+                    },
+                    "prefixes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/MissionProvider"
+                      }
+                    },
+                    "francois": {
+                      "type": "boolean"
+                    },
+                    "unannounced": {
+                      "type": "string",
+                      "enum": [
+                        "scope",
+                        "tools"
+                      ],
+                      "description": "Not announced: outside the link's folders now, or none of its tools installed."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "path",
+                    "prefixes",
+                    "providers",
+                    "francois"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "on",
+              "supported",
+              "alert",
+              "workspaces"
+            ]
+          }
+        }
+      },
+      "required": [
+        "halted",
+        "limits",
+        "consent",
+        "tools",
+        "links"
+      ],
+      "description": "What the Bureau shows of missions. Paths are shown here, on the machine; they never leave it."
+    },
+    "MissionLimits": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "number",
+          "description": "Sessions of remote origin running at once on this machine."
+        },
+        "cardsPerHour": {
+          "type": "number",
+          "description": "Confirmation cards per rolling hour, whole machine (N)."
+        },
+        "refusals": {
+          "type": "number",
+          "description": "Human refusals in a row on one link before its missions lock (K)."
+        }
+      },
+      "required": [
+        "sessions",
+        "cardsPerHour",
+        "refusals"
+      ],
+      "description": "Local limits of missions (docs/spec/missions.md, \"Local caps and lockout\")."
+    },
+    "MissionTool": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "installed",
+        "version"
+      ],
+      "description": "A tool found on this machine, by its known install paths only (nothing is run). The version stays local."
+    },
+    "MissionProvider": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "grok"
       ]
     },
     "Account": {

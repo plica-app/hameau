@@ -26,6 +26,7 @@ check has a JSON Schema (draft-07) in [`schema/`](schema/), generated from those
 | Declarations | `DeclareRequest`, `DeclareResponse` |
 | Local API | `HealthResponse`, `StatusResponse`, `HameauState`, `Action`, `ActionResponse`, `ErrorResponse`, `ConversationResponse`, `ChoicesResponse`, `ReadResponse` |
 | Publication | `PublicBuilding`, `PublicCosts`, `DeviceStartResponse`, `DeviceTokenRequest`, `DeviceTokenResponse`, `MeResponse` |
+| Missions | `PublicCapabilities` (the other bodies: in [the spec](missions.md) until their types exist) |
 
 `npm run spec:gen` writes the schemas, and `npm run spec:check` fails when a committed schema no longer matches
 the types. The CI runs the check, so a type can't change without its schema, or the reverse.
@@ -48,7 +49,7 @@ Rules for both sides:
   error), so a newer orchestrator never breaks an older daemon.
 - **Publication payloads are strict**: a team server should refuse unknown fields (`additionalProperties: false`)
   and the daemon bumps `v` instead of adding one silently.
-- **The schemas follow these rules.** `PublicBuilding` and `PublicCosts` set `additionalProperties: false`. Every
+- **The schemas follow these rules.** `PublicBuilding`, `PublicCosts` and `PublicCapabilities` set `additionalProperties: false`. Every
   other schema accepts fields it doesn't list, so a daemon or a server that adds one in a minor version still
   validates. A team server may, for example, send more fields in `GET /v1/me` than `MeResponse` lists.
 
