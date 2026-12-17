@@ -450,6 +450,26 @@
       "properties": {
         "action": {
           "type": "string",
+          "const": "missions_card_start"
+        },
+        "card": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "card",
+        "fingerprint"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
           "const": "missions_journal"
         },
         "link": {

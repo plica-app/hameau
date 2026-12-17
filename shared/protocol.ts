@@ -347,6 +347,11 @@ export type Action =
   | { action: "missions_limits"; sessions?: number; cardsPerHour?: number; refusals?: number }
   /** Refuse the mission card shown in the Bureau (MissionsState.card): nothing starts. */
   | { action: "missions_card_refuse"; card: string }
+  /**
+   * Start the mission card shown in the Bureau (MI-7), with the fingerprint of the plan it showed
+   * (MissionCardPlan.fingerprint). The launcher resolves the plan again and launches only if it is the same.
+   */
+  | { action: "missions_card_start"; card: string; fingerprint: string }
   /** The local missions journal (missions.log), newest first; one link's lines when `link` is given. */
   | { action: "missions_journal"; link?: string };
 

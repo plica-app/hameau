@@ -315,6 +315,11 @@
         "host": {
           "type": "string",
           "description": "The application that starts this session and answers it (HAMEAU_HOST, \"francois\"), cleaned, at most 40 characters. Absent when there is none: never null, never empty. Not the terminal host (HameauState.host). Clients don't notify for such an agent. Local only: never published."
+        },
+        "origin": {
+          "type": "string",
+          "const": "mission",
+          "description": "`\"mission\"`: Hameau started this session for a request from a linked server, after the person confirmed it on the Bureau's card (docs/spec/missions.md, MI-7). Absent otherwise. Local only: never published."
         }
       },
       "required": [
@@ -991,6 +996,10 @@
         "startable": {
           "type": "boolean",
           "description": "A launcher can start it (MI-7): without one, the card only offers Refuse."
+        },
+        "plan": {
+          "$ref": "#/definitions/MissionCardPlan",
+          "description": "Without Francois: the plan the launcher resolved, as the card shows it (MI-7). Start sends its fingerprint."
         }
       },
       "required": [
@@ -1013,6 +1022,99 @@
         "codex",
         "grok"
       ]
+    },
+    "MissionCardPlan": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "description": "hex(SHA-256(JCS(plan))): Start sends it back, the launch happens only if the plan resolved again matches."
+        },
+        "commit": {
+          "type": "object",
+          "properties": {
+            "hash": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "author",
+            "date",
+            "subject"
+          ],
+          "description": "HEAD's full hash; author, date and first line are text FROM THE REPOSITORY (shown marked as such)."
+        },
+        "branch": {
+          "type": "string",
+          "description": "The branch that will be created (`mission/<KEY>`)."
+        },
+        "worktree": {
+          "type": "string",
+          "description": "The worktree's folder (\"~/…\" when under home)."
+        },
+        "tool": {
+          "type": "string",
+          "description": "The tool's program, by absolute path (\"~/…\")."
+        },
+        "account": {
+          "type": "string",
+          "description": "The tool's own configuration folder in use (its login), \"~/…\"."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "read-only"
+          ],
+          "description": "Effective mode: Claude Code's `plan`, or Codex's read-only sandbox."
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The exact argument vector, program first."
+        },
+        "brief": {
+          "type": "string",
+          "description": "The fixed local message the agent starts with."
+        },
+        "userAllowRules": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many \"allow\" rules of the person's own apply (R4); null when they can't be read."
+        },
+        "networkOpen": {
+          "type": "boolean",
+          "description": "Codex under Windows: its sandbox doesn't block the network."
+        }
+      },
+      "required": [
+        "fingerprint",
+        "commit",
+        "branch",
+        "worktree",
+        "tool",
+        "account",
+        "mode",
+        "argv",
+        "brief",
+        "userAllowRules",
+        "networkOpen"
+      ],
+      "description": "What the Bureau's card shows of a mission's plan (docs/spec/missions.md, \"The card\"). Built by the launcher from local data only: nothing here comes from the server but the ticket key, inside `brief` and `branch`. Shown as plain text."
     },
     "Account": {
       "type": "object",

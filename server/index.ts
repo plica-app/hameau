@@ -9,8 +9,13 @@ import { costsAcceptedBy, missionsMeFor, refreshAccount, startAccountWatch, tick
 import { startCapabilityPublisher } from "./capabilities.ts";
 import { FrancoisClient, francoisAddress, transportFor } from "./francois.ts";
 import { MissionInbox } from "./mission-inbox.ts";
+import { nodeLaunchDeps, WindowsMissionLauncher } from "./mission-launch.ts";
+import { MissionSessions } from "./mission-sessions.ts";
+import { setMissionOrigin } from "./sources/hooks.ts";
+import { ensureLauncher, openConsole } from "./windows-launch.ts";
+import { storedLang } from "./lang.ts";
 import { MissionJournal } from "./mission-journal.ts";
-import { missionsOf, missionsOn, missionsState } from "./mission-links.ts";
+import { missionsOf, missionsOn, missionsState, readMachine } from "./mission-links.ts";
 import { SeenStore } from "./mission-seen.ts";
 import { onForgetLinks, readLinks } from "./publish.ts";
 import { cachedTools } from "./mission-tools.ts";
@@ -112,9 +117,27 @@ publisher = startPublisher(() => live.state.agents, ticketPrefixesFor);
 const costs = startCostPublisher({ prefixes: ticketPrefixesFor, accepted: costsAcceptedBy });
 // Missions capabilities: only to links where the person turned missions on, here (server/capabilities.ts).
 const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => missionTools(), francois: () => francois.answers() });
+// Missions without Francois (MI-7, server/mission-launch.ts): the sessions Hameau started (the cap, and the
+// "mission" origin in the hamlet), and the launcher the Bureau's card starts, Windows only (MI-6's matrix).
+const missionSessions = new MissionSessions(paths.missionsSessions());
+setMissionOrigin((id) => !!missionSessions.byAgentId(id));
+const missionLauncher =
+  process.platform === "win32"
+    ? new WindowsMissionLauncher(
+        nodeLaunchDeps({
+          dataDir: hameauHome(),
+          lang: () => storedLang() ?? "fr",
+          sessions: missionSessions,
+          maxSessions: () => readMachine().limits.sessions,
+          helper: () => ensureLauncher(path.join(hameauHome(), "bin")),
+          open: openConsole,
+        }),
+      )
+    : undefined;
 // Missions requests (server/mission-inbox.ts): asked for only on links where the person turned missions
-// on, here; checked, then a card in the Bureau or an offer to Francois. Nothing is launched here (MI-7).
+// on, here; checked, then a card in the Bureau (Start: the launcher above) or an offer to Francois.
 missionsInbox = new MissionInbox({
+  launcher: missionLauncher,
   store: new SeenStore(paths.missionsSeen()),
   journal: new MissionJournal(paths.missionsLog()),
   links: readLinks,
@@ -159,6 +182,7 @@ const app: App = {
         },
         missionsInbox: {
           refuse: (card) => missionsInbox?.refuse(card) ?? false,
+          start: (card, fp) => missionsInbox?.confirm(card, fp) ?? false,
           journal: (link) => missionsInbox?.journal(link) ?? [],
           sync: () => missionsInbox?.sync(),
           reset: (link) => missionsInbox?.resetCounters(link),

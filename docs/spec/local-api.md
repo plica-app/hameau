@@ -421,6 +421,7 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/action -H 'content-ty
 | Missions: emergency switch | `{ "action": "missions_halt", "halted": true }` | `{ "halted" }` |
 | Missions: local limits | `{ "action": "missions_limits", "sessions": 1, "cardsPerHour": 6, "refusals": 3 }` | `{ "limits" }` |
 | Missions: refuse the card shown | `{ "action": "missions_card_refuse", "card": "<card id>" }` | `{ "refused" }`, see [the card](missions.md#the-card) |
+| Missions: start the card shown (Windows, without Francois) | `{ "action": "missions_card_start", "card": "<card id>", "fingerprint": "<64 hex: plan.fingerprint of that card>" }` | `{ "started" }`: whether the launcher took it; what happens next arrives as statuses, see [the fingerprint](missions.md#the-fingerprint) |
 | Missions: the local journal, newest first | `{ "action": "missions_journal", "link": "<id or address>" }` (`link` optional) | `{ "entries": [ { "at", "link", "mission", "ticket", "provider", "francois", "outcome", "code" } ] }` |
 | End every browser session (new token) | `{ "action": "rotate_token" }` | |
 | Name on the signs | `{ "action": "set_brand", "name": "…" }` | `{ "brand" }` |

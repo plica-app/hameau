@@ -41,6 +41,8 @@ export interface ActionDeps {
   /** The missions inbox (server/mission-inbox.ts): the Bureau's card, the journal, revocations. */
   missionsInbox?: {
     refuse: (card: string) => boolean;
+    /** Start on the Bureau's card, with the fingerprint of the plan it showed (MI-7). */
+    start?: (card: string, fingerprint: string) => boolean;
     journal: (link?: string) => MissionJournalEntry[];
     /** A setting changed: a card it concerns closes (`refused revoked`). */
     sync: () => void;
@@ -278,8 +280,19 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       const limits = mission(d, () => setLimits({ sessions: body.sessions, cardsPerHour: body.cardsPerHour, refusals: body.refusals }));
       return { limits };
     }
+    case "missions_card_start": {
+      // Start on the Bureau's card (MI-7): only with the fingerprint of the plan that card showed. The
+      // launcher resolves the plan again and launches only if nothing changed. No folder, prompt or argument
+      // is taken from here: the card id and the fingerprint only.
+      const card = str(body.card, "card");
+      const fp = str(body.fingerprint, "fingerprint");
+      if (!/^[0-9a-f]{64}$/.test(fp)) throw new BadRequest("fingerprint must be 64 hex characters");
+      const done = d.missionsInbox?.start?.(card, fp) ?? false;
+      d.live.schedule(0);
+      return { started: done };
+    }
     case "missions_card_refuse": {
-      // Refuse on the Bureau's card: nothing starts. There is no action that accepts from here (MI-7).
+      // Refuse on the Bureau's card: nothing starts.
       const card = str(body.card, "card");
       const done = d.missionsInbox?.refuse(card) ?? false;
       d.live.schedule(0);

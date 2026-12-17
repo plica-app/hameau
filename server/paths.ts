@@ -47,6 +47,8 @@ export const paths = {
   missionsSeen: () => path.join(hameauHome(), "missions-seen.json"),
   /** The local missions journal, one JSON line per event (server/mission-journal.ts). */
   missionsLog: () => path.join(hameauHome(), "missions.log"),
+  /** Sessions Hameau started for missions (server/mission-sessions.ts): the cap, the "mission" origin. */
+  missionsSessions: () => path.join(hameauHome(), "missions-sessions.json"),
   /** The Claude configuration folders named to `hooks install`, besides ~/.claude (server/claude-dirs.ts). */
   claudeDirs: () => path.join(hameauHome(), "claude-dirs.json"),
   /** The other accounts' `projects` folders, where sessions were seen. */
@@ -64,5 +66,5 @@ export const paths = {
 
 /** The files that hold secrets or personal data: made 0600 at start whatever an older version left. */
 export function privateFiles(): string[] {
-  return [paths.token(), paths.cloud(), paths.config(), paths.costsSent(), paths.roster(), paths.declarations(), paths.account(), paths.missions(), paths.missionsSeen(), paths.missionsLog(), paths.claudeDirs(), paths.claudeProjects()];
+  return [paths.token(), paths.cloud(), paths.config(), paths.costsSent(), paths.roster(), paths.declarations(), paths.account(), paths.missions(), paths.missionsSeen(), paths.missionsLog(), paths.missionsSessions(), paths.claudeDirs(), paths.claudeProjects()];
 }
