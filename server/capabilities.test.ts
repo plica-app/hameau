@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import Ajv from "ajv";
+import AjvModule from "ajv";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-capabilities-"));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -49,7 +49,9 @@ const SCHEMA = {
     },
   },
 };
-const validate = new (Ajv as unknown as typeof Ajv.default)({ strict: true }).compile(SCHEMA);
+type Validate = ((x: unknown) => boolean) & { errors?: unknown };
+const Ajv = (AjvModule as unknown as { default?: typeof AjvModule }).default ?? AjvModule;
+const validate = new (Ajv as unknown as new (o: object) => { compile: (s: object) => Validate })({ strict: true }).compile(SCHEMA);
 
 const TOOLS = {
   claude: { installed: true, version: "2.1.345" },
