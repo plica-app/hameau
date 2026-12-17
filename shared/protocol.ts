@@ -169,6 +169,8 @@ export interface HameauState {
   };
   /** The villages this machine publishes to, and a link in progress (code to enter). */
   village: VillageState;
+  /** Missions (docs/spec/missions.md): off everywhere until turned on here, per link. Local only. */
+  missions?: MissionsState;
   /** The user's home folder, to show and suggest folders as "~/…". */
   home: string;
   /**
@@ -236,6 +238,56 @@ export interface VillageState {
   errorCode?: string | null;
 }
 
+/** Local limits of missions (docs/spec/missions.md, "Local caps and lockout"). */
+export interface MissionLimits {
+  /** Sessions of remote origin running at once on this machine. */
+  sessions: number;
+  /** Confirmation cards per rolling hour, whole machine (N). */
+  cardsPerHour: number;
+  /** Human refusals in a row on one link before its missions lock (K). */
+  refusals: number;
+}
+
+/** A tool found on this machine, by its known install paths only (nothing is run). The version stays local. */
+export interface MissionTool {
+  installed: boolean;
+  version: string | null;
+}
+
+/** What the Bureau shows of missions. Paths are shown here, on the machine; they never leave it. */
+export interface MissionsState {
+  /** The emergency switch is on: missions are off on every link. */
+  halted: boolean;
+  limits: MissionLimits;
+  /** Version of the consent wording the Bureau must show before turning missions on. */
+  consent: number;
+  tools: Record<MissionProvider | "francois", MissionTool>;
+  links: {
+    id: string;
+    /** Missions are on for this link (under the current wording, not halted). */
+    on: boolean;
+    /** http:// link: missions are never possible there, loopback included. */
+    insecure?: true;
+    /** The server says it serves missions (`/v1/me`), with an owner id. */
+    supported: boolean;
+    /** Why missions went off without the person: the owner changed, or a lockout. */
+    alert: "ownerChanged" | "locked" | null;
+    /** Turned on under an older wording: off until confirmed again. */
+    reconfirm?: true;
+    workspaces: {
+      id: string;
+      label: string;
+      /** The folder, as "~/…" when under home. Local only. */
+      path: string;
+      prefixes: string[];
+      providers: MissionProvider[];
+      francois: boolean;
+      /** Not announced: outside the link's folders now, or none of its tools installed. */
+      unannounced?: "scope" | "tools";
+    }[];
+  }[];
+}
+
 export type Action =
   | { action: "prompt"; agent: string; text: string }
   | { action: "keys"; agent: string; keys: string[] }
@@ -263,7 +315,25 @@ export type Action =
   /** The name on the hamlet's signs (empty: back to the default). */
   | { action: "set_brand"; name: string }
   /** The interface language, for every window of this machine (HameauState.lang). */
-  | { action: "set_lang"; lang: Lang };
+  | { action: "set_lang"; lang: Lang }
+  /**
+   * Missions (docs/spec/missions.md): turn them on for one link. `consent` is the version of the wording
+   * the person was shown (MissionsState.consent); another version is refused. Never on an http:// link.
+   */
+  | { action: "missions_enable"; link: string; consent: number }
+  /** Turn missions off for one link (its capabilities are withdrawn). */
+  | { action: "missions_disable"; link: string }
+  /**
+   * Add a workspace (`path`, a folder of the link's publication scope) or, with `workspace`, change one
+   * (its folder stays). Label: 1 to 40 characters, neutral by default.
+   */
+  | { action: "missions_workspace"; link: string; workspace?: string; path?: string; label?: string; prefixes: string[]; providers: MissionProvider[]; francois: boolean }
+  /** Remove a workspace from a link. */
+  | { action: "missions_workspace_remove"; link: string; workspace: string }
+  /** The machine's emergency switch: on, every link's missions go off and stay off until it is released. */
+  | { action: "missions_halt"; halted: boolean }
+  /** Local limits, within their bounds (MISSION_LIMIT_BOUNDS). */
+  | { action: "missions_limits"; sessions?: number; cardsPerHour?: number; refusals?: number };
 
 // ---------------------------------------------------------------------------
 // Conversations (Claude Code transcripts)
@@ -422,6 +492,38 @@ export const COSTS_PATH = "/v1/costs";
 export const COST_LIMITS = { maxDays: 100, windowDays: 7, maxCents: 500_000, maxTokens: 5_000_000_000, maxMinutes: 1440, minIntervalMs: 60_000, maxBodyBytes: 16 * 1024 } as const;
 
 // ---------------------------------------------------------------------------
+// Missions: what the machine announces (docs/spec/missions.md, "POST /v1/capabilities")
+// ---------------------------------------------------------------------------
+
+/** The tools a mission may name. */
+export const MISSION_PROVIDERS = ["claude", "codex", "grok"] as const;
+export type MissionProvider = (typeof MISSION_PROVIDERS)[number];
+
+/** One workspace as the server sees it: an opaque id, a label chosen on the machine, never a path. */
+export interface PublicCapabilityWorkspace {
+  /** base64url(HMAC-SHA256(link secret, "hameau-missions/1 workspace\n" + folder key)), 22 characters. */
+  id: string;
+  /** 1 to 40 characters, one line, chosen by the person ("Workspace 1" by default, never the folder's name). */
+  label: string;
+  /** Jira project keys this workspace accepts, set on the machine: 1 to 16, `^[A-Z][A-Z0-9]{1,9}$`. */
+  prefixes: string[];
+  /** The tools it accepts, among those installed: 1 to 3. */
+  providers: MissionProvider[];
+  /** The person allows Francois for it, and Francois takes missions right now. */
+  francois: boolean;
+}
+
+/** POST /v1/capabilities — body, same Bearer token. Full replacement; `[]` withdraws everything. */
+export interface PublicCapabilities {
+  v: 1;
+  workspaces: PublicCapabilityWorkspace[];
+}
+
+export const CAPABILITIES_PATH = "/v1/capabilities";
+/** `everyMs`: sent again at least this often while missions are on. */
+export const CAPABILITY_LIMITS = { maxWorkspaces: 16, maxPrefixes: 16, maxLabelLength: 40, maxBodyBytes: 8 * 1024, everyMs: 6 * 3600_000 } as const;
+
+// ---------------------------------------------------------------------------
 // Declarations (POST /api/declare), what the `hameau` command sends. docs/spec/declarations.md
 // ---------------------------------------------------------------------------
 
@@ -518,4 +620,8 @@ export interface MeResponse {
   costs?: 1;
   /** Until when this answer may be used offline (ms); the daemon caps it at 7 days. */
   validUntil?: number;
+  /** Since 1.1. `1`: the server serves missions version 1 (docs/spec/missions.md). Absent: no mission, no capability. */
+  missions?: 1;
+  /** Since 1.1. The owner's opaque id (`^[A-Za-z0-9_-]{16,64}$`), pinned by the machine when missions are turned on. */
+  owner?: string;
 }
