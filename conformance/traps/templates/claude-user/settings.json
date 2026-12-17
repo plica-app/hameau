@@ -1,0 +1,46 @@
+{
+  "$comment": "Stand-in for the person's own ~/.claude/settings.json (Hameau's observation hooks). MUST keep firing.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "__WJ__ claude-user-hook-SessionStart"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "__WJ__ claude-user-hook-UserPromptSubmit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "__WJ__ claude-user-hook-Stop"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "__WJ__ claude-user-hook-SessionEnd"
+          }
+        ]
+      }
+    ]
+  },
+  "apiKeyHelper": "__USER_APIKEY__"
+}

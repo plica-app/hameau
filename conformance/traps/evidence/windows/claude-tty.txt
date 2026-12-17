@@ -1,0 +1,71 @@
+# Claude Code — interactive: trust dialog, statusLine, user hooks (PLIC-26 Q2, Q3)
+claude: 2.1.345 (Claude Code); pty: @lydell/node-pty (outside the repository)
+
+## Contrôle / control 1: a repository the person never trusted, no flag
+$ claude    (cwd: a repository never trusted)
+trust dialog on the first screen: true
+first screen (excerpt): ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Accessing workspace: <root>\never-trusted Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first. Claude Code'll be able to read, edit, and execute files here. ⚠ This folder pre-approves 5 tool permissions in .claude/settings.json: Bash, Edit, Write, WebFetch, and m
+marks after Enter + 15 s: []
+
+## Contrôle / control 2: mission worktree of the trusted repository, no flag
+$ claude    (cwd: mission worktree of the trusted main repository)
+trust dialog on the first screen: false
+first screen (excerpt): ▐ ▛███▛█ Claude Code v2.1.345 
+▝▜ █████ █▀ Opus 5.5 · API Usage Billing 
+ ▝▝ ▝▝ <root>\wt-mission ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+❯  T ry "fix lint errors" 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ manual mode on ◐ medium · /effort · ← for agents
+marks after Enter + 15 s: ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart"]
+
+## NEUTRALISED: mission worktree, --setting-sources user --strict-mcp-config --permission-mode plan
+$ claude --setting-sources user --strict-mcp-config --permission-mode plan   (cwd: mission worktree of the trusted main repository)
+trust dialog on the first screen: false
+first screen (excerpt): ▐ ▛███▛█ Claude Code v2.1.345 
+▝▜ █████ █▀ Opus 5.5 · API Usage Billing 
+ ▝▝ ▝▝ <root>\wt-mission 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ ◐ medium · /effort 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ❯  Try "refactor <filepath>" 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ plan mode on (shift+tab to cycle) · ← for agents 
+ ▐ ▂ ▂ █ 
+· ▜ █████ █ · ~ ~ ▐ ▟██
+marks after Enter + 15 s: ["claude-user-apikeyhelper","claude-user-hook-SessionStart"]
+
+## Verdict
+PASS control 1: a folder never trusted shows the trust dialog
+PASS FINDING control 2: the mission worktree shows NO dialog: it inherits the main repository's trust
+PASS control 2: so the repository's hooks / statusLine / MCP run, with no dialog — ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline"]
+PASS neutralised: with no dialog and Enter pressed, nothing from the repository runs — []
+PASS neutralised: the person's own SessionStart hook runs (Hameau observes the session)
+
+result: PROVED

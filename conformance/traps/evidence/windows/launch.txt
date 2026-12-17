@@ -1,0 +1,55 @@
+# Lancement sans François / launch without Francois (PLIC-26 Q6)
+os: win32 x64
+
+## Résolution des binaires / binary resolution (absolute path of a real executable, never a shim)
+claude: <home>/.local/bin/claude.exe
+codex: <home>/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe
+grok: <home>/.grok/bin/grok.exe
+grok on PATH is a shim: C:/nvm4w/nodejs/grok.cmd → .cmd → node → bootstrap → <GROK_HOME>/bin/grok.exe
+spawn("grok.cmd") without a shell: refused by Node (EINVAL)
+PASS Node refuses to run a .cmd without a shell (so a shim can never be the launched program)
+PASS claude: resolved to an .exe
+PASS codex: resolved to an .exe
+PASS grok: resolved to an .exe
+
+## 1. spawn(tool, { detached: true }) from the headless service — Node's own detached mode
+{
+  "args": [
+    "plain",
+    "two words",
+    "semi;colon",
+    "a & b",
+    "pipe|x",
+    "quo\"te",
+    "caret^x",
+    "back\\slash\\",
+    "",
+    "new-tab ; split-pane",
+    "--flag=$(whoami)",
+    "!bang!",
+    "é ü 日本"
+  ],
+  "stdinTTY": false,
+  "stdoutTTY": false,
+  "columns": null,
+  "window": null
+}
+PASS node detached: argv exact
+PASS node detached: NO console at all (DETACHED_PROCESS): unusable for an interactive session
+
+## 2a. spawn(conhost.exe, [tool.exe, ...argv]) from the headless service context
+the session did not start (no output within the wait)
+FINDING: from a parent attached to a headless console, conhost.exe with ignored stdio exited without starting the session this time (not reproducible from run to run); visible window: none
+
+## 2b. the same spawn from an ordinary (non-headless) parent: argv and terminal
+null
+FINDING: the session did not start either: conhost.exe only runs the command when its parent has a real (non-headless) console
+conhost: visible window holding the session's title: none found — this proof's own parent chain is hidden, and Node only passes SW_SHOWDEFAULT, which inherits it
+PASS node detached: no visible window
+NOT PROVED: a launch from the service that opens a VISIBLE terminal. MI-7 needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.
+
+## 3. Hazard: conhost expands %VAR% in its command line
+(the session did not start from this parent, see 2b; the expansion was observed from a parent with a console, see the matrix)
+PASS guard: the launcher refuses an argv holding %
+
+result: PARTIAL — shims refused, .exe resolution, Node's detached mode unusable, % guard: proved; a visible launch from the service: NOT proved (conhost starts the session only sometimes, never in a window found visible)

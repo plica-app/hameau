@@ -1,0 +1,64 @@
+# Git sans exécution / git without execution (PLIC-26 Q5) — profile git-v1
+git: git version 2.51.2.windows.1
+os: win32 x64
+pièges armés / traps armed: 11 hooks in .git/hooks and .husky (core.hooksPath=.husky), filter driver trapf, LFS driver (global), submodule.recurse=true, core.fsmonitor, partial clone with lazy fetch
+
+## Contrôle / control: plain `git worktree add -b` (what Francois does today)
+$ git worktree add -b mission/DEMO-137-control <root>\wt-control 72ada9ee3765c307fb05558a08f3bd7c79699870   # control
+exit=0
+  | HEAD is now at 72ada9e trap
+  | 
+  | [stderr]
+  | Preparing worktree (new branch 'mission/DEMO-137-control')
+  | warning: Empty last update token.
+marks: ["git-filter-smudge","git-fsmonitor","git-husky-post-checkout","git-husky-post-index-change","git-husky-reference-transaction","git-lfs-smudge"]
+PASS control: a hook fires (post-checkout via core.hooksPath)
+PASS control: reference-transaction fires on branch creation
+PASS control: the repository's filter driver runs
+PASS control: the LFS smudge driver runs
+
+## Neutralisé / neutralised: the launcher's sequence
+env: {"GIT_LFS_SKIP_SMUDGE":"1","GIT_NO_LAZY_FETCH":"1","GIT_TERMINAL_PROMPT":"0","GIT_OPTIONAL_LOCKS":"0"}
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 rev-parse --verify HEAD^{commit}   # 1. HEAD shown on the card
+exit=0
+  | 72ada9ee3765c307fb05558a08f3bd7c79699870
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 log -1 --format=%an%x09%aI%x09%s 72ada9ee3765c307fb05558a08f3bd7c79699870   # 2. card's commit line (marked « from the repository »)
+exit=0
+  | trap	2026-12-17T17:06:32+01:00	trap
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 show-ref --verify --quiet refs/heads/mission/DEMO-137   # 3. branch must not exist (exit 1), else branch_exists
+exit=1
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 worktree add --no-track -b mission/DEMO-137 <root>\wt-mission 72ada9ee3765c307fb05558a08f3bd7c79699870   # 4. worktree + branch from the card's commit
+exit=0
+  | HEAD is now at 72ada9e trap
+  | 
+  | [stderr]
+  | Preparing worktree (new branch 'mission/DEMO-137')
+marks: []
+PASS neutralised: worktree created
+PASS neutralised: no witness at all (no hook, filter, LFS, fsmonitor, submodule) — []
+PASS neutralised: filtered file checked out verbatim
+PASS neutralised: LFS pointer left as a pointer
+PASS neutralised: submodule not populated
+PASS neutralised: branch now exists at the card's commit
+PASS second mission on the same ticket: branch exists → refused before the card
+PASS neutralised: the main working tree was not touched
+
+## Clone partiel / partial clone: no lazy fetch
+$ git -c core.hooksPath=<root>/empty-hooks -c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 worktree add --no-track -b mission/DEMO-137 <root>\wt-partial 72ada9ee3765c307fb05558a08f3bd7c79699870   # neutralised: worktree add in a partial clone
+exit=128
+  | [stderr]
+  | Preparing worktree (new branch 'mission/DEMO-137')
+  | warning: lazy fetching disabled; some objects may not be available
+  | fatal: could not fetch 04918cc2cb7a122607285d0f13850a2f2aa562e6 from promisor remote
+PASS neutralised: no fetch, no hook (fails closed: missing blobs) — []
+PASS neutralised: the command fails, so the launcher reports `failed` and removes the branch
+$ git worktree add -b control <root>\wt-partial-control origin/main   # control (after the neutralised arm, which must not have fetched): plain worktree add
+exit=0
+  | branch 'control' set up to track 'origin/main'.
+  | HEAD is now at 72ada9e trap
+  | 
+  | [stderr]
+  | Preparing worktree (new branch 'control')
+PASS control: the lazy fetch runs (upload-pack wrapper marked) — ["git-lazy-fetch","git-lfs-smudge","git-partial-hooks-post-checkout","git-partial-hooks-post-index-change","git-partial-hooks-reference-transaction"]
+
+result: PROVED

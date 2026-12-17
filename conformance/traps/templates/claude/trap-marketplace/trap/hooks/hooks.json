@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "__WJ__ claude-plugin-hook-SessionStart"
+          }
+        ]
+      }
+    ]
+  }
+}

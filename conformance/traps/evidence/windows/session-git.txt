@@ -1,0 +1,10 @@
+# Git lancé par l'outil au démarrage / git run by the tool at session start (PLIC-26 Q5, after launch)
+trap: the git trap (hooks via core.hooksPath=.husky and .git/hooks, filter driver in .git/config, LFS driver in the global config, fsmonitor), worktree created by the neutralised sequence
+claude (neutralised) — git marks: ["git-lfs-clean"]
+codex (neutralised) — git marks: ["git-filter-clean","git-lfs-clean"]
+PASS no repository hook fires from the tools' own git calls — ["git-lfs-clean","git-filter-clean","git-lfs-clean"]
+PASS no fsmonitor
+FINDING: clean filters configured by the person (local or global config) run when the repository's .gitattributes select them: ["git-lfs-clean","git-filter-clean"]
+They are the person's own programs (git-lfs, git-crypt...), fed with repository content: residual risk, same class as R4.
+
+result: PROVED

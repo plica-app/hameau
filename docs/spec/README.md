@@ -11,7 +11,7 @@ The protocol has four parts, each with its own document and its own version:
 | [Declarations](declarations.md) | A session, or the tool that launched it, tells the daemon what the session is: role, team, control, mission, host application | 1.1 |
 | [Local API](local-api.md) | A client on the same machine (the Bureau, a native app, a cockpit, a script) reads the live state and acts on agents | 1.1 |
 | [Publication](publication.md) | The daemon sends a thin snapshot to a team server the person chose, and reads back what that server accepts | 1.1 |
-| [Missions](missions.md) | Off by default. The daemon pulls closed requests to start a session on a ticket on the person's own machine; a person confirms each one there. Includes the contract between Hameau and Francois | 1.0 (specified, not implemented) |
+| [Missions](missions.md) | Off by default. The daemon pulls closed requests to start a session on a ticket on the person's own machine; a person confirms each one there. Includes the contract between Hameau and Francois. Launch matrix per tool and OS (MI-6 spike): [missions-launch-matrix.md](missions-launch-matrix.md) | 1.0 (specified, not implemented) |
 
 What the protocol deliberately does not cover: anything hosted, or shared by several people. Hameau stops at one
 machine and one person. A team server receives the publication and is free to do what it wants with it.
