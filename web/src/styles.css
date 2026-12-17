@@ -843,6 +843,15 @@ button.bubble.typing { font: inherit; align-items: center; color: var(--encre-do
 .setup-check b { font-weight: 600; display: block; color: var(--encre); }
 .setup-check small { display: block; color: var(--encre-douce); font-size: var(--t-s); margin-top: 2px; }
 details.plus { font-size: var(--t-s); color: var(--encre-douce); }
+/* Missions (MI-4): the consent is plain text, line breaks kept, never rendered as markup. */
+details.missions { display: flex; flex-direction: column; gap: 8px; }
+details.missions > summary { cursor: pointer; }
+.missions-consent-text { white-space: pre-wrap; font: inherit; color: var(--encre); background: var(--surface); border: 1px solid var(--ligne); border-radius: 12px; padding: 12px 14px; max-height: 22rem; overflow: auto; margin: 6px 0; }
+.missions-workspace { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: 12px; background: var(--surface); }
+.missions-workspace b { color: var(--encre); }
+.missions-limits { display: flex; flex-direction: column; gap: 8px; }
+.missions-limits label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.missions-limits input { width: 5rem; }
 details.plus summary { cursor: pointer; color: var(--lien); font-weight: 500; width: fit-content; border-radius: 4px; }
 details.plus[open] summary { margin-bottom: 6px; }
 .scope-label { font: 600 var(--t-s)/1.3 var(--sans); color: var(--encre); }
