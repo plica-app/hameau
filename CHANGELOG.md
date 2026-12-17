@@ -65,6 +65,15 @@ see [docs/spec/README.md](docs/spec/README.md).
 - Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
   and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
   `scopeFolder`, and never published.
+- Missions, adversarial tests (MI-10): the conformance suite replays a corpus of requests a compromised team
+  server can make up (unknown fields such as `prompt` or `cwd`, wrong types, extreme sizes, duplicate keys and
+  `__proto__`, invalid or confusable ticket keys, tools and folders not allowed, another link's folder, a skewed clock,
+  replays after a restart, another account, bursts of 100, giant or endless responses, `http://` links and redirects)
+  over local HTTPS: each one is refused, journaled, and never shows a card. One repository holding every known trap
+  (git hooks and filters, `.claude/` hooks, rules, output styles and workflows, `.mcp.json`, `.lsp.json`, `.codex/`,
+  `.grok/`) is launched through Hameau alone: no trap runs (once the tool runs git itself, the clean filters of your
+  own git configuration still can: residual risk, see the matrix). These tests run in CI on Linux, macOS and Windows; the
+  real Claude Code and Codex arms need `HAMEAU_TRAPS_REAL_CLI=1` and the CLIs installed.
 
 ### Fixed
 

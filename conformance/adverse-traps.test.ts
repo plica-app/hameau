@@ -294,3 +294,7 @@ test("real Codex, started with the launcher's argv and environment: no project w
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test("in CI under Windows, the trap tests run: Git for Windows is found", { skip: !(process.env.CI && process.platform === "win32") && "CI under Windows only" }, () => {
+  assert.ok(git, "Git for Windows not found: the trap tests above were skipped");
+});

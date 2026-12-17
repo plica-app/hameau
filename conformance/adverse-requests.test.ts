@@ -410,3 +410,7 @@ test("an http:// link is never asked, loopback included; an https server redirec
     await plain.close();
   }
 });
+
+test("in CI, the corpus runs: this Node can trust the test certificate for this process only", { skip: !process.env.CI && "CI only" }, () => {
+  assert.equal(SKIP, false, String(SKIP));
+});
