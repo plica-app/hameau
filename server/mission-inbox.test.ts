@@ -9,13 +9,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
-import type { MissionStatusBody } from "../shared/protocol.ts";
+import type { MissionCardPlan, MissionStatusBody } from "../shared/protocol.ts";
 import { MissionInbox, INVALID_LOCKOUT, type InboxDeps } from "./mission-inbox.ts";
 import { MissionJournal } from "./mission-journal.ts";
 import type { LinkMissions } from "./mission-links.ts";
 import type { FrancoisProbe, FrancoisRoute, MissionLauncher, OfferAnswer } from "./mission-route.ts";
 import { SeenStore } from "./mission-seen.ts";
 import type { CloudLink } from "./publish.ts";
+
+/** What a launcher's `prepare` gives the card (MI-7), with a fingerprint of the test's choosing. */
+function cardPlan(fingerprint = "f".repeat(64)): MissionCardPlan {
+  return { fingerprint, commit: { hash: "a".repeat(40), author: "x", date: "2026-12-17T00:00:00Z", subject: "s" }, branch: "mission/DEMO-137", worktree: "~/wt", tool: "~/claude.exe", account: "~/.claude", mode: "plan", argv: ["~/claude.exe"], brief: "Ticket DEMO-137.", userAllowRules: 0, networkOpen: false };
+}
 
 const OWNER = "u_8Hq2Lm4Np6Rt0000";
 const WS = "k3Jx9QwErTyUiOpAsDfGhJ";
@@ -108,7 +113,7 @@ test("a valid request: stored, a card in the Bureau, `pending` sent; no launch w
   assert.notEqual(card.id, r.id, "the card's id is local, never the server's");
   assert.deepEqual(t.statusOf(r.id), ["received", "pending"]);
   assert.equal(t.store.get("L1", r.id)?.status, "pending");
-  assert.equal(t.inbox.confirm(card.id), false, "no launcher: Start does nothing");
+  assert.equal(t.inbox.confirm(card.id, "f".repeat(64)), false, "no launcher: Start does nothing");
 });
 
 test("GET over https only, no redirect followed, the token as Bearer; statuses too", async () => {
@@ -191,7 +196,7 @@ test("corpus: an id that isn't one, and responses ignored whole, send nothing at
 
 test("expiry counts from the local receipt, whatever createdAt says; Start after it is refused", async () => {
   const launched: string[] = [];
-  const launcher: MissionLauncher = { prepare: async () => ({ ok: true }), start: async (h) => void launched.push(h.mission) };
+  const launcher: MissionLauncher = { prepare: async () => ({ ok: true, card: cardPlan() }), start: async (h) => void launched.push(h.mission) };
   const t = setup({ launcher });
   const r = req({ createdAt: T0 + 110_000 }); // within the skew, "younger" than the local clock
   await t.list(r);
@@ -199,7 +204,7 @@ test("expiry counts from the local receipt, whatever createdAt says; Start after
   assert.equal(card.startable, true);
   assert.equal(card.expiresAt, T0 + 600_000);
   t.clock.now = T0 + 600_000;
-  assert.equal(t.inbox.confirm(card.id), false);
+  assert.equal(t.inbox.confirm(card.id, card.plan!.fingerprint), false);
   await t.inbox.flush();
   assert.deepEqual(launched, []);
   assert.equal(t.inbox.state().card, null);
@@ -385,11 +390,11 @@ test("the store can't be written: refused `store`, never a card", async () => {
 test("a status decided long after receipt (finished) is still posted once, not retried past 15 minutes", async () => {
   let answer = 204;
   const reports: ((s: "accepted" | "started" | "finished" | { failed: "launch" }) => void)[] = [];
-  const launcher: MissionLauncher = { prepare: async () => ({ ok: true }), start: async (_h, report) => void reports.push(report) };
+  const launcher: MissionLauncher = { prepare: async () => ({ ok: true, card: cardPlan() }), start: async (_h, _fp, report) => void reports.push(report) };
   const t = setup({ launcher, statusAnswer: () => answer });
   const r = req();
   await t.list(r);
-  assert.ok(t.inbox.confirm(t.inbox.state().card!.id));
+  assert.ok(t.inbox.confirm(t.inbox.state().card!.id, "f".repeat(64)));
   await new Promise((res) => setTimeout(res, 0));
   reports[0]!("accepted");
   reports[0]!("started");
@@ -403,4 +408,40 @@ test("a status decided long after receipt (finished) is still posted once, not r
   t.clock.now += 60_000;
   await t.inbox.flush();
   assert.equal(t.statusOf(r.id).length, n, "no retry past the window");
+});
+
+// --- MI-7: the card carries the launcher's plan, Start its fingerprint -------------------------------------
+
+test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerprint, and hands it to the launcher", async () => {
+  const got: string[] = [];
+  const launcher: MissionLauncher = { prepare: async () => ({ ok: true, card: cardPlan("1".repeat(64)) }), start: async (_h, fp) => void got.push(fp) };
+  const t = setup({ launcher });
+  const r = req();
+  await t.list(r);
+  const card = t.inbox.state().card!;
+  assert.equal(card.startable, true);
+  assert.equal(card.plan?.fingerprint, "1".repeat(64));
+  assert.equal(t.inbox.confirm(card.id, "2".repeat(64)), false, "another fingerprint: refused, the card stays");
+  assert.ok(t.inbox.state().card);
+  assert.ok(t.inbox.confirm(card.id, "1".repeat(64)));
+  assert.deepEqual(got, ["1".repeat(64)]);
+  assert.equal(t.inbox.state().card, null);
+});
+
+test("MI-7: a plan refused before the card (branch_exists, busy, unsupported) is the refusal sent, no card", async () => {
+  for (const code of ["branch_exists", "busy", "unsupported", "head", "folder"] as const) {
+    const t = setup({ launcher: { prepare: async () => ({ ok: false, code }), start: async () => {} } });
+    const r = req();
+    await t.list(r);
+    assert.equal(t.inbox.state().card, null);
+    assert.deepEqual(t.statusOf(r.id), ["received", `refused:${code}`]);
+  }
+});
+
+test("MI-7: a launcher whose prepare throws refuses `unsupported`, never shows a card", async () => {
+  const t = setup({ launcher: { prepare: async () => { throw new Error("boom"); }, start: async () => {} } });
+  const r = req();
+  await t.list(r);
+  assert.equal(t.inbox.state().card, null);
+  assert.deepEqual(t.statusOf(r.id), ["received", "refused:unsupported"]);
 });

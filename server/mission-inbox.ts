@@ -22,6 +22,7 @@ import {
   missionStatusCanFollow,
   missionStatusPath,
   type MissionCard,
+  type MissionCardPlan,
   type MissionFailureCode,
   type MissionRefusalCode,
   type MissionRequest,
@@ -314,15 +315,36 @@ export class MissionInbox {
   /** Without Francois: the plan resolves, then the card. */
   private async showCard(h: MissionHandoff): Promise<void> {
     if (!launchSupported(h.provider, this.d.platform ?? process.platform)) return void this.advance(h.link.id, h.mission, "refused", "unsupported");
-    const plan = this.d.launcher ? await this.d.launcher.prepare(h).catch(() => ({ ok: false as const, code: "folder" as const })) : folderExists(h.workspace.path) ? ({ ok: true } as const) : ({ ok: false, code: "folder" } as const);
+    const plan = await this.plan(h);
     if (!plan.ok) return void this.advance(h.link.id, h.mission, "refused", plan.code);
     if (this.expired(h)) return void this.advance(h.link.id, h.mission, "refused", "expired");
-    this.open(h);
+    this.open(h, undefined, false, plan.card);
     this.advance(h.link.id, h.mission, "pending");
   }
 
+  /** The launcher's plan for the card (MI-7); without a launcher, only whether the folder is there. */
+  private async plan(h: MissionHandoff): Promise<{ ok: true; card?: MissionCardPlan } | { ok: false; code: MissionRefusalCode }> {
+    if (!this.d.launcher) return folderExists(h.workspace.path) ? { ok: true } : { ok: false, code: "folder" };
+    return this.d.launcher.prepare(h).catch(() => ({ ok: false as const, code: "unsupported" as const }));
+  }
+
+  /** After a restart: the card comes back only with a plan resolved again (the old one is not kept). */
+  private async reopen(h: MissionHandoff, restored: boolean): Promise<void> {
+    this.reserved = true;
+    try {
+      const plan = await this.plan(h);
+      if (!plan.ok) return void this.advance(h.link.id, h.mission, "refused", plan.code);
+      if (this.expired(h)) return void this.advance(h.link.id, h.mission, "refused", "expired");
+      if (this.active) return void this.advance(h.link.id, h.mission, "refused", "revoked");
+      this.open(h, undefined, restored, plan.card);
+      if (!restored) this.advance(h.link.id, h.mission, "pending");
+    } finally {
+      this.reserved = false;
+    }
+  }
+
   /** `restored`: the same card after a restart, already counted toward N per hour. */
-  private open(h: MissionHandoff, offer?: string, restored = false): void {
+  private open(h: MissionHandoff, offer?: string, restored = false, plan?: MissionCardPlan): void {
     try {
       if (!restored) this.d.store.addCard();
     } catch {
@@ -337,7 +359,8 @@ export class MissionInbox {
       workspace: { label: h.workspace.label, path: tildePath(h.workspace.path, this.home) },
       receivedAt: h.receivedAt,
       expiresAt: h.expiresAt,
-      startable: offer === undefined && !!this.d.launcher,
+      startable: offer === undefined && !!this.d.launcher && !!plan,
+      ...(plan ? { plan } : {}),
     };
     const a: Active = { card, handoff: h, ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
@@ -380,12 +403,13 @@ export class MissionInbox {
   }
 
   /**
-   * Start clicked on the Bureau's card (MI-7). Refused after expiry, even by a millisecond. Returns
-   * whether the launcher was handed the mission.
+   * Start clicked on the Bureau's card (MI-7), with the fingerprint of the plan that card showed. Refused
+   * after expiry, even by a millisecond, and for any other fingerprint (a card the Bureau showed before it
+   * changed). Returns whether the launcher was handed the mission.
    */
-  confirm(cardId: string): boolean {
+  confirm(cardId: string, fp: string): boolean {
     const a = this.active;
-    if (!a || a.card.id !== cardId || a.offer || !this.d.launcher) return false;
+    if (!a || a.card.id !== cardId || a.offer || !this.d.launcher || !a.card.plan || a.card.plan.fingerprint !== fp) return false;
     if (this.expired(a.handoff)) {
       this.expire(cardId);
       return false;
@@ -393,7 +417,7 @@ export class MissionInbox {
     this.close();
     const { link, mission } = a.handoff;
     void this.d.launcher
-      .start(a.handoff, (s) => {
+      .start(a.handoff, fp, (s) => {
         if (typeof s === "object") this.advance(link.id, mission, "failed", s.failed);
         else {
           this.advance(link.id, mission, s);
@@ -571,6 +595,10 @@ export class MissionInbox {
       // The card comes back with the time it has left: a restart doesn't reset the 10 minutes.
       if (!launchSupported(h.provider, this.d.platform ?? process.platform)) {
         this.advance(linkId, entry.id, "refused", "unsupported");
+        continue;
+      }
+      if (this.d.launcher) {
+        void this.reopen(h, entry.status === "pending");
         continue;
       }
       this.open(h, undefined, entry.status === "pending");

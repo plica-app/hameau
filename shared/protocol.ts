@@ -112,6 +112,11 @@ export interface Agent {
    * (HameauState.host). Clients don't notify for such an agent. Local only: never published.
    */
   host?: string;
+  /**
+   * `"mission"`: Hameau started this session for a request from a linked server, after the person confirmed
+   * it on the Bureau's card (docs/spec/missions.md, MI-7). Absent otherwise. Local only: never published.
+   */
+  origin?: "mission";
 }
 
 /** Why a session waits for a human: a permission, a decision (question, plan), a review of its work. */
@@ -710,6 +715,38 @@ export interface MissionCard {
   expiresAt: number;
   /** A launcher can start it (MI-7): without one, the card only offers Refuse. */
   startable: boolean;
+  /** Without Francois: the plan the launcher resolved, as the card shows it (MI-7). Start sends its fingerprint. */
+  plan?: MissionCardPlan;
+}
+
+/**
+ * What the Bureau's card shows of a mission's plan (docs/spec/missions.md, "The card"). Built by the
+ * launcher from local data only: nothing here comes from the server but the ticket key, inside `brief`
+ * and `branch`. Shown as plain text.
+ */
+export interface MissionCardPlan {
+  /** hex(SHA-256(JCS(plan))): Start sends it back, the launch happens only if the plan resolved again matches. */
+  fingerprint: string;
+  /** HEAD's full hash; author, date and first line are text FROM THE REPOSITORY (shown marked as such). */
+  commit: { hash: string; author: string; date: string; subject: string };
+  /** The branch that will be created (`mission/<KEY>`). */
+  branch: string;
+  /** The worktree's folder ("~/…" when under home). */
+  worktree: string;
+  /** The tool's program, by absolute path ("~/…"). */
+  tool: string;
+  /** The tool's own configuration folder in use (its login), "~/…". */
+  account: string;
+  /** Effective mode: Claude Code's `plan`, or Codex's read-only sandbox. */
+  mode: "plan" | "read-only";
+  /** The exact argument vector, program first. */
+  argv: string[];
+  /** The fixed local message the agent starts with. */
+  brief: string;
+  /** How many "allow" rules of the person's own apply (R4); null when they can't be read. */
+  userAllowRules: number | null;
+  /** Codex under Windows: its sandbox doesn't block the network. */
+  networkOpen: boolean;
 }
 
 /** One line of the local missions journal (missions.log): codes and validated values only. */

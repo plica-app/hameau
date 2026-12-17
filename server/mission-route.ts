@@ -6,7 +6,7 @@
 // - With Francois: one offer through `mission.offer` (MI-8 is Francois's side). Hameau never starts
 //   Francois itself, and checks who serves its pipe before sending a byte (server/francois.ts).
 
-import type { MissionFailureCode, MissionProvider, MissionRefusalCode } from "../shared/protocol.ts";
+import type { MissionCardPlan, MissionFailureCode, MissionProvider, MissionRefusalCode } from "../shared/protocol.ts";
 import type { LocalWorkspace } from "./mission-links.ts";
 
 /** A request that passed validation, with what the machine resolved for it. Local only. */
@@ -22,17 +22,21 @@ export interface MissionHandoff {
   expiresAt: number;
 }
 
-/** The plan step before the card: `folder`, `head`, `branch_exists`, `unsupported`. */
-export type PlanRefusal = Extract<MissionRefusalCode, "folder" | "head" | "branch_exists" | "unsupported">;
+/** The plan step before the card: `folder`, `head`, `branch_exists`, `unsupported`; `busy` when the cap of sessions of remote origin is reached. */
+export type PlanRefusal = Extract<MissionRefusalCode, "folder" | "head" | "branch_exists" | "unsupported" | "busy">;
+
+/** What `prepare` gives the card: the plan as shown, with its fingerprint. */
+export type PreparedPlan = { ok: true; card: MissionCardPlan } | { ok: false; code: PlanRefusal };
 
 /**
- * Without Francois (MI-7). `prepare` resolves the plan once, before the card is shown; `start` is
- * called when the person clicked Start on that card, before its expiry, and reports what happened
- * through `report` (accepted, started, finished, failed + code). MI-5 never calls anything else.
+ * Without Francois (MI-7). `prepare` resolves the plan once, before the card is shown, and gives what
+ * the card shows with its fingerprint; `start` is called when the person clicked Start on that card,
+ * before its expiry, with that fingerprint, and reports what happened through `report` (accepted,
+ * started, finished, failed + code). MI-5 never calls anything else.
  */
 export interface MissionLauncher {
-  prepare(h: MissionHandoff): Promise<{ ok: true } | { ok: false; code: PlanRefusal }>;
-  start(h: MissionHandoff, report: (status: "accepted" | "started" | "finished" | { failed: MissionFailureCode }) => void): Promise<void>;
+  prepare(h: MissionHandoff): Promise<PreparedPlan>;
+  start(h: MissionHandoff, fingerprint: string, report: (status: "accepted" | "started" | "finished" | { failed: MissionFailureCode }) => void): Promise<void>;
 }
 
 /**

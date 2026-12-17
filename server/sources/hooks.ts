@@ -455,6 +455,12 @@ export function sessionFor(agentId: string, pane: string | null, sessionId: stri
   return best;
 }
 
+/** Which hook agent ids (HAMEAU_AGENT_ID) are sessions Hameau started for a mission (server/mission-sessions.ts). */
+let missionOrigin: (agentId: string | null) => boolean = () => false;
+export function setMissionOrigin(f: (agentId: string | null) => boolean): void {
+  missionOrigin = f;
+}
+
 /** Sessions no host knows about, shown read-only. */
 export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[] {
   return hookSessions(now, claimed)
@@ -479,6 +485,7 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
         activeAt: s.lastEventAt,
         wait: s.wait,
         ...(s.host ? { host: s.host } : {}),
+        ...(missionOrigin(s.agentId) ? { origin: "mission" as const } : {}),
       };
     });
 }

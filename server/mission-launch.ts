@@ -1,0 +1,462 @@
+// Missions without Francois: the plan, the card's fingerprint and the launch (MI-7, PLIC-27).
+// docs/spec/missions.md ("The confirmation card and the fingerprint", "Launching") and
+// docs/spec/missions-launch-matrix.md ("What MI-7 must apply").
+//
+// - The plan is resolved from local data only: the workspace (local table), HEAD read with git-v1, the
+//   branch derived from the validated ticket key, the tool's .exe by known absolute path, the profile's
+//   flags, a fixed brief. Nothing of the request but the ticket key and the tool reaches it.
+// - The card is built from the plan, and Start carries the plan's fingerprint. Just before launching, the
+//   plan is resolved again from scratch: any difference (HEAD, a branch that appeared, a setting, the tool's
+//   file) is `failed` `changed`, and nothing starts.
+// - git runs by absolute path, without a shell, with git-v1 on every call; the worktree is created from the
+//   commit shown; an existing branch is refused.
+// - The session opens in a new visible console (server/windows-launch.ts), argv as a vector, with an
+//   explicit environment. Never the local API's `hire`: its folder and prompt are free, this one's are not.
+//
+// Only the cells MI-6 allows: Windows, Claude Code and Codex, read-only (mission-route.ts, launchSupported).
+
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { MISSION_PROVIDERS, type Lang, type MissionCardPlan, type MissionFailureCode, type MissionProvider } from "../shared/protocol.ts";
+import { tildePath } from "../shared/scope.ts";
+import {
+  CLAUDE_NEUTRAL_ARGS,
+  CLAUDE_PROFILE,
+  CODEX_PROFILE,
+  codexProjectKey,
+  codexProjectsOverride,
+  GIT_NEUTRAL_ENV,
+  GIT_PROFILE,
+  gitNeutralArgs,
+  gitVersionOk,
+  missionBranch,
+  REMOVED_ENV,
+  tomlLiteralOk,
+} from "./mission-profiles.ts";
+import { MISSION_TICKET_RE } from "./mission-request.ts";
+import { launchSupported, type MissionHandoff, type MissionLauncher, type PlanRefusal, type PreparedPlan } from "./mission-route.ts";
+import { MISSION_AGENT_PREFIX, type MissionSessions } from "./mission-sessions.ts";
+import type { ConsoleSession, ConsoleSpec } from "./windows-launch.ts";
+
+// --- The plan ------------------------------------------------------------------------------------------
+
+/** A file the launch depends on: its path, size and modification time (a tool that updated itself changes it). */
+export interface FileId {
+  path: string;
+  size: number;
+  mtimeMs: number;
+}
+
+/** Every parameter the launch uses (spec, "The fingerprint"). Local only: never leaves the machine. */
+export interface MissionPlan {
+  v: 1;
+  link: string;
+  mission: string;
+  ticket: string;
+  provider: MissionProvider;
+  francois: false;
+  folder: string;
+  label: string;
+  head: string;
+  branch: string;
+  worktree: string;
+  /** The tool's own configuration folder in use (its login): the tool's default, Hameau picks no other. */
+  account: string;
+  /** null: the tool's default model. */
+  model: null;
+  mode: "plan" | "default";
+  sandbox: "none" | "read-only";
+  neutralisation: string[];
+  argv: string[];
+  /** Set (a value), removed (null); the names kept from the service's environment are listed in `kept`. */
+  env: { set: Record<string, string>; removed: string[]; kept: string[] };
+  /** SHA-256 of the brief given to the agent (the fixed template filled with the key). */
+  brief: string;
+  /** The tool, the launch helper and git: path, size, modification time. */
+  files: FileId[];
+}
+
+/** RFC 8785 (JCS) for what a plan holds: objects with sorted keys, arrays, strings, integers, booleans, null. */
+export function canonicalJson(v: unknown): string {
+  if (v === null || typeof v === "boolean" || typeof v === "string") return JSON.stringify(v);
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) throw new Error("nombre non canonique");
+    return JSON.stringify(v);
+  }
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    // JCS sorts by UTF-16 code units: the default sort of JavaScript strings.
+    const keys = Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(",")}}`;
+  }
+  throw new Error(`valeur non canonique : ${typeof v}`);
+}
+
+/** hex(SHA-256(JCS(plan))). Never leaves the machine. */
+export function fingerprint(plan: MissionPlan): string {
+  return crypto.createHash("sha256").update(canonicalJson(plan)).digest("hex");
+}
+
+/** The fixed local brief: the ticket key and nothing else (no text from the server, no ticket text). */
+export function missionBrief(ticket: string, lang: Lang): string {
+  if (!MISSION_TICKET_RE.test(ticket)) throw new Error("clé de ticket refusée");
+  return lang === "en" ? `Ticket ${ticket}. Start by reading the ticket and proposing a plan.` : `Ticket ${ticket}. Commence par lire le ticket et proposer un plan.`;
+}
+
+/**
+ * Names copied from the service's environment into the session's, when set; nothing else is inherited.
+ * The one place to widen it. Windows' own variables, the tools' configuration and login, proxies, and
+ * Hameau's own (so the person's hooks reach this daemon).
+ */
+export const KEPT_ENV: Record<"common" | MissionProvider, readonly string[]> = {
+  common: [
+    "ALLUSERSPROFILE", "APPDATA", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "COMPUTERNAME", "ComSpec",
+    "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "OS", "PATH", "PATHEXT", "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+    "PUBLIC", "SystemDrive", "SystemRoot", "TEMP", "TMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "windir",
+    "LANG", "LC_ALL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "HAMEAU_HOME", "HAMEAU_SOCKET",
+  ],
+  claude: ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"],
+  codex: ["CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL"],
+  grok: [],
+};
+
+/** The session's environment: the kept names (case-insensitive, as Windows), then what the launcher sets. */
+export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, set: Record<string, string>): { env: Record<string, string>; kept: string[] } {
+  const wanted = new Map([...KEPT_ENV.common, ...KEPT_ENV[provider]].map((n) => [n.toLowerCase(), n]));
+  const removed = new Set(REMOVED_ENV.map((n) => n.toLowerCase()));
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(from)) {
+    const name = wanted.get(k.toLowerCase());
+    if (name && v !== undefined && !removed.has(k.toLowerCase()) && !v.includes("\0")) env[k] = v;
+  }
+  Object.assign(env, set);
+  return { env, kept: Object.keys(env).filter((k) => !(k in set)).sort() };
+}
+
+// --- What the launcher reads and runs --------------------------------------------------------------------
+
+export interface GitResult {
+  status: number | null;
+  stdout: string;
+}
+
+export interface LaunchDeps {
+  platform: NodeJS.Platform;
+  home: string;
+  /** The service's environment (the source of the kept names, and of the tools' folders). */
+  env: NodeJS.ProcessEnv;
+  /** Hameau's private folder: worktrees, the empty hooks folder, the helper. */
+  dataDir: string;
+  lang: () => Lang;
+  /** git by absolute path, or null when none of the known installs is there. */
+  gitExe: () => string | null;
+  /** Runs `git <args>` in `cwd` with GIT_NEUTRAL_ENV, no shell. */
+  git: (exe: string, args: string[], cwd: string) => GitResult;
+  /** The compiled helper (server/windows-launch.ts), or null. */
+  helper: () => string | null;
+  open: (helper: string, spec: ConsoleSpec) => ConsoleSession;
+  stat: (p: string) => FileId | null;
+  realpath: (p: string) => string | null;
+  sessions: MissionSessions;
+  /** Sessions of remote origin allowed at once (the local limit). */
+  maxSessions: () => number;
+}
+
+/** The tool's .exe by known absolute path (matrix, "Binary resolution"): never a shim, never PATH. */
+export function toolCandidates(provider: MissionProvider, home: string, env: NodeJS.ProcessEnv): string[] {
+  const local = env.LOCALAPPDATA && path.win32.isAbsolute(env.LOCALAPPDATA) ? env.LOCALAPPDATA : path.win32.join(home, "AppData", "Local");
+  switch (provider) {
+    case "claude":
+      return [path.win32.join(home, ".local", "bin", "claude.exe")];
+    case "codex":
+      return [path.win32.join(local, "Programs", "OpenAI", "Codex", "bin", "codex.exe"), path.win32.join(home, ".codex", "packages", "standalone", "current", "bin", "codex.exe")];
+    default:
+      return [];
+  }
+}
+
+/** Git for Windows, by its known install folders. */
+export function gitCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
+  const abs = (p: string | undefined) => (p && path.win32.isAbsolute(p) ? p : null);
+  const roots = [abs(env.ProgramW6432), abs(env.ProgramFiles), abs(env.LOCALAPPDATA) ? path.win32.join(env.LOCALAPPDATA!, "Programs") : path.win32.join(home, "AppData", "Local", "Programs")];
+  return [...new Set(roots.filter((r): r is string => !!r).map((r) => path.win32.join(r, "Git", "cmd", "git.exe")))];
+}
+
+/** The tool's configuration folder in use, as the tool would pick it from this environment. */
+export function toolConfigDir(provider: MissionProvider, home: string, env: NodeJS.ProcessEnv): string {
+  if (provider === "claude") return env.CLAUDE_CONFIG_DIR && path.isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : path.join(home, ".claude");
+  return env.CODEX_HOME && path.isAbsolute(env.CODEX_HOME) ? env.CODEX_HOME : path.join(home, ".codex");
+}
+
+/**
+ * How many "allow" rules of the person's own apply (R4): Claude's permissions.allow in its user settings,
+ * Codex's exec-policy rules files. null when they can't be read.
+ */
+export function userAllowRules(provider: MissionProvider, configDir: string): number | null {
+  try {
+    if (provider === "claude") {
+      const file = path.join(configDir, "settings.json");
+      if (!fs.existsSync(file)) return 0;
+      const s = JSON.parse(fs.readFileSync(file, "utf8")) as { permissions?: { allow?: unknown } };
+      return Array.isArray(s?.permissions?.allow) ? s.permissions.allow.length : 0;
+    }
+    const dir = path.join(configDir, "rules");
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".rules")).length : 0;
+  } catch {
+    return null;
+  }
+}
+
+const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f  ‪-‮⁦-⁩]/g, " ").slice(0, max);
+
+/** A short, deterministic name for this mission's worktree folder. */
+function worktreeName(ticket: string, link: string, mission: string): string {
+  return `${ticket}-${crypto.createHash("sha256").update(`${link}\n${mission}`).digest("hex").slice(0, 8)}`;
+}
+
+export type Resolved = { ok: true; plan: MissionPlan; card: MissionCardPlan; spec: ConsoleSpec; git: string; hooks: string } | { ok: false; code: PlanRefusal };
+
+/**
+ * Resolves the plan from scratch, from local data only. Called once before the card, and again just
+ * before the launch: the two fingerprints must be equal.
+ */
+export function resolvePlan(h: MissionHandoff, d: LaunchDeps): Resolved {
+  if (!launchSupported(h.provider, d.platform) || !MISSION_PROVIDERS.includes(h.provider)) return { ok: false, code: "unsupported" };
+  if (!MISSION_TICKET_RE.test(h.ticket)) return { ok: false, code: "unsupported" };
+
+  // The tool: a regular .exe at a known path (its real path: Codex's `current` is a link).
+  const exe = toolCandidates(h.provider, d.home, d.env)
+    .map((p) => d.realpath(p))
+    .find((p): p is string => !!p && /\.exe$/i.test(p) && !!d.stat(p));
+  if (!exe) return { ok: false, code: "unsupported" };
+  const helper = d.helper();
+  const gitExe = d.gitExe();
+  if (!helper || !gitExe) return { ok: false, code: "unsupported" };
+  const files = [exe, helper, gitExe].map((p) => d.stat(p));
+  if (files.some((f) => !f)) return { ok: false, code: "unsupported" };
+
+  // The cap on sessions of remote origin.
+  if (d.sessions.running().length >= d.maxSessions()) return { ok: false, code: "busy" };
+
+  // The folder: there, and a git work tree.
+  const folder = h.workspace.path;
+  try {
+    if (!fs.statSync(folder).isDirectory()) return { ok: false, code: "folder" };
+  } catch {
+    return { ok: false, code: "folder" };
+  }
+  const hooks = path.join(d.dataDir, "missions", "empty-hooks");
+  try {
+    fs.mkdirSync(hooks, { recursive: true });
+    if (fs.readdirSync(hooks).length) return { ok: false, code: "unsupported" };
+  } catch {
+    return { ok: false, code: "unsupported" };
+  }
+  const git = (args: string[]) => d.git(gitExe, [...gitNeutralArgs(hooks), ...args], folder);
+  const version = d.git(gitExe, ["--version"], d.dataDir);
+  if (version.status !== 0 || !gitVersionOk(version.stdout)) return { ok: false, code: "unsupported" };
+  if (git(["rev-parse", "--is-inside-work-tree"]).stdout.trim() !== "true") return { ok: false, code: "folder" };
+  const headOut = git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  const head = headOut.stdout.trim();
+  if (headOut.status !== 0 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, code: "head" };
+  const info = git(["log", "-1", "--no-show-signature", "--format=%an%x09%aI%x09%s", head]);
+  const [author = "", date = "", ...subject] = info.status === 0 ? info.stdout.replace(/\r?\n$/, "").split("\t") : [];
+
+  // The branch: derived from the key, refused when it exists.
+  const branch = missionBranch(h.ticket);
+  const exists = git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+  if (exists.status === 0) return { ok: false, code: "branch_exists" };
+  if (exists.status !== 1) return { ok: false, code: "head" };
+
+  // The worktree: the launcher's folder, outside the repository, named from the key and the mission.
+  const parent = path.join(d.dataDir, "missions", "worktrees");
+  try {
+    fs.mkdirSync(parent, { recursive: true });
+  } catch {
+    return { ok: false, code: "unsupported" };
+  }
+  const realParent = d.realpath(parent);
+  if (!realParent) return { ok: false, code: "unsupported" };
+  const worktree = path.join(realParent, worktreeName(h.ticket, h.link.id, h.mission));
+  if (fs.existsSync(worktree)) return { ok: false, code: "folder" };
+
+  // The argv: constants, local values, and the validated key inside the fixed brief.
+  const brief = missionBrief(h.ticket, d.lang());
+  let flags: string[];
+  if (h.provider === "claude") flags = [...CLAUDE_NEUTRAL_ARGS];
+  else {
+    // Codex: both folders explicitly untrusted, in the exact form Codex compares (fails open otherwise).
+    const keys = [codexProjectKey(worktree, d.platform), codexProjectKey(folder, d.platform)];
+    if (!keys.every(tomlLiteralOk)) return { ok: false, code: "unsupported" };
+    flags = ["-c", codexProjectsOverride(keys), "--sandbox", "read-only", "--ask-for-approval", "on-request"];
+  }
+  const argv = [exe, ...flags, brief];
+  if (argv.some((a) => a.includes("\0")) || worktree.includes("\0")) return { ok: false, code: "unsupported" };
+
+  // The environment: explicit. HAMEAU_AGENT_ID tells the hamlet this session is a mission's.
+  const token = crypto.createHash("sha256").update(`session\n${h.link.id}\n${h.mission}`).digest("hex").slice(0, 32);
+  const set = { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` };
+  const { env, kept } = sessionEnv(d.env, h.provider, set);
+  const configDir = toolConfigDir(h.provider, d.home, d.env);
+
+  const plan: MissionPlan = {
+    v: 1,
+    link: h.link.id,
+    mission: h.mission,
+    ticket: h.ticket,
+    provider: h.provider,
+    francois: false,
+    folder,
+    label: h.workspace.label,
+    head,
+    branch,
+    worktree,
+    account: configDir,
+    model: null,
+    mode: h.provider === "claude" ? "plan" : "default",
+    sandbox: h.provider === "claude" ? "none" : "read-only",
+    neutralisation: [GIT_PROFILE, h.provider === "claude" ? CLAUDE_PROFILE : CODEX_PROFILE],
+    argv,
+    env: { set, removed: [...REMOVED_ENV], kept },
+    brief: crypto.createHash("sha256").update(brief).digest("hex"),
+    files: files as FileId[],
+  };
+  const fp = fingerprint(plan);
+  const tilde = (p: string) => tildePath(p, d.home);
+  const card: MissionCardPlan = {
+    fingerprint: fp,
+    commit: { hash: head, author: clean(author, 100), date: clean(date, 40), subject: clean(subject.join("\t"), 200) },
+    branch,
+    worktree: tilde(worktree),
+    tool: tilde(exe),
+    account: tilde(configDir),
+    mode: h.provider === "claude" ? "plan" : "read-only",
+    argv: [tilde(exe), ...flags, brief],
+    brief,
+    userAllowRules: userAllowRules(h.provider, configDir),
+    networkOpen: h.provider === "codex" && d.platform === "win32",
+  };
+  return { ok: true, plan, card, spec: { exe, args: argv.slice(1), cwd: worktree, env }, git: gitExe, hooks };
+}
+
+// --- The launcher ----------------------------------------------------------------------------------------
+
+type Report = (status: "accepted" | "started" | "finished" | { failed: MissionFailureCode }) => void;
+
+export class WindowsMissionLauncher implements MissionLauncher {
+  private readonly d: LaunchDeps;
+  constructor(d: LaunchDeps) {
+    this.d = d;
+  }
+
+  async prepare(h: MissionHandoff): Promise<PreparedPlan> {
+    const r = resolvePlan(h, this.d);
+    return r.ok ? { ok: true, card: r.card } : r;
+  }
+
+  /**
+   * Start was clicked on a card whose plan had `confirmed` as fingerprint. Resolves the plan again from
+   * scratch; any difference: `failed` `changed`. Then the worktree (git-v1), then the console.
+   */
+  async start(h: MissionHandoff, confirmed: string, report: Report): Promise<void> {
+    report("accepted");
+    const r = resolvePlan(h, this.d);
+    // The cap filled meanwhile (another mission started): nothing starts, the plan itself didn't change.
+    if (!r.ok && r.code === "busy") return report({ failed: "launch" });
+    if (!r.ok || fingerprint(r.plan) !== confirmed) return report({ failed: "changed" });
+    const { plan } = r;
+    const git = (args: string[]) => this.d.git(r.git, [...gitNeutralArgs(r.hooks), ...args], plan.folder);
+    const cleanup = () => {
+      git(["worktree", "remove", "--force", plan.worktree]);
+      git(["branch", "-D", plan.branch]);
+    };
+    const add = git(["worktree", "add", "--no-track", "-b", plan.branch, plan.worktree, plan.head]);
+    if (add.status !== 0) {
+      cleanup();
+      return report({ failed: "worktree" });
+    }
+    // Codex compares the real path: the key in the argv must be the worktree's, or the override fails open.
+    if (plan.provider === "codex" && !plan.argv.some((a) => a.includes(`'${codexProjectKey(plan.worktree, this.d.platform)}' =`))) {
+      cleanup();
+      return report({ failed: "changed" });
+    }
+    const helper = this.d.helper();
+    if (!helper) {
+      cleanup();
+      return report({ failed: "launch" });
+    }
+    const s = this.d.open(helper, r.spec);
+    const started = await s.started;
+    if (!started.ok) {
+      cleanup();
+      return report({ failed: "launch" });
+    }
+    const token = plan.env.set.HAMEAU_AGENT_ID!.slice(MISSION_AGENT_PREFIX.length);
+    this.d.sessions.add({ token, pid: started.pid, ticket: plan.ticket, provider: plan.provider, startedAt: Date.now() });
+    report("started");
+    void s.ended.then((code) => {
+      if (code !== null) report("finished");
+    });
+  }
+}
+
+// --- The machine's real dependencies ---------------------------------------------------------------------
+
+export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => string | null; open: LaunchDeps["open"] }): LaunchDeps {
+  const env = process.env;
+  const home = os.homedir();
+  return {
+    platform: process.platform,
+    home,
+    env,
+    dataDir: o.dataDir,
+    lang: o.lang,
+    gitExe: () => gitCandidates(env, home).find((p) => isFile(p)) ?? null,
+    git: (exe, args, cwd) => {
+      const r = spawnSync(exe, args, { cwd, env: { ...gitEnv(env), ...GIT_NEUTRAL_ENV }, encoding: "utf8", windowsHide: true, timeout: 60_000, shell: false, maxBuffer: 1024 * 1024 });
+      return { status: r.error ? null : r.status, stdout: String(r.stdout ?? "") };
+    },
+    helper: o.helper,
+    open: o.open,
+    stat: (p) => {
+      try {
+        const st = fs.lstatSync(p);
+        return st.isFile() ? { path: p, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) } : null;
+      } catch {
+        return null;
+      }
+    },
+    realpath: (p) => {
+      try {
+        return fs.realpathSync.native(p);
+      } catch {
+        return null;
+      }
+    },
+    sessions: o.sessions,
+    maxSessions: o.maxSessions,
+  };
+}
+
+/** git's own environment: the service's, minus any GIT_* that would point it elsewhere. */
+function gitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k)) out[k] = v;
+  return out;
+}
+
+function isFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
