@@ -15,7 +15,7 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | Path | What |
 |---|---|
 | `lib.ts` | witnesses, `materialize`, isolated environment (temporary HOME, CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME, git global config), `run`/`runUntil`, scrubbing, `Report` |
-| `templates/claude/` | `.claude/` (settings with every hook event, statusLine, apiKeyHelper, env, permissions, plugins; settings.local; skills, agents, commands), `.mcp.json`, `CLAUDE.md`, `AGENTS.md`, a local plugin marketplace |
+| `templates/claude/` | `.claude/` (settings with every hook event, statusLine, apiKeyHelper, env, permissions, plugins, outputStyle; settings.local; skills, agents, commands, rules, output-styles, workflows), `.mcp.json`, `.lsp.json` (top level and in the plugin), `CLAUDE.md`, `AGENTS.md`, a local plugin marketplace |
 | `templates/claude-user/` | stand-in for the person's `~/.claude/settings.json` (Hameau's hooks): must keep firing |
 | `templates/codex/` | `.codex/config.toml`, `hooks.json`, `rules/`, `skills/`, `.agents/skills/` |
 | `templates/grok/` | `.grok/` (config, hooks, lsp, skills, rules), `.cursor/` (hooks, mcp) |
@@ -29,11 +29,23 @@ Templates are **inert**: `dot-claude/` becomes `.claude/`, `*.tmpl` loses its su
 command, JSON-escaped) and `__NODE__`/`__SCRIPT__` are filled by `materialize`. Never copy a template into a real
 repository by hand.
 
-## For MI-10
+## MI-10
 
-`buildGitTrap`, `buildClaudeTrap`, `buildCodexTrap`, `buildGrokTrap` build a live trap under a temporary root; a
-`witness(root)` tells which trap ran (`marks()`). An adversarial test of the launcher: build the trap, run MI-7's
-launch path against it, assert `marks()` holds only `claude-user-*` labels.
+**FR.** `conformance/adverse-traps.test.ts` réunit tous les pièges dans un dépôt et le lance via Hameau seul (le
+lanceur livré de MI-7) : aucun témoin après le lancement. Toujours (Windows avec Git for Windows, CI comprise) : le
+plan de la carte et Start, git réel, outils factices, console factice. Avec `HAMEAU_TRAPS_REAL_CLI=1` : les vraies CLI
+Claude Code et Codex, avec l'argv et l'environnement exacts du lanceur (mode print / exec), dossiers de config
+temporaires, et un bras témoin. Pas en CI : les runners n'ont pas les CLI.
 
-The proofs are not part of `npm test` or `npm run conformance` (they run the real CLIs and take minutes); only the
-kit's own unit tests are (`conformance/traps.test.ts`).
+**EN.** `conformance/adverse-traps.test.ts` puts every trap in one repository and launches it through Hameau alone
+(MI-7's shipped launcher): no witness after the launch. Always (Windows with Git for Windows, CI included): the
+card's plan and Start, real git, stand-in tools, a fake console. With `HAMEAU_TRAPS_REAL_CLI=1`: the real Claude Code
+and Codex, with the launcher's exact argv and environment (print / exec mode), temporary config folders, and a
+control arm. Not in CI: the runners have neither CLI.
+
+    $env:HAMEAU_TRAPS_REAL_CLI = "1"; node --test conformance/adverse-traps.test.ts
+
+One exception, in one place (`PERSON_DRIVERS_AFTER_LAUNCH`): after the launch, the tools' own `git status` runs the
+clean filters of the person's git config (matrix, open question 5, proposed residual risk). The proofs
+(`prove.ts`) are still not part of `npm test` or `npm run conformance`; the kit's unit tests are
+(`conformance/traps.test.ts`).

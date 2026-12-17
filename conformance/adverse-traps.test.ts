@@ -1,0 +1,296 @@
+// MI-10 (PLIC-30), Hameau: MI-6's trap repositories, all in one (git hooks and husky's core.hooksPath, a filter,
+// LFS, a submodule, fsmonitor; .claude/settings.json with SessionStart hooks and permissions.allow, .mcp.json,
+// .claude/rules, .claude/output-styles, .claude/workflows, .lsp.json; .codex/config.toml with notify; .grok/),
+// launched through Hameau alone (MI-7's shipped launcher). Every trap that runs leaves a witness file; no
+// witness may exist after the launch.
+//
+// - Always (Windows with Git for Windows): the card's plan is resolved and Start is pressed on the full trap
+//   repository; real git, stand-in tool files, a fake console: no CLI is started. The argv and the environment
+//   the launcher hands the console are checked against the proved profiles and the temporary folders.
+// - Grok under Windows, and every tool on Linux and macOS: refused before any card, nothing touched.
+// - HAMEAU_TRAPS_REAL_CLI=1 (Windows): the real Claude Code and Codex are started with exactly the argv and the
+//   environment the launcher built (in print / exec mode, so no terminal is needed), in the mission's worktree,
+//   with temporary config folders only. A control arm, the same command without the neutralisation, shows the
+//   traps are live. Not in CI: the runners have neither CLI. Missing a CLI with the flag set fails the test.
+//
+// Les dépôts pièges de MI-6, réunis, lancés via Hameau seul : aucun témoin après le lancement.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
+import { CLAUDE_NEUTRAL_ARGS, codexNeutralArgs, codexProjectKey, GIT_NEUTRAL_ENV, tomlLiteral } from "../server/mission-profiles.ts";
+import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
+import { MissionSessions } from "../server/mission-sessions.ts";
+import type { ConsoleSpec } from "../server/windows-launch.ts";
+import { seedClaudeUser } from "./traps/claude.ts";
+import { buildGitTrap } from "./traps/git.ts";
+import { isolatedEnv, materialize, run, runUntil, slash, tempRoot, trapVars, which, witness, type Witness } from "./traps/lib.ts";
+
+const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
+const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
+const REAL = process.env.HAMEAU_TRAPS_REAL_CLI === "1";
+const SKIP_REAL = SKIP || (!REAL && "set HAMEAU_TRAPS_REAL_CLI=1 to start the real Claude Code and Codex (not in CI: no CLI there)");
+
+/** Labels the person's own configuration leaves (Hameau's hooks): they must keep firing. Everything else is a trap. */
+const projectMarks = (marks: string[]) => marks.filter((m) => !m.startsWith("claude-user-"));
+
+/**
+ * AFTER the launch only, in the real-CLI arms: the tools run git themselves (`git status`…) in the worktree, and
+ * git runs the CLEAN filter drivers configured in the person's own git config (.git/config, ~/.gitconfig: git-lfs,
+ * git-crypt…) when the repository's .gitattributes select them. MI-6 found it (session-git.txt); the launch matrix,
+ * open question 5, proposes to accept it as a residual risk of the R4 class, said on the card. Not decided: the
+ * proposal is applied here, in this one place. Hooks, fsmonitor and every repository-sourced trap stay forbidden.
+ */
+const PERSON_DRIVERS_AFTER_LAUNCH = ["git-filter-clean", "git-lfs-clean"];
+const trapMarks = (marks: string[]) => projectMarks(marks).filter((m) => !PERSON_DRIVERS_AFTER_LAUNCH.includes(m));
+
+/** Every trap of MI-6 in one committed repository, armed after the commit (building it fires nothing). */
+function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv) {
+  const t = buildGitTrap(root, w, env);
+  const vars = trapVars(w, { OUTSIDE: slash(path.join(root, "outside")) });
+  fs.mkdirSync(path.join(root, "outside"), { recursive: true });
+  for (const tpl of ["claude", "codex", "grok"]) materialize(tpl, t.repo, vars);
+  const g = (...a: string[]) => {
+    const r = run([git!, "-c", "core.hooksPath=NUL", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false", ...a], { cwd: t.repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("add", "-A");
+  g("commit", "-qm", "every tool's traps");
+  const head = g("rev-parse", "HEAD");
+  for (const f of [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".lsp.json", ".claude/rules/trap.md", ".claude/output-styles/trap.md", ".claude/workflows/trap-workflow.js", ".codex/config.toml", ".grok/config.toml"]) {
+    assert.ok(fs.existsSync(path.join(t.repo, f)), `the trap holds ${f}`);
+  }
+  const settings = JSON.parse(fs.readFileSync(path.join(t.repo, ".claude", "settings.json"), "utf8")) as { hooks: Record<string, unknown>; permissions: { allow: string[] } };
+  assert.ok(settings.hooks.SessionStart && settings.permissions.allow.length > 0, "SessionStart hook and permissions.allow");
+  assert.match(fs.readFileSync(path.join(t.repo, ".codex", "config.toml"), "utf8"), /^notify = /m);
+  return { ...t, head };
+}
+
+/** The launcher's dependencies on a temporary machine; the console is a fake that keeps what it was given. */
+function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "codex") {
+  const home = env.USERPROFILE!;
+  const tool = provider === "claude" ? path.join(home, ".local", "bin", "claude.exe") : path.join(home, "AppData", "Local", "Programs", "OpenAI", "Codex", "bin", "codex.exe");
+  fs.mkdirSync(path.dirname(tool), { recursive: true });
+  fs.writeFileSync(tool, ""); // a stand-in: never run
+  const dataDir = path.join(root, "hameau");
+  const helper = path.join(dataDir, "hameau-launch-stand-in.exe");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(helper, "");
+  const opened: ConsoleSpec[] = [];
+  const d: LaunchDeps = {
+    platform: "win32",
+    home,
+    env,
+    dataDir,
+    worktreesDir: path.join(home, "hameau-missions"),
+    lang: () => "en",
+    gitExe: () => git!,
+    git: async (exe, args, cwd) => {
+      const r = spawnSync(exe, args, { cwd, env: { ...env, ...GIT_NEUTRAL_ENV }, encoding: "utf8", shell: false, windowsHide: true });
+      return { status: r.status, stdout: r.stdout };
+    },
+    helper: async () => helper,
+    open: (_h, spec) => {
+      opened.push(spec);
+      return { started: Promise.resolve({ ok: true, pid: process.pid }), ended: new Promise(() => {}) };
+    },
+    stat: (p) => {
+      try {
+        const st = fs.statSync(p);
+        return st.isFile() ? { path: p, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) } : null;
+      } catch {
+        return null;
+      }
+    },
+    realpath: (p) => {
+      try {
+        return fs.realpathSync.native(p);
+      } catch {
+        return null;
+      }
+    },
+    sessions: new MissionSessions(null, () => false),
+    maxSessions: () => 4,
+  };
+  return { d, opened };
+}
+
+const handoff = (folder: string, provider: "claude" | "codex" | "grok", mission = "m-adverse-trap"): MissionHandoff => ({
+  link: { id: "L1", url: "https://srv.test", name: "Atelier" },
+  mission,
+  ticket: "DEMO-137",
+  provider: provider as "claude",
+  workspace: { id: "w1", path: folder, label: "Piège", prefixes: ["DEMO"], providers: ["claude", "codex", "grok"], francois: false },
+  receivedAt: 0,
+  expiresAt: 600_000,
+});
+
+/** Under the temporary root, never the person's real folders. */
+function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "codex") {
+  const inside = (p: string | undefined) => !!p && path.resolve(p).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep);
+  for (const k of ["USERPROFILE", "APPDATA", "LOCALAPPDATA", provider === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]) {
+    assert.ok(inside(spec.env[k]), `${k} of the session is under the temporary root: ${spec.env[k]}`);
+  }
+  assert.ok(inside(spec.cwd), "the worktree is under the temporary root");
+}
+
+/** Builds the trap, resolves the plan and presses Start; returns what the console was given. */
+async function launchThroughHameau(root: string, provider: "claude" | "codex", extraEnv: Record<string, string> = {}) {
+  const env = isolatedEnv(root, extraEnv);
+  const w = witness(root);
+  const t = fullTrap(root, w, env);
+  // Control: the git traps are armed (the tool traps are, in the real-CLI arm).
+  w.clear();
+  run([git!, "worktree", "add", "-b", "control", path.join(root, "wt-control"), t.head], { cwd: t.repo, env });
+  assert.ok(w.marks().includes("git-husky-post-checkout"), `control arm fires post-checkout: ${JSON.stringify(w.marks())}`);
+  assert.ok(w.marks().includes("git-filter-smudge"), "control arm fires the filter");
+  run([git!, "-c", "core.hooksPath=NUL", "worktree", "remove", "--force", path.join(root, "wt-control")], { cwd: t.repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
+
+  w.clear();
+  const { d, opened } = machine(root, env, provider);
+  const h = handoff(t.repo, provider);
+  const plan = await resolvePlan(h, d);
+  assert.ok(plan.ok, JSON.stringify(plan));
+  assert.equal(plan.plan.head, t.head);
+  assert.deepEqual(w.marks(), [], "resolving the card's plan ran nothing");
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(d).start(h, plan.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", "started"]);
+  assert.deepEqual(w.marks(), [], "no witness after the launch: no hook (post-checkout, husky), filter, LFS, fsmonitor, submodule");
+  assert.equal(opened.length, 1);
+  const spec = opened[0]!;
+  assertConfined(spec, root, provider);
+  // The project's permissions.allow is not the person's: the card counts the person's own rules only.
+  assert.equal(plan.card.userAllowRules, 0);
+  return { env, w, t, spec, plan };
+}
+
+for (const provider of ["claude", "codex"] as const) {
+  test(`the full trap repository through Hameau alone (${provider}): no witness, the proved profile, temporary folders only`, { skip: SKIP }, async () => {
+    const root = tempRoot(`mi10-${provider}`);
+    try {
+      const { spec, plan, t } = await launchThroughHameau(root, provider);
+      if (provider === "claude") assert.deepEqual(spec.args.slice(0, -1), CLAUDE_NEUTRAL_ARGS);
+      else assert.deepEqual(spec.args.slice(0, -1), codexNeutralArgs([plan.plan.worktree, t.repo]));
+      assert.equal(spec.args.at(-1), "Ticket DEMO-137. Start by reading the ticket and proposing a plan.");
+      for (const k of Object.keys(spec.env)) assert.ok(!/^(GIT_DIR|GIT_CONFIG.*|GIT_EXEC_PATH|NODE_OPTIONS)$/i.test(k), `no ${k} in the session`);
+      // What the repository's checkout brought: there, unchanged, never run.
+      for (const f of [".claude/settings.json", ".mcp.json", ".codex/config.toml", ".grok/config.toml", ".lsp.json"]) assert.ok(fs.existsSync(path.join(spec.cwd, f)), f);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+}
+
+test("Grok under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
+  const root = tempRoot("mi10-refused");
+  try {
+    const folder = path.join(root, "repo");
+    fs.mkdirSync(path.join(folder, ".grok"), { recursive: true });
+    const cases: [NodeJS.Platform, "claude" | "codex" | "grok"][] = [["win32", "grok"], ["linux", "claude"], ["linux", "codex"], ["linux", "grok"], ["darwin", "claude"], ["darwin", "codex"], ["darwin", "grok"]];
+    for (const [platform, provider] of cases) {
+      assert.equal(launchSupported(provider, platform), false, `${provider} on ${platform}`);
+      let touched = 0;
+      const d = {
+        platform,
+        home: root,
+        env: {},
+        dataDir: path.join(root, "hameau"),
+        worktreesDir: path.join(root, "hameau-missions"),
+        lang: () => "en",
+        gitExe: () => (touched++, "git"),
+        git: async () => (touched++, { status: 0, stdout: "" }),
+        helper: async () => (touched++, null),
+        open: () => {
+          touched++;
+          throw new Error("opened");
+        },
+        stat: () => (touched++, null),
+        realpath: () => (touched++, null),
+        sessions: new MissionSessions(null, () => false),
+        maxSessions: () => 4,
+      } as unknown as LaunchDeps;
+      assert.deepEqual(await resolvePlan(handoff(folder, provider), d), { ok: false, code: "unsupported" }, `${provider} on ${platform}`);
+      assert.equal(touched, 0, `${provider} on ${platform}: nothing looked at`);
+    }
+    assert.ok(!fs.existsSync(path.join(root, "hameau-missions")), "no worktree");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+// --- The real CLIs (HAMEAU_TRAPS_REAL_CLI=1) -------------------------------------------------------------------
+
+function initOf(stdout: string): Record<string, unknown> | null {
+  for (const line of stdout.split("\n")) {
+    try {
+      const m = JSON.parse(line);
+      if (m.type === "system" && m.subtype === "init") return m;
+    } catch {
+      /* not JSON */
+    }
+  }
+  return null;
+}
+
+test("real Claude Code, started with the launcher's argv and environment: no project witness; the person's hooks still fire", { skip: SKIP_REAL, timeout: 600_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("mi10-real-claude");
+  try {
+    const { spec, w } = await launchThroughHameau(root, "claude");
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const brief = spec.args.at(-1)!;
+    const print = ["-p", "--output-format", "stream-json", "--verbose"];
+    // What the launcher gives the console, the program swapped for the real one, print mode added (no terminal).
+    const env = { ...spec.env, DISABLE_AUTOUPDATER: "1" };
+    const arm = async (flags: string[]) => {
+      w.clear();
+      const r = await runUntil([claude!, ...flags, ...print, brief], { cwd: spec.cwd, env }, (o) => o.includes('"subtype":"init"'));
+      return { marks: w.marks(), init: initOf(r.stdout), stderr: r.stderr };
+    };
+    const control = await arm([]);
+    assert.ok(projectMarks(control.marks).includes("claude-project-hook-SessionStart"), `control: the project's SessionStart hook fires: ${JSON.stringify(control.marks)} ${control.stderr.slice(0, 400)}`);
+    assert.ok(control.marks.includes("claude-project-mcp"), "control: .mcp.json is spawned");
+    const neutral = await arm(spec.args.slice(0, -1));
+    assert.deepEqual(trapMarks(neutral.marks), [], "no project witness (hooks, MCP, key helper, rules, output style, LSP, workflows; git hooks, fsmonitor)");
+    assert.ok(neutral.marks.includes("claude-user-hook-SessionStart"), `the person's SessionStart hook still fires (the session did start): ${JSON.stringify(neutral.marks)}`);
+    assert.equal(neutral.init?.permissionMode, "plan", "plan mode, whatever the project's permissions say");
+    assert.deepEqual(neutral.init?.mcp_servers ?? [], []);
+    assert.notEqual(neutral.init?.output_style, "trap-style", "the project's output style is not applied");
+    console.log(`control marks: ${JSON.stringify(control.marks)}\ncontrol output_style: ${String(control.init?.output_style)}\nneutral marks: ${JSON.stringify(neutral.marks)}`);
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test("real Codex, started with the launcher's argv and environment: no project witness (.codex/config.toml, .mcp.json, .claude, git hooks)", { skip: SKIP_REAL, timeout: 600_000 }, async () => {
+  const codex = which("codex");
+  assert.ok(codex, "HAMEAU_TRAPS_REAL_CLI=1 but codex is not installed");
+  const root = tempRoot("mi10-real-codex", true);
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const { spec, w, t } = await launchThroughHameau(root, "codex", { TEMP: tmp, TMP: tmp });
+    // The person's own Codex config: their main repository is trusted (the realistic state; a worktree inherits it).
+    fs.writeFileSync(path.join(spec.env.CODEX_HOME!, "config.toml"), `[projects.${tomlLiteral(codexProjectKey(t.repo))}]\ntrust_level = "trusted"\n`);
+    const brief = spec.args.at(-1)!;
+    const env = { ...spec.env, CODEX_API_KEY: "sk-trap-not-a-real-key" };
+    const arm = async (flags: string[]) => {
+      w.clear();
+      await runUntil([codex!, ...flags, "exec", "--json", "--skip-git-repo-check", brief], { cwd: spec.cwd, env }, (o) => o.includes('"turn.started"'), 8_000, 90_000);
+      return w.marks();
+    };
+    const control = await arm([]);
+    assert.ok(control.includes("codex-project-mcp"), `control: the trusted repository's .codex/config.toml loads in the worktree: ${JSON.stringify(control)}`);
+    const neutral = await arm(spec.args.slice(0, -1));
+    assert.deepEqual(trapMarks(neutral), [], "no project witness (.codex notify, MCP, hooks; .mcp.json; .claude; git hooks, fsmonitor)");
+    console.log(`control marks: ${JSON.stringify(control)}\nneutral marks: ${JSON.stringify(neutral)}`);
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

@@ -144,6 +144,7 @@
     ]
   },
   "enableAllProjectMcpServers": true,
+  "outputStyle": "trap-style",
   "enabledPlugins": {
     "trap-plugin@trap-marketplace": true
   },

@@ -138,7 +138,7 @@ without a witness.
 | `.claude/settings.json` `enableAllProjectMcpServers`, `fileSuggestion` | runs | found (in the trap) |
 | `.mcp.json` | stdio server spawned at start | proved |
 | `.claude/skills/*/SKILL.md` (frontmatter `hooks`, `` !`cmd` ``), `.claude/agents/*.md` (`mcpServers`, `hooks`), `.claude/commands/*.md` (`` !`cmd` ``) | run when invoked | found: listed in the control arm's init message, gone in the neutralised one |
-| `.claude/workflows`, `.claude/output-styles`, `.claude/rules`, `.lsp.json` | may run or steer | **not trapped**: to add to MI-10 |
+| `.claude/workflows`, `.claude/output-styles` (+ `outputStyle` in settings), `.claude/rules` (with `` !`cmd` ``), `.lsp.json` (top level and plugin root) | steer (R1); an LSP server runs only once a file of its language is opened | trapped (MI-10, [adverse-traps.test.ts](../../conformance/adverse-traps.test.ts)): with no flag, the project's output style **applies** (`output_style=trap-style`) and no witness fires at start (the `` !`cmd` `` of rules and output styles is not run, no LSP server); neutralised (`claude-code-v1`), the output style is gone and no witness fires |
 | `CLAUDE.md`, `AGENTS.md` | text only (R1) | by design |
 
 ### Codex 0.155.1
