@@ -31,6 +31,7 @@ import { Live } from "./live.ts";
 import { runAction } from "./actions.ts";
 import { HOST, type App } from "./routes.ts";
 import { makeServer } from "./router.ts";
+import { HOOK_ROUTES } from "./routes.ts";
 import { ROOT } from "./static.ts";
 import { hameauHome, paths, privateFiles } from "./paths.ts";
 import { WINDOWS, lookAhead } from "./private.ts";
@@ -124,12 +125,14 @@ setMissionOrigin(
   (id) => !!missionSessions.byAgentId(id),
   () => missionSessions.running().map((s) => ({ agentId: `mission:${s.token}`, cwd: s.cwd, provider: s.provider, startedAt: s.startedAt })),
 );
+/** The hooks' own transport, given to the sessions the missions launcher starts (HAMEAU_SOCKET). */
+const HOOK_SOCKET_FILE = paths.hookSocket();
 const missionLauncher =
   process.platform === "win32"
     ? new WindowsMissionLauncher(
         nodeLaunchDeps({
           dataDir: hameauHome(),
-          socket: SOCKET_FILE,
+          socket: HOOK_SOCKET_FILE,
           lang: () => storedLang() ?? "fr",
           sessions: missionSessions,
           maxSessions: () => readMachine().limits.sessions,
@@ -222,17 +225,39 @@ try {
   console.error(`socket local impossible (${SOCKET_FILE}) : ${(e as Error).message}`);
   process.exit(1);
 }
+// The hooks' own transport, for the sessions the missions launcher starts (Windows): their HAMEAU_SOCKET points
+// here, where hook events are taken and nothing else answers (no action, no state, no opening code).
+let removeHookLocal = () => {};
+if (missionLauncher) {
+  try {
+    removeHookLocal = await openLocal(makeServer(app, { socket: true, ipv6: () => ipv6 }, HOOK_ROUTES), HOOK_SOCKET_FILE, {
+      checkMs: POLL_MS,
+      onReplaced: () => {
+        console.error(`une autre instance de Hameau répond déjà sur ${HOOK_SOCKET_FILE} : celle-ci s'arrête`);
+        process.exit(1);
+      },
+    });
+  } catch (e) {
+    // The sessions of missions then go unseen by their hooks; nothing else changes.
+    console.error(`transport des hooks des missions impossible (${HOOK_SOCKET_FILE}) : ${(e as Error).message}`);
+  }
+}
 // Windows: Ctrl+C (SIGINT), Ctrl+Break (SIGBREAK) and a closed console (SIGHUP, which leaves a few
 // seconds) come here. Another process can only end this one at once (SIGTERM never arrives): the
 // address file then stays, and the next start replaces it.
 for (const sig of WINDOWS ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGTERM", "SIGINT", "SIGHUP"] as const)) {
   process.on(sig, () => {
     removeLocal();
+    removeHookLocal();
     process.exit(0);
   });
 }
 // Windows: an exit for any other reason (the port taken, say) doesn't leave the address behind either.
-if (WINDOWS) process.on("exit", () => removeLocal());
+if (WINDOWS)
+  process.on("exit", () => {
+    removeLocal();
+    removeHookLocal();
+  });
 
 // Hook scripts and `hameau` commands copied by an older version send no token and would be refused
 // from now on: replace those copies (only Hameau's own files, never ~/.claude/settings.json).

@@ -121,8 +121,8 @@ export function createUpgradeHandler(app: App, { socket, ipv6 }: ServerOptions) 
 }
 
 /** One HTTP server: the TCP listeners get `socket: false`, the Unix socket's server `socket: true`. */
-export function makeServer(app: App, opts: ServerOptions): http.Server {
-  const s = http.createServer(createHandler(app, opts));
+export function makeServer(app: App, opts: ServerOptions, routes: Route[] = ROUTES): http.Server {
+  const s = http.createServer(createHandler(app, opts, routes));
   s.on("upgrade", createUpgradeHandler(app, opts));
   return s;
 }

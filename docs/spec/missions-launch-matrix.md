@@ -6,8 +6,8 @@
 > **Antoine's decision:** without Francois, Claude Code and Codex read-only stay in V1 on Windows; Grok is excluded
 > on Windows; macOS and Linux are excluded until there is proof. MI-7 proved the visible launch section 6 asked for.
 > **Hardening since:** Codex without Francois is refused `unsupported` too: under its read-only sandbox a session
-> reads the profile and reaches the loopback, so the ceiling can't be proved to hold against the local API
-> (`conformance/adverse-local-api.test.ts`). The `codex-v1` profile below stays proved and kept.
+> reads the person's files and reaches the loopback, so its read-only ceiling can't be proved to hold against what
+> the person's own account can do on the machine. The `codex-v1` profile below stays proved and kept.
 
 ## Résumé en français
 

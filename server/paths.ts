@@ -29,6 +29,8 @@ export const paths = {
   token: inHome("HAMEAU_TOKEN_FILE", "token"),
   /** The service's Unix socket (0600, in a 0700 folder). */
   socket: inHome("HAMEAU_SOCKET", "hameau.sock"),
+  /** The hooks' own transport, for the sessions the missions launcher starts: hook events only (Windows). */
+  hookSocket: inHome("HAMEAU_HOOK_SOCKET", "mission-hooks.sock"),
   /** Mission boards, building name (written by the user too). */
   config: inHome("HAMEAU_CONFIG", "config.json"),
   /** The machine's links to villages, with their device tokens. */

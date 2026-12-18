@@ -9,15 +9,16 @@ see [docs/spec/README.md](docs/spec/README.md).
 ### Security
 
 - Local API: each action takes its own proofs ([local API](docs/spec/local-api.md#proofs-of-actions)). The local
-  token over TCP reads, and does a few harmless actions only: it no longer starts or steers a session, changes the
-  hooks or what is published, touches any missions setting, nor opens the Bureau (`POST /api/open` takes the socket
+  token over TCP reads, and does a few harmless actions only (focus, names, language): it no longer starts or steers
+  a session, changes the hooks, a link or what is published, touches any missions setting, nor opens the Bureau (`POST /api/open` takes the socket
   only). Start on a mission card, and the missions folders and limits, take a Bureau session only.
 - Bureau sessions are signed with a key the service draws at each start and keeps in memory: the token file alone
   no longer makes one, and a session ends when the service restarts (`hameau open` or the app opens a new one).
 - Missions: Start works once the card has been in view for 2 seconds without interruption, counted by the service
   from the Bureau's signal (`missions_card_seen`); an open card is checked again when a setting changes; requests are
   asked for only while the link's last `/v1/me` serves missions for the pinned owner; a mission session's environment
-  no longer holds Hameau's data folder (the launcher sets `HAMEAU_SOCKET` for the hooks); Codex without Francois is
+  no longer holds Hameau's data folder nor its full transport (`HAMEAU_SOCKET` points at a transport that takes hook
+  events only); Codex without Francois is
   refused `unsupported` (Windows, Claude Code only); the card warns to refuse Codex's folder trust question; paths
   with any control character are refused in Codex's override. New traps: the local API from a mission session's
   environment, and programs at a repository's root named like the tools (none runs; evidence committed).

@@ -27,6 +27,7 @@ test("default: exactly where every earlier version wrote (nothing moves at an up
     assert.deepEqual(all(), {
       token: path.join(cfg, "token"),
       socket: path.join(cfg, "hameau.sock"),
+      hookSocket: path.join(cfg, "mission-hooks.sock"),
       config: path.join(cfg, "config.json"),
       cloud: path.join(cfg, "cloud.json"),
       roster: path.join(cfg, "roster.json"),

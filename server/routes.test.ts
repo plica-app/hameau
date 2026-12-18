@@ -114,7 +114,7 @@ test("each action's proofs: the token never starts or steers a session, nor touc
     return { status: res.status, code: ((await res.json()) as { code?: string }).code };
   };
   try {
-    const harmless = ["focus", "set_name", "mark_seen", "set_brand", "set_lang", "village_rename", "village_logout"];
+    const harmless = ["focus", "set_name", "mark_seen", "set_brand", "set_lang"];
     const bureau = ["missions_card_start", "missions_card_seen", "missions_workspace", "missions_limits"];
     assert.deepEqual(Object.keys(ACTION_PROOFS).filter((a) => ACTION_PROOFS[a as keyof typeof ACTION_PROOFS].includes("token")).sort(), [...harmless].sort());
     assert.deepEqual(Object.keys(ACTION_PROOFS).filter((a) => !ACTION_PROOFS[a as keyof typeof ACTION_PROOFS].includes("socket")).sort(), [...bureau].sort());

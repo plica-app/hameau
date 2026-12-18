@@ -114,6 +114,12 @@ export const ROUTES: Route[] = [
   { method: ["GET", "HEAD"], path: /^(?!\/api\/)/, proof: OPEN, handle: ({ app, res, url }) => (app.http === false ? json(res, 404, { error: HTTP_OFF, code: "httpOff" }) : serveStatic(res, url.pathname)) },
 ];
 
+/**
+ * The routes of the hooks' own local transport, the one a mission's session is given (HAMEAU_SOCKET): its hooks
+ * report there, and nothing else answers. No action, no state, no opening code.
+ */
+export const HOOK_ROUTES: Route[] = ROUTES.filter((r) => r.path === "/api/health" || r.path === "/api/hook");
+
 function health({ app, res }: RouteContext) {
   const body: HealthResponse = { hameau: true, protocol: PROTOCOL_VERSION, version: DAEMON_VERSION, http: app.http !== false };
   return json(res, 200, body);

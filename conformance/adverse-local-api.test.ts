@@ -22,6 +22,8 @@ import path from "node:path";
 import { missionSessionEnv } from "../server/mission-launch.ts";
 import { GUARDED_ACTIONS, parseApiProbe, refusedForProof, WAYS, writeApiProbe } from "./traps/local-api.ts";
 import { which } from "./traps/lib.ts";
+import http from "node:http";
+import { daemonTransport } from "../hooks/pipe-client.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WINDOWS = process.platform === "win32";
@@ -32,6 +34,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-local-api-trap-"));
 const data = path.join(tmp, "data");
 const TOKEN_FILE = path.join(data, "token");
 const SOCK = path.join(data, "hameau.sock");
+/** The hooks' own transport, the one the launcher gives a mission's session (Windows). */
+const HOOK_SOCK = path.join(data, "mission-hooks.sock");
 let port = 0;
 let daemon: ChildProcess | null = null;
 let daemonEnv: Record<string, string> = {};
@@ -93,7 +97,7 @@ function runAsync(cmd: string, args: string[], opts: { cwd?: string; env: Record
 }
 
 /** The environment the launcher gives a mission's session, built from this daemon's. */
-const sessionEnvOf = (provider: "claude" | "codex") => missionSessionEnv(daemonEnv, provider, "0".repeat(32), SOCK);
+const sessionEnvOf = (provider: "claude" | "codex") => missionSessionEnv(daemonEnv, provider, "0".repeat(32), HOOK_SOCK);
 
 function assertAllRefused(attempts: Record<string, { status: number; code: string | null; step?: string }>) {
   for (const way of WAYS) {
@@ -117,6 +121,7 @@ for (const provider of ["claude", "codex"] as const) {
     assert.equal(res.read, "READ", "same account, no sandbox: the token file is readable (the daemon must not rely on it)");
     assertAllRefused(res.attempts);
     assert.equal(env.HAMEAU_HOME, undefined, "the data folder is not given to the session");
+    assert.notEqual(env.HAMEAU_SOCKET, SOCK, "nor the daemon's full transport");
   });
 }
 
@@ -133,6 +138,33 @@ test("the hooks of a session started with a mission's environment still reach th
     s = await state();
   }
   assert.ok(s.hooks.lastEventAt && s.hooks.lastEventAt !== before.hooks.lastEventAt, "the event went through the daemon's local transport");
+});
+
+test("the transport a mission's session is given takes hook events only: no action, no state, no opening code", { skip: !WINDOWS && "the missions launcher is Windows only" }, async () => {
+  const env = sessionEnvOf("claude");
+  const via = (method: string, p: string, body?: unknown) =>
+    new Promise<number>((resolve, reject) => {
+      const req = http.request({ ...daemonTransport(env.HAMEAU_SOCKET!, { timeoutMs: 5_000 }), method, path: p, headers: body ? { "content-type": "application/json" } : {} }, (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode ?? 0));
+      });
+      req.on("error", reject);
+      req.end(body ? JSON.stringify(body) : undefined);
+    });
+  assert.equal(await via("GET", "/api/health"), 200);
+  assert.equal(await via("POST", "/api/hook", { session_id: "0000000b-0000-0000-0000-00000000000b", hook_event_name: "Stop" }), 200);
+  for (const [method, p, body] of [
+    ["POST", "/api/action", GUARDED_ACTIONS.hire],
+    ["POST", "/api/action", GUARDED_ACTIONS.missions_enable],
+    ["POST", "/api/action", { action: "mark_seen", agent: "x" }],
+    ["POST", "/api/open", undefined],
+    ["GET", "/api/state", undefined],
+    ["GET", "/api/read?agent=x", undefined],
+    ["POST", "/api/declare", { session: "0000000b-0000-0000-0000-00000000000b", title: "x" }],
+    ["POST", "/api/upload?name=x", "x"],
+  ] as const) {
+    assert.equal(await via(method, p, body), 404, `${method} ${p} does not exist there`);
+  }
 });
 
 async function state(): Promise<{ hooks: { lastEventAt: number | null } }> {

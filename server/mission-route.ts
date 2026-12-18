@@ -44,9 +44,9 @@ export interface MissionLauncher {
 /**
  * The one place that says which tools may be launched without Francois, by OS: Windows only, Claude Code only.
  * Grok is excluded under Windows; Linux and macOS are excluded in V1 until there is proof. Codex is excluded too:
- * its read-only sandbox under Windows lets the session read the person's profile and reach the loopback, so the
- * ceiling can't be proved to hold against the local API (conformance/adverse-local-api.test.ts). Its profile
- * (codex-v1) stays proved and kept, for the day it can. Any other case is refused `unsupported` before a card.
+ * its read-only sandbox under Windows lets the session read the person's files and reach the loopback, so its
+ * read-only ceiling can't be proved to hold against what the person's own account can do on this machine. Its
+ * profile (codex-v1) stays proved and kept, for the day it can. Any other case is refused `unsupported` before a card.
  */
 export function launchSupported(provider: MissionProvider, platform: NodeJS.Platform = process.platform): boolean {
   return platform === "win32" && provider === "claude";

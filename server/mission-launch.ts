@@ -118,8 +118,8 @@ export function missionBrief(ticket: string, lang: Lang): string {
 /**
  * Names copied from the service's environment into the session's, when set; nothing else is inherited.
  * The one place to widen it. Windows' own variables, the tools' configuration and login, proxies. Not
- * Hameau's data folder: the launcher sets HAMEAU_SOCKET itself (missionSessionEnv), which is all the
- * person's hooks need to reach this daemon.
+ * Hameau's data folder nor its full transport: the launcher sets HAMEAU_SOCKET itself (missionSessionEnv), to
+ * a transport that takes hook events only, which is all the person's hooks need.
  */
 export const KEPT_ENV: Record<"common" | MissionProvider, readonly string[]> = {
   common: [
@@ -149,8 +149,8 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
 
 /**
  * What the launcher sets in a mission's session: HAMEAU_AGENT_ID (mission:<token>) tells the hamlet whose
- * session it is; HAMEAU_SOCKET, this daemon's own local transport, lets the person's hooks reach it whatever
- * its data folder. Nothing else of Hameau: its proofs for actions never come from this environment.
+ * session it is; HAMEAU_SOCKET, the hooks' own transport of this daemon (hook events only: server/routes.ts,
+ * HOOK_ROUTES), lets the person's hooks reach it whatever its data folder. Nothing else of Hameau.
  */
 export function missionSet(token: string, socket: string): Record<string, string> {
   return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket };
@@ -175,7 +175,7 @@ export interface LaunchDeps {
   env: NodeJS.ProcessEnv;
   /** Hameau's private folder: the empty hooks folder. */
   dataDir: string;
-  /** This daemon's local transport (socket, or the file that holds the pipe's address), for the session's hooks. */
+  /** The hooks' own transport of this daemon (the file that holds the pipe's address): hook events only. */
   socket: string;
   /**
    * Where the missions' worktrees go: outside every repository and outside Hameau's data folder (an

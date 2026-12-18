@@ -16,6 +16,10 @@
 // each command (plan mode). The rest of the missions settings either only narrow what is accepted, or read.
 //
 // Missing from this table (an action added later): socket or session, never the token.
+//
+// Routes other than /api/action still take the token (server/routes.ts): reading the state, a transcript or an
+// agent's screen, and /api/hook, /api/declare (what a session says of itself), /api/upload (a file kept for a
+// prompt). None starts or steers a session, nor changes a setting.
 
 import type { Action } from "../shared/protocol.ts";
 import type { Proof } from "./routes.ts";
@@ -33,8 +37,6 @@ export const ACTION_PROOFS: Readonly<Record<Name, readonly Proof[]>> = {
   mark_seen: ALL,
   set_brand: ALL,
   set_lang: ALL,
-  village_rename: ALL,
-  village_logout: ALL,
   // Starts or steers a session.
   hire: LOCAL,
   prompt: LOCAL,
@@ -43,6 +45,8 @@ export const ACTION_PROOFS: Readonly<Record<Name, readonly Proof[]>> = {
   hooks: LOCAL,
   rotate_token: LOCAL,
   village_login: LOCAL,
+  village_logout: LOCAL,
+  village_rename: LOCAL,
   village_scope: LOCAL,
   village_direct: LOCAL,
   // Missions.
