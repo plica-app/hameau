@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MissionCard as Card } from "../../../shared/protocol.ts";
 import { postAction } from "../lib.ts";
+import { followCardView } from "../cardView.ts";
 import { t } from "../i18n.ts";
 
 const TOOL_NAMES: Record<Card["provider"], string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
@@ -25,9 +26,6 @@ function left(ms: number): string {
 /** How long the card must have been visible before Start works (spec, "The card"). */
 export const START_DELAY_MS = 2000;
 
-/** Whether the page is on screen now (another tab, a minimised window: no). */
-const pageVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
-
 export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: string, kind?: "info" | "error") => void }) {
   const [now, setNow] = useState(Date.now());
   /** Since when the card is in view without interruption (null: not in view). */
@@ -39,24 +37,20 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
     return () => clearInterval(id);
   }, []);
   const plan = card.startable ? card.plan : undefined;
-  /** This view's own id for the card: another tab or window counts on its own. */
-  const view = useMemo(() => crypto.randomUUID().replace(/-/g, ""), [card.id]);
+  /** This view's own id for the card and its plan: another tab or window counts on its own, another plan anew. */
+  const view = useMemo(() => crypto.randomUUID().replace(/-/g, ""), [card.id, plan?.fingerprint]);
   useEffect(() => {
     refuseRef.current?.focus();
   }, [card.id, card.plan?.fingerprint]);
   useEffect(() => {
-    // The daemon counts the wait from what the card tells it: in view, or not anymore.
-    const tell = (visible: boolean) => {
-      if (plan) void postAction({ action: "missions_card_seen", card: card.id, view, visible }).catch(() => {});
-    };
-    const follow = () => {
-      const visible = pageVisible();
-      setShownAt(visible ? Date.now() : null);
-      tell(visible);
-    };
-    follow();
-    document.addEventListener("visibilitychange", follow);
-    return () => document.removeEventListener("visibilitychange", follow);
+    // The daemon counts the wait from what the card tells it: in view, not anymore, and gone (unmounted).
+    if (typeof document === "undefined") return;
+    return followCardView(document, {
+      shown: (visible) => setShownAt(visible ? Date.now() : null),
+      tell: (visible) => {
+        if (plan) void postAction({ action: "missions_card_seen", card: card.id, view, visible }).catch(() => {});
+      },
+    });
   }, [card.id, plan?.fingerprint, view]);
   const waitMs = shownAt === null ? START_DELAY_MS : Math.max(0, shownAt + START_DELAY_MS - now);
 

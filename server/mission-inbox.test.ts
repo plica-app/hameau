@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import type { MissionCardPlan, MissionStatusBody } from "../shared/protocol.ts";
-import { MissionInbox, INVALID_LOCKOUT, type InboxDeps } from "./mission-inbox.ts";
+import { MissionInbox, INVALID_LOCKOUT, MAX_VIEWS, START_DELAY_MS, type InboxDeps } from "./mission-inbox.ts";
 import { MissionJournal } from "./mission-journal.ts";
 import type { LinkMissions } from "./mission-links.ts";
 import type { FrancoisProbe, FrancoisRoute, MissionLauncher, OfferAnswer } from "./mission-route.ts";
@@ -556,4 +556,37 @@ test("Start counts per view of the Bureau: a hidden view (another tab) doesn't r
   assert.equal(t.inbox.confirm(card.id, "1".repeat(64), "viewOther"), false, "a view the daemon never heard of");
   assert.ok(t.inbox.confirm(card.id, "1".repeat(64), "viewShown"), "in view 2 s there, whatever the hidden tab said");
   assert.deepEqual(got, ["1".repeat(64)]);
+});
+
+test("views of the Bureau beyond the limit: the oldest is let go, the newest counts (a reloaded page can always Start)", async () => {
+  const got: string[] = [];
+  const t = setup({ launcher: { prepare: async () => ({ ok: true, card: cardPlan("1".repeat(64)) }), start: async (_h, fp) => void got.push(fp) } });
+  await t.list(req());
+  const card = t.inbox.state().card!;
+  // Pages reloaded again and again, none of which said it went away.
+  for (let i = 0; i < MAX_VIEWS; i++) assert.ok(t.inbox.seen(card.id, `old${i}`, true));
+  t.clock.now += 1;
+  assert.ok(t.inbox.seen(card.id, "fresh", true));
+  t.clock.now += START_DELAY_MS;
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), "old0"), false, "the oldest view was let go");
+  assert.ok(t.inbox.confirm(card.id, "1".repeat(64), "fresh"), "the newest view counts");
+  assert.deepEqual(got, ["1".repeat(64)]);
+});
+
+test("the plan's fingerprint changes under an open card: every view's wait starts over", async () => {
+  const got: string[] = [];
+  const t = setup({ launcher: { prepare: async () => ({ ok: true, card: cardPlan("1".repeat(64)) }), start: async (_h, fp) => void got.push(fp) } });
+  await t.list(req());
+  const card = t.inbox.state().card!;
+  assert.ok(t.inbox.seen(card.id, V, true));
+  t.clock.now += START_DELAY_MS;
+  // Today any change closes the card (sync); this holds should a plan ever be replaced in place.
+  (t.inbox as unknown as { active: { card: { plan: unknown } } }).active.card.plan = cardPlan("3".repeat(64));
+  assert.equal(t.inbox.confirm(card.id, "3".repeat(64), V), false, "seen for the old plan: not for this one");
+  assert.ok(t.inbox.seen(card.id, V, true));
+  t.clock.now += START_DELAY_MS - 1;
+  assert.equal(t.inbox.confirm(card.id, "3".repeat(64), V), false);
+  t.clock.now += 1;
+  assert.ok(t.inbox.confirm(card.id, "3".repeat(64), V));
+  assert.deepEqual(got, ["3".repeat(64)]);
 });

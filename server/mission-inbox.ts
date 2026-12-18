@@ -48,7 +48,7 @@ export const STATUS_RETRIES = [20_000, 60_000, 5 * 60_000] as const;
  * waits before enabling its button; this holds it for any other caller of the local API.
  */
 export const START_DELAY_MS = 2_000;
-/** Views of the Bureau followed for one card (a tab, the app's window…): more are ignored. */
+/** Views of the Bureau followed for one card (a tab, the app's window…): one more lets the oldest go. */
 export const MAX_VIEWS = 16;
 /** Invalid requests (invalid, requester, replay) on one link in 24 hours before lockout. Not settable. */
 export const INVALID_LOCKOUT = 3;
@@ -92,6 +92,8 @@ interface Active {
   openedAt: number;
   /** For each view of the Bureau that has it in view: since when, without interruption. */
   seen: Map<string, number>;
+  /** The plan's fingerprint `seen` was counted for: another one empties it. */
+  seenFor?: string;
   timer?: NodeJS.Timeout;
 }
 
@@ -395,7 +397,7 @@ export class MissionInbox {
       startable: offer === undefined && !!this.d.launcher && !!plan,
       ...(plan ? { plan } : {}),
     };
-    const a: Active = { card, handoff: h, openedAt: this.now(), seen: new Map(), ...(offer ? { offer } : {}) };
+    const a: Active = { card, handoff: h, openedAt: this.now(), seen: new Map(), seenFor: plan?.fingerprint, ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
     a.timer.unref();
     this.active = a;
@@ -443,9 +445,22 @@ export class MissionInbox {
   seen(cardId: string, view: string, visible: boolean): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer) return false;
+    this.seenForPlan(a);
     if (!visible) a.seen.delete(view);
-    else if (!a.seen.has(view) && a.seen.size < MAX_VIEWS) a.seen.set(view, this.now());
+    else if (!a.seen.has(view)) {
+      // A page reloaded doesn't always say it went away: the oldest view is let go, never the newest refused.
+      while (a.seen.size >= MAX_VIEWS) a.seen.delete(a.seen.keys().next().value!);
+      a.seen.set(view, this.now());
+    }
     return true;
+  }
+
+  /** The views' waits count for one plan: when its fingerprint changes, every wait starts over. */
+  private seenForPlan(a: Active): void {
+    const fp = a.card.plan?.fingerprint;
+    if (a.seenFor === fp) return;
+    a.seen.clear();
+    a.seenFor = fp;
   }
 
   /**
@@ -461,6 +476,7 @@ export class MissionInbox {
       return false;
     }
     // Not in view in that view, or not long enough: the card stays (Start again, a moment later).
+    this.seenForPlan(a);
     const since = a.seen.get(view);
     if (since === undefined || this.now() - since < START_DELAY_MS) return false;
     this.close();
