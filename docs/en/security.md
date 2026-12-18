@@ -43,7 +43,7 @@ The exact exchange, the delays and the edge cases are in [the local API spec](..
 
 A random secret (32 bytes) in `~/.config/hameau/token`, mode `0600`, created at first start. It signs browser sessions and opening codes. It never appears in a log, an address or a command line, and it never goes to a team server. A file readable by other accounts, damaged or deleted is replaced. A full or read-only disk doesn't bring the service down: the token stays in memory and the service retries.
 
-The token is still accepted over TCP in the `x-hameau-token` header, for your own scripts, to read and for a few harmless actions (names, focus, language). That is less safe than the socket (the same risk as above while the service is stopped): prefer `curl --unix-socket`. Whatever can read the file holds the token, so over TCP it can't start or steer a session, change the hooks, a link, what is published or any missions setting, nor open the Bureau ([which action takes which proof](../spec/local-api.md#proofs-of-actions)).
+The token is still accepted over TCP in the `x-hameau-token` header, for your own scripts, to read and for a few harmless actions (names, focus). That is less safe than the socket (the same risk as above while the service is stopped): prefer `curl --unix-socket`. Whatever can read the file holds the token, so over TCP it can't start or steer a session, change the hooks, a link, what is published or any missions setting, nor open the Bureau ([which action takes which proof](../spec/local-api.md#proofs-of-actions)).
 
 ## The browser
 

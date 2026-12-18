@@ -389,8 +389,8 @@ Each action takes its own proofs (server/action-proofs.ts); any other gets `403 
 
 | Actions | Proofs |
 |---|---|
-| `focus`, `set_name`, `mark_seen`, `set_brand`, `set_lang` | socket, token, session |
-| `hire`, `prompt`, `keys`, `hooks`, `rotate_token`, `village_login`, `village_logout`, `village_rename`, `village_scope`, `village_direct`, `missions_consent`, `missions_journal`, `missions_enable`, `missions_disable`, `missions_halt`, `missions_workspace_remove`, `missions_card_refuse` | socket, session |
+| `focus`, `set_name`, `mark_seen`, `set_brand` | socket, token, session |
+| `set_lang`, `hire`, `prompt`, `keys`, `hooks`, `rotate_token`, `village_login`, `village_logout`, `village_rename`, `village_scope`, `village_direct`, `missions_consent`, `missions_journal`, `missions_enable`, `missions_disable`, `missions_halt`, `missions_workspace_remove`, `missions_card_refuse` | socket, session |
 | `missions_card_seen`, `missions_card_start`, `missions_workspace`, `missions_limits` | session |
 | an action added later, until this table says otherwise | socket, session |
 

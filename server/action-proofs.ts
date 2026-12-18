@@ -36,7 +36,8 @@ export const ACTION_PROOFS: Readonly<Record<Name, readonly Proof[]>> = {
   set_name: ALL,
   mark_seen: ALL,
   set_brand: ALL,
-  set_lang: ALL,
+  // The language also writes a mission's brief, so a card's plan: changing it would get an open card refused.
+  set_lang: LOCAL,
   // Starts or steers a session.
   hire: LOCAL,
   prompt: LOCAL,

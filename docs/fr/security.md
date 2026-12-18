@@ -43,7 +43,7 @@ L'échange exact, les délais et les cas limites sont dans [la spec de l'API loc
 
 Un secret aléatoire (32 octets) dans `~/.config/hameau/token`, en `0600`, créé au premier démarrage. Il signe les sessions du navigateur et les codes d'ouverture. Il ne figure dans aucun journal, aucune adresse, aucune ligne de commande, et il n'est jamais envoyé à un serveur d'équipe. Un fichier lisible par d'autres comptes, abîmé ou supprimé est remplacé ; un disque plein ou en lecture seule ne fait pas tomber le démon (le jeton reste en mémoire et il réessaie).
 
-Il reste accepté en TCP dans l'en-tête `x-hameau-token`, pour tes propres scripts, pour lire et pour quelques actions sans conséquence (noms, focus, langue) : c'est moins sûr que le socket (le même risque qu'au-dessus si le démon est arrêté), préfère `curl --unix-socket`. Tout ce qui peut lire le fichier détient le jeton : en TCP, il ne lance ni ne pilote aucune session, ne touche ni aux hooks, ni aux liaisons, ni à ce qui est publié, ni à aucun réglage des missions, et n'ouvre pas le Bureau ([quelle action demande quelle preuve](../spec/local-api.md#proofs-of-actions)).
+Il reste accepté en TCP dans l'en-tête `x-hameau-token`, pour tes propres scripts, pour lire et pour quelques actions sans conséquence (noms, focus) : c'est moins sûr que le socket (le même risque qu'au-dessus si le démon est arrêté), préfère `curl --unix-socket`. Tout ce qui peut lire le fichier détient le jeton : en TCP, il ne lance ni ne pilote aucune session, ne touche ni aux hooks, ni aux liaisons, ni à ce qui est publié, ni à aucun réglage des missions, et n'ouvre pas le Bureau ([quelle action demande quelle preuve](../spec/local-api.md#proofs-of-actions)).
 
 ## Le navigateur
 
