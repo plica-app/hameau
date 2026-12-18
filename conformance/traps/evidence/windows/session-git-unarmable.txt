@@ -31,6 +31,9 @@ PASS session: a bare repository (HEAD, objects/, refs/, config) → refused unsu
 PASS accepted again once removed from the tree
 PASS session: a folder sharing another's through commondir → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
 PASS accepted again once removed from the tree
+PASS control (the session's environment): GIT_DIR=d1 GIT_COMMON_DIR=d2 git diff --no-index runs d2's configuration (d2/objects, d2/refs empty folders) — ["gitcfg-gitlink-external"]
+PASS session: objects and refs as gitlinks beside a config → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS accepted again once removed from the tree
 PASS session: a config whose core.bare is true ([CORE] Bare) → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
 PASS a config whose core.bare is false: accepted
 
