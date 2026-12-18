@@ -37,6 +37,136 @@ export const GIT_NEUTRAL_ENV: Readonly<Record<string, string>> = {
   GIT_OPTIONAL_LOCKS: "0",
 };
 
+// --- git-session-v1 --------------------------------------------------------------------------------------
+
+/**
+ * Id and version of the session's git environment. The session's tools (and the person's hooks) run git themselves
+ * in the worktree; every git they start inherits this environment. It keeps git from running any program the
+ * repository's configuration names, without keeping git from reading (status, diff, log, show, blame, grep).
+ * The inventory, setting by setting: docs/spec/missions-launch-matrix.md §5. Proved by conformance/adverse-traps.test.ts.
+ */
+export const GIT_SESSION_PROFILE = "git-session-v1";
+
+/**
+ * Settings given on git's command scope (GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n): they win over
+ * every configuration file, the repository's and what it includes. Each value is git's own default or an off switch;
+ * an empty value is used only where git takes it as "none" (proved, the trap's `answers without error`).
+ * - core.hooksPath: an empty folder (no hook, from .git/hooks or husky's folder);
+ * - core.attributesFile, attr.tree (with GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM): no attributes from the tree, a file the
+ *   configuration names or the system, so no filter, textconv, diff or merge driver is ever selected;
+ * - merge.default: the built-in text merge (it picks a driver without attributes);
+ * - core.pager (with GIT_PAGER, which also wins over pager.<cmd>), core.editor, sequence.editor: none;
+ * - core.sshCommand, the gpg programs: git's defaults (the person's own programs on PATH, never the repository's);
+ *   log.showSignature off; gpg.ssh.defaultKeyCommand, core.askPass, interactive.diffFilter, core.alternateRefsCommand:
+ *   none; credential.helper empty resets the list (credential.<url>.helper too);
+ * - protocol.ext.allow and protocol.git.allow (core.gitProxy runs only for git://): never; submodule.recurse off;
+ *   help.autoCorrect never (it would run a guessed command).
+ */
+export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: string): [string, string][] {
+  return [
+    ["core.hooksPath", slash(emptyHooksDir)],
+    ["core.fsmonitor", "false"],
+    ["core.attributesFile", slash(emptyAttributesFile)],
+    ["attr.tree", EMPTY_TREE],
+    ["merge.default", "text"],
+    ["core.pager", "cat"],
+    ["core.editor", ":"],
+    ["sequence.editor", ":"],
+    ["core.sshCommand", "ssh"],
+    ["core.askPass", ""],
+    ["credential.helper", ""],
+    ["gpg.program", "gpg"],
+    ["gpg.openpgp.program", "gpg"],
+    ["gpg.x509.program", "gpgsm"],
+    ["gpg.ssh.program", "ssh-keygen"],
+    ["gpg.ssh.defaultKeyCommand", ""],
+    ["log.showSignature", "false"],
+    ["interactive.diffFilter", ""],
+    ["core.alternateRefsCommand", ""],
+    ["protocol.ext.allow", "never"],
+    ["protocol.git.allow", "never"],
+    ["submodule.recurse", "false"],
+    ["help.autoCorrect", "never"],
+  ];
+}
+
+/** Variables of the session's git environment besides the settings (with the launcher's own, GIT_NEUTRAL_ENV). */
+export const GIT_SESSION_VARS: Readonly<Record<string, string>> = {
+  GIT_ATTR_SOURCE: EMPTY_TREE,
+  GIT_ATTR_NOSYSTEM: "1",
+  GIT_PAGER: "cat",
+  ...GIT_NEUTRAL_ENV,
+};
+
+/**
+ * Settings of the repository's own configuration (local and worktree scopes, with what they include) that start a
+ * program and that no value given on the command scope can switch off without breaking a read, or that depend on a
+ * condition: a repository that holds one is refused (`unsupported`). diff.external (an empty value breaks `git diff`),
+ * conditional includes (what they pull in changes with the branch or the folder), the programs a transport starts
+ * locally (remote.<name>.uploadpack, .receivepack: the first value wins, a later one is ignored), and the programs of
+ * commands a session runs only when asked (gc, archive, trailers, diff and merge tools, git gui, help viewers, send-email, imap).
+ */
+const GIT_REFUSED_LOCAL: readonly RegExp[] = [
+  /^diff\.external$/,
+  /^includeif\./,
+  /^gc\.recentobjectshook$/,
+  /^tar\..+\.command$/,
+  /^trailer\..+\.(cmd|command)$/,
+  /^(difftool|mergetool)\..+\.(cmd|path)$/,
+  /^guitool\..+\.cmd$/,
+  /^(browser|man)\..+\.(cmd|path)$/,
+  /^instaweb\.(httpd|browser)$/,
+  /^sendemail\.(.+\.)?(smtpserver|sendmailcmd|tocmd|cccmd|headercmd)$/,
+  /^imap\.tunnel$/,
+  // Read once, the first value wins: one given on the command scope comes last and is ignored (proved).
+  /^remote\..+\.(uploadpack|receivepack)$/,
+];
+
+/**
+ * Settings named after the repository's own keys, given on the command scope too: its aliases, emptied (an alias may
+ * run a shell command, or pass `-c` that would win over this environment).
+ */
+function localOverride(key: string): string | null {
+  return /^alias\./.test(key) ? "" : null;
+}
+
+/**
+ * Reads `git config --list --show-scope --name-only --includes` (one `scope<TAB>key` per line): the repository's own
+ * keys (local, worktree). Returns the keys that refuse the repository, and the settings to add for the others.
+ */
+export function gitLocalConfig(listing: string): { refused: string[]; settings: [string, string][] } {
+  const refused: string[] = [];
+  const settings = new Map<string, string>();
+  for (const line of listing.split(/\r?\n/)) {
+    const tab = line.indexOf("\t");
+    if (tab < 0) continue;
+    const scope = line.slice(0, tab);
+    const key = line.slice(tab + 1);
+    if (scope !== "local" && scope !== "worktree") continue;
+    const lower = key.toLowerCase();
+    if (GIT_REFUSED_LOCAL.some((re) => re.test(lower))) refused.push(key);
+    const v = localOverride(lower);
+    if (v !== null) settings.set(key, v);
+  }
+  return { refused: [...new Set(refused)], settings: [...settings] };
+}
+
+/** Whether `.git/info/attributes` holds an attribute line (it is read whatever GIT_ATTR_SOURCE says): refused then. */
+export function infoAttributesActive(text: string): boolean {
+  return text.split(/\r?\n/).some((l) => l.trim() !== "" && !l.trim().startsWith("#"));
+}
+
+/** The session's git environment: the settings, then the repository-named ones, then the variables. */
+export function gitSessionEnv(emptyHooksDir: string, emptyAttributesFile: string, local: [string, string][] = []): Record<string, string> {
+  const all = [...gitSessionSettings(emptyHooksDir, emptyAttributesFile), ...local];
+  const env: Record<string, string> = { GIT_CONFIG_COUNT: String(all.length) };
+  all.forEach(([k, v], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = k;
+    env[`GIT_CONFIG_VALUE_${i}`] = v;
+  });
+  return { ...env, ...GIT_SESSION_VARS };
+}
+
 /** "git version 2.51.2.windows.1" → whether it is at least GIT_MIN_VERSION. */
 export function gitVersionOk(text: string): boolean {
   const m = /git version (\d+)\.(\d+)\.(\d+)/.exec(text);

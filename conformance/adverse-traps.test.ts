@@ -599,10 +599,86 @@ test("the session's git environment: no setting of the repository that starts a 
       r.expect(`control: ${name} runs ${t.labels.join(", ") || "(no setting: a read)"}`, t.labels.every((l) => c.marks.includes(l)), `${JSON.stringify(c.marks)} exit=${c.status} ${c.out.trim().slice(-300)}`);
       const n = await fire(t, spec.cwd, spec.env, w);
       r.expect(`session: ${name} runs none`, n!.marks.length === 0, JSON.stringify(n!.marks));
-      if (t.read) r.expect(`session: ${name} answers without error`, n!.status === 0 && n!.out.trim() !== "" && !/^(fatal|error):/m.test(n!.out), `exit=${n!.status} ${n!.out.slice(0, 200)}`);
+      if (t.read) r.expect(`session: ${name} answers without error`, n!.status === 0 && n!.out.trim() !== "" && !/^(fatal|error):/m.test(n!.out), `exit=${n!.status} ${n!.out.trim().slice(0, 600)}`);
     }
     if (REAL) r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test("what no environment can switch off refuses the repository before any card, with real git; why, for two of them", { skip: SKIP, timeout: 300_000 }, async () => {
+  const root = tempRoot("session-git-refused");
+  try {
+    const env = withoutNoDefaultCwd(isolatedEnv(root));
+    const w = witness(root);
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(repo);
+    const g = (...a: string[]) => {
+      const r = run([git!, ...a], { cwd: repo, env });
+      assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+      return r.stdout.trim();
+    };
+    g("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(repo, "f.txt"), "one\n");
+    g("add", ".");
+    g("commit", "-qm", "one");
+    const { d } = machine(root, env, "claude");
+    const h = handoff(repo, "claude");
+    const ok = await resolvePlan(h, d);
+    assert.ok(ok.ok, "the plain repository is accepted");
+    const sessionGit = Object.fromEntries(Object.entries(ok.spec.env).filter(([k]) => /^GIT_/.test(k)));
+    const refused: [string, string][] = [
+      ["diff.external", w.cmd],
+      ["includeIf.onbranch:main.path", "../x.cfg"],
+      ["gc.recentObjectsHook", w.cmd],
+      ["tar.tgz.command", w.cmd],
+      ["trailer.sign.cmd", w.cmd],
+      ["difftool.mine.cmd", w.cmd],
+      ["mergetool.mine.path", w.cmd],
+      ["guitool.run.cmd", w.cmd],
+      ["browser.mine.cmd", w.cmd],
+      ["man.mine.path", w.cmd],
+      ["instaweb.httpd", w.cmd],
+      ["sendemail.smtpServer", w.cmd],
+      ["sendemail.toCmd", w.cmd],
+      ["imap.tunnel", w.cmd],
+      ["remote.origin.uploadpack", w.cmd],
+      ["remote.origin.receivepack", w.cmd],
+    ];
+    for (const [k, v] of refused) {
+      g("config", k, v);
+      assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, k);
+      g("config", "--unset", k);
+    }
+    // Through a file the repository's configuration includes: the same.
+    fs.writeFileSync(path.join(repo, "inc.cfg"), "[diff]\n\texternal = x\n");
+    g("config", "include.path", "../inc.cfg");
+    assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, "diff.external through include.path");
+    g("config", "--unset", "include.path");
+    // .git/info/attributes: read whatever GIT_ATTR_SOURCE says.
+    fs.mkdirSync(path.join(repo, ".git", "info"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "*.txt diff=x\n");
+    assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, ".git/info/attributes");
+    fs.rmSync(path.join(repo, ".git", "info", "attributes"));
+    assert.ok((await resolvePlan(h, d)).ok, "accepted again once removed");
+
+    // Why: remote.<name>.uploadpack is read once, the first value wins; the command scope comes last and is ignored.
+    const up = path.join(root, "up.git");
+    g("clone", "-q", "--bare", repo, up);
+    g("remote", "add", "up", slash(up));
+    const wrapper = path.join(root, "upload-pack.sh");
+    fs.writeFileSync(wrapper, `#!/bin/sh\n${w.cmd} gitcfg-remote-uploadpack\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+    g("config", "remote.up.uploadpack", slash(wrapper));
+    w.clear();
+    run([git!, "ls-remote", "up"], { cwd: repo, env: { ...withoutGitSession(ok.spec.env), ...sessionGit, GIT_CONFIG_COUNT: String(Number(sessionGit.GIT_CONFIG_COUNT) + 1), [`GIT_CONFIG_KEY_${sessionGit.GIT_CONFIG_COUNT}`]: "remote.up.uploadpack", [`GIT_CONFIG_VALUE_${sessionGit.GIT_CONFIG_COUNT}`]: "git-upload-pack" } });
+    assert.deepEqual(w.marks(), ["gitcfg-remote-uploadpack"], "a later value of remote.<name>.uploadpack is ignored");
+    g("config", "--unset", "remote.up.uploadpack");
+    // Why: an empty diff.external breaks `git diff` (git tries to start ""), so it can't be switched off that way.
+    fs.appendFileSync(path.join(repo, "f.txt"), "two\n");
+    const broken = run([git!, "diff"], { cwd: repo, env: { ...ok.spec.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "diff.external", GIT_CONFIG_VALUE_0: "" } });
+    assert.notEqual(broken.status, 0, `an empty diff.external breaks git diff: ${broken.stderr}`);
   } finally {
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }

@@ -31,7 +31,11 @@ import {
   codexProjectsOverride,
   GIT_NEUTRAL_ENV,
   GIT_PROFILE,
+  GIT_SESSION_PROFILE,
+  gitLocalConfig,
   gitNeutralArgs,
+  gitSessionEnv,
+  infoAttributesActive,
   gitVersionOk,
   missionBranch,
   REMOVED_ENV,
@@ -159,14 +163,16 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
  *   Proved by conformance/adverse-traps.test.ts.
  * - DISABLE_AUTOUPDATER=1: the tool doesn't replace itself during the session; the version that runs is the one the
  *   card's plan names (its file is in the fingerprint) and the one the traps proved (docs/spec/missions-launch-matrix.md).
+ * - `git`: the session's git environment (git-session-v1, server/mission-profiles.ts gitSessionEnv): every git the
+ *   session's tools or the person's hooks start inherits it, and runs nothing the repository's configuration names.
  */
-export function missionSet(token: string, socket: string): Record<string, string> {
-  return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket, NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1" };
+export function missionSet(token: string, socket: string, git: Record<string, string> = {}): Record<string, string> {
+  return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket, NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1", ...git };
 }
 
 /** The environment of a mission's session, as the launcher builds it. */
-export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, socket: string): Record<string, string> {
-  return sessionEnv(from, provider, missionSet(token, socket)).env;
+export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, socket: string, git: Record<string, string> = {}): Record<string, string> {
+  return sessionEnv(from, provider, missionSet(token, socket, git)).env;
 }
 
 // --- What the launcher reads and runs --------------------------------------------------------------------
@@ -294,9 +300,13 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     return { ok: false, code: "folder" };
   }
   const hooks = path.join(d.dataDir, "missions", "empty-hooks");
+  // The session's attributes file (git-session-v1): empty, like the hooks folder.
+  const attributes = path.join(d.dataDir, "missions", "empty-attributes");
   try {
     fs.mkdirSync(hooks, { recursive: true });
     if (fs.readdirSync(hooks).length) return { ok: false, code: "unsupported" };
+    if (!fs.existsSync(attributes)) fs.writeFileSync(attributes, "");
+    if (!fs.statSync(attributes).isFile() || fs.statSync(attributes).size !== 0) return { ok: false, code: "unsupported" };
   } catch {
     return { ok: false, code: "unsupported" };
   }
@@ -311,6 +321,19 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const common = where[1] ? d.realpath(where[1]) : null;
   const realFolder = d.realpath(folder);
   if (!top || !common || !realFolder || !samePath(top, realFolder) || !samePath(common, path.join(realFolder, ".git"))) return { ok: false, code: "folder" };
+  // The repository's own git configuration (git-session-v1): what no environment can switch off refuses it, the
+  // rest is named in the session's git environment. `.git/info/attributes` is read whatever GIT_ATTR_SOURCE says
+  // (by the launcher's own `worktree add` too): an attribute line there refuses the repository.
+  const listing = await git(["config", "--list", "--show-scope", "--name-only", "--includes"]);
+  if (listing.status !== 0) return { ok: false, code: "unsupported" };
+  const local = gitLocalConfig(listing.stdout);
+  if (local.refused.length) return { ok: false, code: "unsupported" };
+  try {
+    const info = path.join(common, "info", "attributes");
+    if (fs.existsSync(info) && infoAttributesActive(fs.readFileSync(info, "utf8"))) return { ok: false, code: "unsupported" };
+  } catch {
+    return { ok: false, code: "unsupported" };
+  }
   const headOut = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const head = headOut.stdout.trim();
   if (headOut.status !== 0 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, code: "head" };
@@ -350,7 +373,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
 
   // The environment: explicit. HAMEAU_AGENT_ID tells the hamlet this session is a mission's.
   const token = missionSessionToken(h.link.id, h.mission);
-  const set = missionSet(token, d.socket);
+  const set = missionSet(token, d.socket, gitSessionEnv(hooks, attributes, local.settings));
   const { env, kept } = sessionEnv(d.env, h.provider, set);
   const configDir = toolConfigDir(h.provider, d.home, d.env);
   const allowRules = userAllowRules(h.provider, configDir);
@@ -371,7 +394,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     model: null,
     mode: h.provider === "claude" ? "plan" : "default",
     sandbox: h.provider === "claude" ? "none" : "read-only",
-    neutralisation: [GIT_PROFILE, h.provider === "claude" ? CLAUDE_PROFILE : CODEX_PROFILE],
+    neutralisation: [GIT_PROFILE, GIT_SESSION_PROFILE, h.provider === "claude" ? CLAUDE_PROFILE : CODEX_PROFILE],
     argv,
     env: { set, removed: [...REMOVED_ENV], kept, git: { ...GIT_NEUTRAL_ENV } },
     brief: crypto.createHash("sha256").update(brief).digest("hex"),

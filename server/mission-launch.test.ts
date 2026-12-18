@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { GIT_NEUTRAL_ENV, REMOVED_ENV } from "./mission-profiles.ts";
+import { EMPTY_TREE, GIT_NEUTRAL_ENV, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -49,7 +49,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
   const git = "C:\\Program Files\\Git\\cmd\\git.exe";
   for (const f of [claude, codex, helper, git]) files.set(f, { size: 100, mtimeMs: 1_000 });
   const calls: string[][] = [];
-  const state: { head: string; branchExists: boolean; top?: string; common?: string } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
+  const state: { head: string; branchExists: boolean; top?: string; common?: string; config?: GitResult } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
   fs.mkdirSync(path.join(folder, ".git"), { recursive: true });
   const opened: ConsoleSpec[] = [];
   const d: LaunchDeps = {
@@ -70,6 +70,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       if (sub[0] === "rev-parse") return { status: 0, stdout: `${state.head}\n` };
       if (sub[0] === "log") return { status: 0, stdout: "Ada\t2026-12-17T10:00:00+01:00\tFirst line\n" };
       if (sub[0] === "show-ref") return { status: state.branchExists ? 0 : 1, stdout: "" };
+      if (sub[0] === "config") return state.config ?? { status: 0, stdout: "global\tuser.name\n" };
       if (sub[0] === "worktree" && sub[1] === "add") {
         fs.mkdirSync(sub.at(-2)!, { recursive: true });
         return { status: 0, stdout: "" };
@@ -99,7 +100,7 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode,
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "claude-code-v1"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v1", "claude-code-v1"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -193,12 +194,77 @@ test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID an
   assert.equal(r.spec.env.GROK_FOLDER_TRUST, undefined);
   assert.match(r.spec.env.HAMEAU_AGENT_ID!, /^mission:[0-9a-f]{32}$/);
   assert.equal(r.spec.env.PATH, "C:\\Windows");
-  for (const k of Object.keys(GIT_NEUTRAL_ENV)) assert.equal(r.spec.env[k], undefined, "git's own variables are for the launcher's git calls only");
+  for (const [k, v] of Object.entries(GIT_NEUTRAL_ENV)) assert.equal(r.spec.env[k], v, "the launcher's git variables are the session's too (git-session-v1)");
   assert.deepEqual(r.plan.env.removed, ["GROK_FOLDER_TRUST"]);
-  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID", "HAMEAU_SOCKET", "NoDefaultCurrentDirectoryInExePath", "DISABLE_AUTOUPDATER"]);
+  assert.deepEqual(Object.keys(r.plan.env.set).filter((k) => !/^GIT_/.test(k)), ["HAMEAU_AGENT_ID", "HAMEAU_SOCKET", "NoDefaultCurrentDirectoryInExePath", "DISABLE_AUTOUPDATER"]);
   assert.equal(r.spec.env.HAMEAU_SOCKET, m.d.socket, "the daemon's own transport, for the person's hooks; not the service's variable");
   assert.equal(r.spec.env.HAMEAU_HOME, undefined, "Hameau's data folder is not given to the session");
   assert.equal(r.spec.env.HAMEAU_TOKEN_FILE, undefined);
+});
+
+// --- The session's git environment (git-session-v1) -----------------------------------------------------------
+
+/** The settings of a git environment, in order: [key, value]. */
+const gitSettings = (env: Record<string, string>) => Array.from({ length: Number(env.GIT_CONFIG_COUNT) }, (_, i) => [env[`GIT_CONFIG_KEY_${i}`], env[`GIT_CONFIG_VALUE_${i}`]]);
+
+test("the session's git environment: the settings that start a program are off, on git's command scope; the attributes of the tree are not read", async () => {
+  const m = fakeMachine();
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  const set = gitSettings(r.spec.env);
+  const get = (k: string) => set.find(([key]) => key === k)?.[1];
+  assert.match(get("core.hooksPath")!, /\/missions\/empty-hooks$/);
+  assert.match(get("core.attributesFile")!, /\/missions\/empty-attributes$/);
+  assert.equal(fs.readFileSync(path.join(m.dataDir, "missions", "empty-attributes"), "utf8"), "");
+  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["merge.default", "text"], ["attr.tree", EMPTY_TREE]]) {
+    assert.equal(get(k!), v, k);
+  }
+  assert.equal(r.spec.env.GIT_ATTR_SOURCE, EMPTY_TREE);
+  assert.equal(r.spec.env.GIT_ATTR_NOSYSTEM, "1");
+  assert.equal(r.spec.env.GIT_PAGER, "cat");
+  assert.equal(r.spec.env.GIT_NO_LAZY_FETCH, "1");
+  // In the plan, so in the fingerprint: a repository whose aliases change between the card and Start is `changed`.
+  for (const k of Object.keys(r.spec.env).filter((k) => /^GIT_/.test(k))) assert.equal(r.plan.env.set[k], r.spec.env[k]);
+  assert.ok(m.calls.some((c) => c.includes("config") && c.includes("--show-scope") && c.includes("--includes")), "the repository's configuration is read with what it includes");
+});
+
+test("the repository's own aliases are emptied in the session's git environment (local and worktree scopes; the person's are kept)", async () => {
+  const m = fakeMachine();
+  m.state.config = { status: 0, stdout: "global\talias.co\nlocal\talias.st\nworktree\talias.Run.It\nlocal\tcore.hookspath\ncommand\talias.x\n" };
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  const set = gitSettings(r.spec.env);
+  assert.deepEqual(set.filter(([k]) => k!.startsWith("alias.")), [["alias.st", ""], ["alias.Run.It", ""]]);
+});
+
+test("a repository whose configuration names a program no environment can switch off → unsupported", async () => {
+  for (const key of ["diff.external", "includeif.onbranch:main.path", "includeIf.gitdir:C:/x/.path", "gc.recentobjectshook", "tar.tgz.command", "trailer.sign.cmd", "trailer.sign.command", "difftool.mine.cmd", "mergetool.mine.path", "guitool.run.cmd", "browser.mine.cmd", "man.mine.path", "instaweb.httpd", "sendemail.smtpserver", "sendemail.work.tocmd", "imap.tunnel", "remote.origin.uploadpack", "remote.origin.receivepack"]) {
+    const m = fakeMachine();
+    m.state.config = { status: 0, stdout: `local\t${key}\n` };
+    assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, key);
+    // The person's own (global, system) is theirs: not refused.
+    m.state.config = { status: 0, stdout: `global\t${key}\n` };
+    assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, `global ${key}`);
+  }
+  const m = fakeMachine();
+  m.state.config = { status: 128, stdout: "" };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "a configuration git can't read");
+});
+
+test(".git/info/attributes with an attribute line → unsupported (read whatever GIT_ATTR_SOURCE says); comments only → fine", async () => {
+  const m = fakeMachine();
+  fs.mkdirSync(path.join(m.folder, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(m.folder, ".git", "info", "attributes"), "# a comment\n\n   # another\n");
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok);
+  fs.appendFileSync(path.join(m.folder, ".git", "info", "attributes"), "*.bin filter=x\n");
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+});
+
+test("the empty attributes file is not empty → unsupported", async () => {
+  const m = fakeMachine();
+  fs.mkdirSync(path.join(m.dataDir, "missions"), { recursive: true });
+  fs.writeFileSync(path.join(m.dataDir, "missions", "empty-attributes"), "* filter=x\n");
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
 });
 
 test("sessionEnv: names matched without case, as Windows does; the tool's own variables only for that tool", async () => {
