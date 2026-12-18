@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { GIT_NEUTRAL_ENV } from "./mission-profiles.ts";
+import { GIT_NEUTRAL_ENV, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -195,7 +195,7 @@ test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID an
   assert.equal(r.spec.env.PATH, "C:\\Windows");
   for (const k of Object.keys(GIT_NEUTRAL_ENV)) assert.equal(r.spec.env[k], undefined, "git's own variables are for the launcher's git calls only");
   assert.deepEqual(r.plan.env.removed, ["GROK_FOLDER_TRUST"]);
-  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID", "HAMEAU_SOCKET"]);
+  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID", "HAMEAU_SOCKET", "NoDefaultCurrentDirectoryInExePath", "DISABLE_AUTOUPDATER"]);
   assert.equal(r.spec.env.HAMEAU_SOCKET, m.d.socket, "the daemon's own transport, for the person's hooks; not the service's variable");
   assert.equal(r.spec.env.HAMEAU_HOME, undefined, "Hameau's data folder is not given to the session");
   assert.equal(r.spec.env.HAMEAU_TOKEN_FILE, undefined);
@@ -205,6 +205,22 @@ test("sessionEnv: names matched without case, as Windows does; the tool's own va
   const { env } = sessionEnv({ Path: "p", CODEX_HOME: "c", CLAUDE_CONFIG_DIR: "d" }, "claude", { X: "1" });
   assert.deepEqual(env, { Path: "p", CLAUDE_CONFIG_DIR: "d", X: "1" });
   assert.ok(KEPT_ENV.codex.includes("CODEX_HOME"));
+});
+
+test("the session never looks a bare program name up in its current folder, whatever the machine says; the tool doesn't update itself", async () => {
+  for (const machineValue of [undefined, "0", ""]) {
+    const m = fakeMachine();
+    m.d.env = { ...m.d.env, ...(machineValue === undefined ? {} : { nodefaultcurrentdirectoryinexepath: machineValue, DISABLE_AUTOUPDATER: "0" }) };
+    const r = await resolvePlan(handoff("claude", m.folder), m.d);
+    assert.ok(r.ok);
+    const names = Object.keys(r.spec.env).filter((k) => /^NoDefaultCurrentDirectoryInExePath$/i.test(k));
+    assert.deepEqual(names, ["NoDefaultCurrentDirectoryInExePath"], `one name, whatever the machine has (${machineValue})`);
+    assert.equal(r.spec.env.NoDefaultCurrentDirectoryInExePath, "1");
+    assert.deepEqual(Object.keys(r.spec.env).filter((k) => /^DISABLE_AUTOUPDATER$/i.test(k)), ["DISABLE_AUTOUPDATER"]);
+    assert.equal(r.spec.env.DISABLE_AUTOUPDATER, "1");
+    assert.equal(r.plan.env.set.NoDefaultCurrentDirectoryInExePath, "1", "in the plan: the card's fingerprint covers it");
+  }
+  assert.ok(!REMOVED_ENV.some((n) => /^(NoDefaultCurrentDirectoryInExePath|DISABLE_AUTOUPDATER)$/i.test(n)), "never removed");
 });
 
 // --- The fingerprint ---------------------------------------------------------------------------------------

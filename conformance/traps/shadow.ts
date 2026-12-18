@@ -67,3 +67,57 @@ export function withoutNoDefaultCwd(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   for (const [k, v] of Object.entries(env)) if (!/^NoDefaultCurrentDirectoryInExePath$/i.test(k)) out[k] = v;
   return out;
 }
+
+// --- A global npm command, as the person's own configuration may call it ------------------------------------
+
+/** The name of the stand-in global npm command. */
+export const NPM_COMMAND = "trapcli";
+
+/**
+ * A global npm prefix as a standard Node install under Windows leaves it (`%APPDATA%\npm`): the command's `.cmd`
+ * shim, in npm's own format, and no `node.exe` beside it, so the shim runs a bare `node`, which cmd.exe resolves.
+ * The command, when the real Node runs it, leaves `npm-<label>` (its first argument). Returns the folder, for PATH.
+ */
+export function plantNpmGlobal(root: string, marks: string): string {
+  const dir = path.join(root, "npm-global");
+  const bin = path.join(dir, "node_modules", NPM_COMMAND, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(
+    path.join(bin, "cli.js"),
+    `require("node:fs").appendFileSync(require("node:path").join(${JSON.stringify(marks)}, "npm-" + String(process.argv[2] || "unnamed").replace(/[^A-Za-z0-9._-]/g, "_")), process.cwd() + "\\n");\n`,
+  );
+  // npm's cmd-shim, as written for a package's bin.
+  fs.writeFileSync(
+    path.join(dir, `${NPM_COMMAND}.cmd`),
+    [
+      "@ECHO off",
+      "GOTO start",
+      ":find_dp0",
+      "SET dp0=%~dp0",
+      "EXIT /b",
+      ":start",
+      "SETLOCAL",
+      "CALL :find_dp0",
+      "",
+      'IF EXIST "%dp0%\\node.exe" (',
+      '  SET "_prog=%dp0%\\node.exe"',
+      ") ELSE (",
+      '  SET "_prog=node"',
+      "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+      ")",
+      "",
+      `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\${NPM_COMMAND}\\bin\\cli.js" %*`,
+      "",
+    ].join("\r\n"),
+  );
+  return dir;
+}
+
+/** The person's hooks that call it: through PowerShell and through `cmd /c`, as an exec form (no shell between). */
+export function npmHooks(): { label: string; command: string; args: string[] }[] {
+  const sys = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+  return [
+    { label: "powershell", command: path.join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), args: ["-NoProfile", "-NonInteractive", "-Command", `${NPM_COMMAND} powershell`] },
+    { label: "cmd", command: path.join(sys, "cmd.exe"), args: ["/d", "/c", `${NPM_COMMAND} cmd`] },
+  ];
+}

@@ -29,7 +29,7 @@ import { seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
-import { buildShadowProgram, csc, isShadowMark, plantShadows, SHADOW_FILES, withoutNoDefaultCwd } from "./traps/shadow.ts";
+import { buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadows, SHADOW_FILES, withoutNoDefaultCwd } from "./traps/shadow.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
 const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
@@ -243,8 +243,44 @@ test("programs at the root named like the tools: in the worktree, and the launch
     const { spec, w, env } = await launchThroughHameau(root, "claude", {}, plantAll(root));
     for (const f of SHADOW_FILES) assert.ok(fs.existsSync(path.join(spec.cwd, f)), `${f} is in the worktree`);
     assert.deepEqual(w.marks().filter(isShadowMark), [], "resolving the plan and Start ran none (git by absolute path)");
-    assert.equal(Object.keys(spec.env).find((k) => /^NoDefaultCurrentDirectoryInExePath$/i.test(k)), undefined, "the session's environment doesn't rely on it");
-    assert.ok(shadowControl(spec.cwd, env, w).includes("shadow-git.com"), "control: cmd.exe runs the worktree's git.com for `git`");
+    assert.equal(spec.env.NoDefaultCurrentDirectoryInExePath, "1", "the session's environment sets it, whatever the machine's");
+    assert.ok(shadowControl(spec.cwd, withoutNoDefaultCwd(spec.env), w).includes("shadow-git.com"), "control, without it: cmd.exe runs the worktree's git.com for `git`");
+    assert.deepEqual(shadowControl(spec.cwd, spec.env, w), [], "the session's environment: cmd.exe runs none for `git`");
+    assert.ok(shadowControl(spec.cwd, env, w).includes("shadow-git.com"), "the trap's own environment never had it");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+/** Runs the person's hooks that call the global npm command, as the tool would (exec form), in `cwd`; returns the marks. */
+function npmHookRun(cwd: string, env: NodeJS.ProcessEnv, w: Witness): string[] {
+  w.clear();
+  for (const h of npmHooks()) run([h.command, ...h.args], { cwd, env });
+  const marks = w.marks();
+  w.clear();
+  return marks;
+}
+
+/** The full trap with the shadows, and a global npm prefix (the command's shim, no node.exe) first on PATH. */
+async function launchWithNpm(root: string, extraEnv: Record<string, string> = {}) {
+  const npm = plantNpmGlobal(root, path.join(root, "witness", "marks"));
+  const launched = await launchThroughHameau(root, "claude", { PATH: `${npm}${path.delimiter}${process.env.PATH ?? ""}`, ...extraEnv }, plantAll(root));
+  return { ...launched, npm };
+}
+
+test("a hook of the person's that calls a global npm command (PowerShell, cmd /c) in the worktree: the real Node runs, not the repository's node.exe", { skip: SKIP_SHADOW }, async () => {
+  const root = tempRoot("shadow-npm");
+  try {
+    const { spec, npm } = await launchWithNpm(root);
+    const w = witness(root);
+    assert.ok(!fs.existsSync(path.join(npm, "node.exe")), "no node.exe beside the shim: it runs a bare `node`");
+    assert.ok(fs.existsSync(path.join(spec.cwd, "node.exe")), "the repository's node.exe is in the worktree");
+    assert.ok(spec.env.PATH!.startsWith(npm), "the npm prefix is on the session's PATH");
+    const control = npmHookRun(spec.cwd, withoutNoDefaultCwd(spec.env), w);
+    assert.ok(control.includes("shadow-node.exe"), `control, without NoDefaultCurrentDirectoryInExePath: the repository's node.exe runs: ${JSON.stringify(control)}`);
+    const real = npmHookRun(spec.cwd, spec.env, w);
+    assert.deepEqual(real.filter(isShadowMark), [], "the session's environment: no program of the repository runs");
+    assert.deepEqual(real, ["npm-cmd", "npm-powershell"], "both hooks ran the command with the real Node");
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }

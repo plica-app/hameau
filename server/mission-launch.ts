@@ -148,12 +148,20 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
 }
 
 /**
- * What the launcher sets in a mission's session: HAMEAU_AGENT_ID (mission:<token>) tells the hamlet whose
- * session it is; HAMEAU_SOCKET, the hooks' own transport of this daemon (hook events only: server/routes.ts,
- * HOOK_ROUTES), lets the person's hooks reach it whatever its data folder. Nothing else of Hameau.
+ * What the launcher sets in a mission's session:
+ * - HAMEAU_AGENT_ID (mission:<token>) tells the hamlet whose session it is; HAMEAU_SOCKET, the hooks' own
+ *   transport of this daemon (hook events only: server/routes.ts, HOOK_ROUTES), lets the person's hooks reach it
+ *   whatever its data folder. Nothing else of Hameau.
+ * - NoDefaultCurrentDirectoryInExePath=1, always (set here, so a machine's value can't undo it): Windows' shell
+ *   (cmd.exe, and what follows its rules) then no longer looks a bare program name up in the current folder, the
+ *   worktree. A program at the repository's root named like a tool (`node.exe`, `git.com`) is not run by a command
+ *   of the person's own configuration (a hook, a status line, a global npm command's `.cmd` shim) run there.
+ *   Proved by conformance/adverse-traps.test.ts.
+ * - DISABLE_AUTOUPDATER=1: the tool doesn't replace itself during the session; the version that runs is the one the
+ *   card's plan names (its file is in the fingerprint) and the one the traps proved (docs/spec/missions-launch-matrix.md).
  */
 export function missionSet(token: string, socket: string): Record<string, string> {
-  return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket };
+  return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket, NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1" };
 }
 
 /** The environment of a mission's session, as the launcher builds it. */
