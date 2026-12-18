@@ -540,24 +540,32 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
 
 // --- New trap: git's configuration during the session, setting by setting, without the CLI -------------------------
 
-/** Runs git in a terminal (the pager and `add -p` need one); null without a PTY library (TRAPS_PTY_DIR). */
+/**
+ * Runs git in a terminal (the pager and `add -p` need one); null without a PTY library (TRAPS_PTY_DIR). In a child
+ * Node that exits by itself: the library's console agent would otherwise keep the test process alive.
+ */
 async function inTty(args: string[], cwd: string, env: NodeJS.ProcessEnv, input?: string): Promise<{ status: number | null; out: string } | null> {
-  const spawnPty = loadPty();
-  if (!spawnPty) return null;
-  return new Promise((resolve) => {
-    const p = spawnPty(git!, args, { name: "xterm-256color", cols: 120, rows: 30, cwd, env });
-    let out = "";
-    p.onData((d) => (out += d));
-    const stop = setTimeout(() => {
-      p.kill();
-      resolve({ status: null, out });
-    }, 20_000);
-    if (input) setTimeout(() => p.write(input), 1_500);
-    p.onExit((e) => {
-      clearTimeout(stop);
-      resolve({ status: e.exitCode, out });
-    });
-  });
+  if (!loadPty()) return null;
+  const child = `
+const { createRequire } = require("node:module");
+const [dir, exe, cwd, input, ...args] = JSON.parse(process.env.TRAP_TTY_ARGV);
+const { spawn } = createRequire(require("node:path").join(dir, "package.json"))("@lydell/node-pty");
+const env = { ...process.env };
+delete env.TRAP_TTY_ARGV;
+const p = spawn(exe, args, { name: "xterm-256color", cols: 120, rows: 30, cwd, env });
+let out = "";
+p.onData((d) => (out += d));
+const done = (status) => { process.stdout.write(JSON.stringify({ status, out })); process.exit(0); };
+setTimeout(() => done(null), 20000);
+if (input) setTimeout(() => p.write(input), 1500);
+p.onExit((e) => setTimeout(() => done(e.exitCode), 200));
+`;
+  const r = run([process.execPath, "-e", child], { env: { ...env, TRAP_TTY_ARGV: JSON.stringify([process.env.TRAPS_PTY_DIR, git, cwd, input ?? "", ...args]) }, timeout: 60_000 });
+  try {
+    return JSON.parse(r.stdout) as { status: number | null; out: string };
+  } catch {
+    return { status: null, out: r.stdout + r.stderr };
+  }
 }
 
 /** Runs one trigger in `cwd` with `env`: the witnesses it left, and what git answered. */
