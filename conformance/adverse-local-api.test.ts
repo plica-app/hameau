@@ -56,6 +56,9 @@ before(async () => {
     ...(WINDOWS ? { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" } : {}),
     HOME: tmp,
     USERPROFILE: tmp,
+    // PowerShell, which the daemon starts, writes its module cache under LOCALAPPDATA (else the current folder):
+    // both under the temporary folder, and the daemon runs from there, never from the repository.
+    ...(WINDOWS ? { LOCALAPPDATA: path.join(tmp, "AppData", "Local"), APPDATA: path.join(tmp, "AppData", "Roaming") } : {}),
     HAMEAU_HOME: data,
     HAMEAU_PORT: String(port),
     HAMEAU_POLL_MS: "300",
@@ -63,7 +66,7 @@ before(async () => {
     CLAUDE_SETTINGS: path.join(tmp, ".claude", "settings.json"),
     CLAUDE_PROJECTS_DIR: path.join(tmp, ".claude", "projects"),
   };
-  daemon = spawn(process.execPath, [path.join(ROOT, "server", "index.ts")], { env: daemonEnv, stdio: ["ignore", "pipe", "pipe"] });
+  daemon = spawn(process.execPath, [path.join(ROOT, "server", "index.ts")], { cwd: tmp, env: daemonEnv, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   daemon.stdout!.on("data", (c) => (out += c));
   daemon.stderr!.on("data", (c) => (out += c));

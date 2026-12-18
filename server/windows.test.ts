@@ -39,6 +39,9 @@ async function setup(extra: Record<string, string> = {}) {
     SystemRoot: process.env.SystemRoot!,
     USERPROFILE: profile,
     HOME: profile,
+    // PowerShell, which the daemon starts, writes its module cache under LOCALAPPDATA (else the current folder).
+    LOCALAPPDATA: path.join(profile, "AppData", "Local"),
+    APPDATA: path.join(profile, "AppData", "Roaming"),
     HAMEAU_PORT: String(port),
     HAMEAU_POLL_MS: "100",
     HERDR_SOCKET: path.join(profile, "no-herdr.sock"),
@@ -51,7 +54,7 @@ async function setup(extra: Record<string, string> = {}) {
 
 /** Starts a daemon; resolves once it is ready, or once it has refused to start. */
 async function start(env: Record<string, string>, node: string[] = []) {
-  const proc = spawn(process.execPath, [...node, path.join(ROOT, "server", "index.ts")], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(process.execPath, [...node, path.join(ROOT, "server", "index.ts")], { cwd: env.USERPROFILE, env, stdio: ["pipe", "pipe", "pipe"] });
   spawned.push(proc);
   let out = "";
   proc.stdout!.on("data", (c) => (out += c));

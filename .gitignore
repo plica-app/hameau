@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.log
 release/
+# PowerShell module cache, written where LOCALAPPDATA points (never the repository)
+Microsoft/
