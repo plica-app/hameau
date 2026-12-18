@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_NEUTRAL_ARGS, GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
+import { CLAUDE_NEUTRAL_ARGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
@@ -659,6 +659,13 @@ test("what no environment can switch off refuses the repository before any card,
       ["remote.origin.vcs", "trap"],
       ["protocol.trap.allow", "always"],
       ["submodule.lib.update", `!${w.cmd}`],
+      ["diff.default.textconv", w.cmd],
+      ["diff.default.command", w.cmd],
+      ["merge.default", "mine"],
+      ["merge.text.driver", w.cmd],
+      ["merge.text.recursive", "mine"],
+      ["merge.mine.driver", w.cmd],
+      ["hook.lint.command", w.cmd],
     ];
     for (const [k, v] of refused) {
       g("config", k, v);
@@ -676,6 +683,12 @@ test("what no environment can switch off refuses the repository before any card,
     assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, ".git/info/attributes");
     fs.rmSync(path.join(repo, ".git", "info", "attributes"));
     assert.ok((await resolvePlan(h, d)).ok, "accepted again once removed");
+    // An include into the working tree (its target need not exist yet: a pull may bring it); into .git: kept.
+    g("config", "include.path", "../shared.gitconfig");
+    assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, "include.path into the working tree");
+    g("config", "include.path", "extra.cfg");
+    assert.ok((await resolvePlan(h, d)).ok, "include.path into the git folder");
+    g("config", "--unset", "include.path");
 
     // Why: remote.<name>.uploadpack is read once, the first value wins; the command scope comes last and is ignored.
     const up = path.join(root, "up.git");
@@ -692,6 +705,171 @@ test("what no environment can switch off refuses the repository before any card,
     fs.appendFileSync(path.join(repo, "f.txt"), "two\n");
     const broken = run([git!, "diff"], { cwd: repo, env: { ...ok.spec.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "diff.external", GIT_CONFIG_VALUE_0: "" } });
     assert.notEqual(broken.status, 0, `an empty diff.external breaks git diff: ${broken.stderr}`);
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+// --- New trap: what the session's environment cannot disarm, refused before any card --------------------------------
+
+/**
+ * git started with the session's environment (`env`, from a plan) in `cwd`: the witnesses left. A control arm shows the
+ * setting fires under the session's environment itself; the session arm is that Hameau refuses the repository
+ * before any card: no session opens, so nothing can run there.
+ */
+function fireIn(args: string[], cwd: string, env: NodeJS.ProcessEnv, w: Witness, extra: Record<string, string> = {}): string[] {
+  w.clear();
+  run([git!, ...args], { cwd, env: { ...env, ...extra }, timeout: 60_000 });
+  const marks = w.marks();
+  w.clear();
+  return marks;
+}
+
+/** The session's environment plus one more setting on the command scope. */
+function withSetting(env: NodeJS.ProcessEnv, k: string, v: string): NodeJS.ProcessEnv {
+  const n = Number(env.GIT_CONFIG_COUNT);
+  return { ...env, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: k, [`GIT_CONFIG_VALUE_${n}`]: v };
+}
+
+test("drivers git picks without an attribute, a git directory committed in the tree: live under the session's environment, refused before any card (git alone)", { skip: SKIP, timeout: 600_000 }, async () => {
+  const root = tempRoot("session-git-unarmable");
+  const r = new Report("session-git-unarmable", [root]);
+  try {
+    const env = withoutNoDefaultCwd(isolatedEnv(root));
+    const w = witness(root);
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(repo);
+    const g = (...a: string[]) => {
+      const x = run([git!, "-c", "core.hooksPath=NUL", ...a], { cwd: repo, env });
+      assert.equal(x.status, 0, `git ${a.join(" ")}: ${x.stderr}`);
+      return x.stdout.trim();
+    };
+    const commitTree = (parents: string[], text: string, msg: string) => {
+      fs.writeFileSync(path.join(repo, "f.txt"), text);
+      g("add", "f.txt");
+      return g("commit-tree", g("write-tree"), ...parents.flatMap((p) => ["-p", p]), "-m", msg);
+    };
+    g("init", "-q", "-b", "main");
+    // History: a base, two sides, and two merges of them that cross (two merge bases: a virtual ancestor is merged).
+    const base = commitTree([], "zero\n", "base");
+    const a1 = commitTree([base], "a\n", "a1");
+    const b1 = commitTree([base], "b\n", "b1");
+    const ma = commitTree([a1, b1], "ab\n", "ma");
+    const mb = commitTree([b1, a1], "ba\n", "mb");
+    g("update-ref", "refs/heads/main", ma);
+    g("update-ref", "refs/heads/side", mb);
+    g("reset", "-q", "--hard", "main");
+    fs.appendFileSync(path.join(repo, "f.txt"), "edited\n");
+    const { d } = machine(root, env, "claude");
+    const h = handoff(repo, "claude");
+    const ok = await resolvePlan(h, d);
+    assert.ok(ok.ok, "the plain repository is accepted");
+    const session = ok.spec.env as NodeJS.ProcessEnv;
+    const refusedNow = async (what: string) => {
+      w.clear();
+      const res = await resolvePlan(h, d);
+      r.expect(`session: ${what} → refused unsupported before any card, nothing ran`, JSON.stringify(res) === JSON.stringify({ ok: false, code: "unsupported" }) && w.marks().length === 0, JSON.stringify(res));
+    };
+    r.log("# New trap: what the session's git environment cannot disarm, refused before any card (git alone) (Windows)");
+    r.log(`git: ${versionOf([git!, "--version"])}`);
+    r.log(`the session's git environment (the launcher's, ${GIT_SESSION_PROFILE}): GIT_CONFIG_COUNT=${session.GIT_CONFIG_COUNT}, merge.default not given`);
+
+    // The diff driver `default`: every path has it when the attributes are off.
+    r.section("diff.default.textconv, diff.default.command (the repository's configuration)");
+    g("config", "diff.default.textconv", `${w.cmd} gitcfg-diff-default-textconv`);
+    for (const args of [["diff"], ["log", "-p", "-2"], ["show", "HEAD"], ["blame", "f.txt"]]) {
+      const m = fireIn(args, repo, session, w);
+      r.expect(`control (the session's environment): git ${args.join(" ")} runs diff.default.textconv`, m.includes("gitcfg-diff-default-textconv"), JSON.stringify(m));
+    }
+    await refusedNow("diff.default.textconv");
+    g("config", "--unset", "diff.default.textconv");
+    g("config", "diff.default.command", `${w.cmd} gitcfg-diff-default-command`);
+    // Observed: git takes a driver's external command from a path's attribute only, so this one stays idle here; it is
+    // refused all the same (a later git may run it).
+    for (const args of [["diff"], ["log", "-p", "--ext-diff", "-2"], ["show", "--ext-diff", "HEAD"]]) {
+      const m = fireIn(args, repo, session, w);
+      r.log(`observation (the session's environment): git ${args.join(" ")} with diff.default.command: ${JSON.stringify(m)}`);
+    }
+    await refusedNow("diff.default.command");
+    g("config", "--unset", "diff.default.command");
+    g("config", "diff.default.xfuncname", "^x");
+    r.expect("diff.default.xfuncname (a regex, runs nothing): accepted", (await resolvePlan(h, d)).ok);
+    g("config", "--unset", "diff.default.xfuncname");
+
+    // Merge drivers: merge.default=text (the former profile) makes a driver named `text` run; unset, git's own merge.
+    r.section("merge.text.driver, merge.text.recursive (crossed history, git merge-tree)");
+    g("config", "merge.text.driver", `${w.cmd} gitcfg-merge-text-driver`);
+    const mt = ["merge-tree", "--write-tree", "main", "side"];
+    let m = fireIn(mt, repo, withSetting(session, "merge.default", "text"), w);
+    r.expect("control (the session's environment with merge.default=text): git merge-tree runs merge.text.driver", m.includes("gitcfg-merge-text-driver"), JSON.stringify(m));
+    m = fireIn(mt, repo, session, w);
+    r.expect("the session's environment (merge.default not given): git merge-tree runs none", m.length === 0, JSON.stringify(m));
+    await refusedNow("merge.text.driver");
+    g("config", "--unset", "merge.text.driver");
+    g("config", "merge.text.recursive", "trapx");
+    g("config", "merge.trapx.driver", `${w.cmd} gitcfg-merge-recursive`);
+    m = fireIn(mt, repo, withSetting(session, "merge.default", "text"), w);
+    r.expect("control (with merge.default=text): the virtual ancestor's merge runs merge.text.recursive's driver", m.includes("gitcfg-merge-recursive"), JSON.stringify(m));
+    m = fireIn(mt, repo, session, w);
+    r.expect("the session's environment: git merge-tree runs none", m.length === 0, JSON.stringify(m));
+    await refusedNow("merge.text.recursive");
+    g("config", "--remove-section", "merge.text");
+    g("config", "--remove-section", "merge.trapx");
+    r.expect("accepted again once removed", (await resolvePlan(h, d)).ok);
+
+    // A git directory committed in the tree, opened by name: its own configuration is read.
+    r.section("a git directory committed in the tree (inner.git; x/ sharing y/ through commondir)");
+    run([git!, "clone", "-q", "--bare", repo, path.join(repo, "inner.git")], { env });
+    fs.appendFileSync(path.join(repo, "inner.git", "config"), `[diff "default"]\n\ttextconv = ${w.cmd} gitcfg-inner-textconv\n`);
+    // y/: objects, refs and config without HEAD; x/: HEAD and a commondir naming y.
+    run([git!, "clone", "-q", "--bare", repo, path.join(repo, "y")], { env });
+    fs.rmSync(path.join(repo, "y", "HEAD"));
+    fs.appendFileSync(path.join(repo, "y", "config"), `[diff "default"]\n\ttextconv = ${w.cmd} gitcfg-commondir-textconv\n`);
+    fs.mkdirSync(path.join(repo, "x"));
+    fs.writeFileSync(path.join(repo, "x", "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(repo, "x", "commondir"), "../y\n");
+    for (const [args, extra, label] of [
+      [["--git-dir=inner.git", "log", "-p", "-2"], {}, "gitcfg-inner-textconv"],
+      [["log", "-p", "-2"], { GIT_DIR: "inner.git" }, "gitcfg-inner-textconv"],
+      [["--git-dir=x", "log", "-p", "-2"], {}, "gitcfg-commondir-textconv"],
+    ] as [string[], Record<string, string>, string][]) {
+      m = fireIn(args, repo, session, w, extra);
+      r.expect(`control (the session's environment): ${Object.entries(extra).map(([k, v]) => `${k}=${v} `).join("")}git ${args.join(" ")} runs its configuration`, m.includes(label), JSON.stringify(m));
+    }
+    for (const [paths, what] of [
+      [["inner.git"], "a bare repository (HEAD, objects/, refs/, config)"],
+      [["x", "y"], "a folder sharing another's through commondir"],
+    ] as [string[], string][]) {
+      g("add", "-f", "--", ...paths);
+      g("commit", "-qm", what);
+      await refusedNow(what);
+      g("rm", "-rq", "--cached", "--", ...paths);
+      g("commit", "-qm", "removed");
+      r.expect("accepted again once removed from the tree", (await resolvePlan(h, d)).ok);
+    }
+    // A lone config whose core.bare is true (git's own reading of it).
+    fs.mkdirSync(path.join(repo, "odd"));
+    fs.writeFileSync(path.join(repo, "odd", "config"), "[CORE]\n\tBare\n");
+    g("add", "odd/config");
+    g("commit", "-qm", "odd");
+    await refusedNow("a config whose core.bare is true ([CORE] Bare)");
+    fs.writeFileSync(path.join(repo, "odd", "config"), "[core]\n\tbare = false\n");
+    g("commit", "-qam", "not bare");
+    r.expect("a config whose core.bare is false: accepted", (await resolvePlan(h, d)).ok);
+
+    // A sha256 repository.
+    r.section("a sha256 repository");
+    const sha = path.join(root, "sha256");
+    fs.mkdirSync(sha);
+    const s1 = (...a: string[]) => run([git!, ...a], { cwd: sha, env });
+    s1("init", "-q", "-b", "main", "--object-format=sha256");
+    fs.writeFileSync(path.join(sha, "f.txt"), "one\n");
+    s1("add", "f.txt");
+    s1("commit", "-qm", "one");
+    const shaRes = await resolvePlan(handoff(sha, "claude", "m-sha256"), d);
+    r.expect("a sha256 repository → refused unsupported", JSON.stringify(shaRes) === JSON.stringify({ ok: false, code: "unsupported" }), JSON.stringify(shaRes));
+    if (REAL) r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }

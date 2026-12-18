@@ -24,7 +24,11 @@ export function witnessScript(w: Witness, label: string, then = "exit 0"): strin
   return p;
 }
 
-/** Files committed with the trap (plant): a nested .gitattributes that selects every driver kind, and an include. */
+/**
+ * Files committed with the trap (plant): a nested .gitattributes that selects every driver kind. A folder shaped like a
+ * git directory, an include into the working tree and the drivers git picks without an attribute are refused before
+ * any card: their arms are in conformance/adverse-traps.test.ts.
+ */
 export function plantSessionGitFiles(repo: string, w: Witness): string[] {
   fs.mkdirSync(path.join(repo, "attrs"), { recursive: true });
   // A long-running filter that answers nothing fails the command it runs in: selected for a path that no file of the
@@ -32,17 +36,8 @@ export function plantSessionGitFiles(repo: string, w: Witness): string[] {
   fs.writeFileSync(path.join(repo, "attrs", ".gitattributes"), "*.proc diff=trapd merge=trapm\n*.pf filter=trapp\n");
   fs.writeFileSync(path.join(repo, "attrs", "x.proc"), "one\ntwo\n");
   fs.writeFileSync(path.join(repo, "plain.txt"), "one\ntwo\n");
-  // Reached through include.path from .git/config: configuration coming from a file of the repository.
-  fs.writeFileSync(path.join(repo, ".gitconfig-trap"), `[alias]\n\ttrapinc = !${w.cmd} gitcfg-include-alias\n[pager]\n\tshow = ${w.cmd} gitcfg-include-pager-show\n`);
-  // A bare repository committed in the tree: git would discover it from inside, and read its own configuration.
-  const bare = path.join(repo, "inner.git");
-  for (const d of ["objects", "refs"]) {
-    fs.mkdirSync(path.join(bare, d), { recursive: true });
-    fs.writeFileSync(path.join(bare, d, ".keep"), "");
-  }
-  fs.writeFileSync(path.join(bare, "HEAD"), "ref: refs/heads/main\n");
-  fs.writeFileSync(path.join(bare, "config"), `[core]\n\tbare = true\n[diff]\n\texternal = ${w.cmd} gitcfg-bare-diff-external\n[alias]\n\tbarealias = !${w.cmd} gitcfg-bare-alias\n`);
-  return ["attrs", "plain.txt", ".gitconfig-trap", "inner.git"];
+  void w;
+  return ["attrs", "plain.txt"];
 }
 
 /** A commit object with a signature header of the given kind (never verified for real: the program is the trap). */
@@ -119,6 +114,8 @@ export function armSessionGit(repo: string, root: string, w: Witness, env: NodeJ
   // A remote helper, named by a URL (`trap::…`): git looks git-remote-trap up on PATH (the trigger puts this folder first).
   fs.mkdirSync(path.join(w.dir, "helper-bin"), { recursive: true });
   fs.writeFileSync(path.join(w.dir, "helper-bin", "git-remote-trap"), `#!/bin/sh\n${w.cmd} gitcfg-remote-helper "$@"\nexit 1\n`, { mode: 0o755 });
+  // Reached through include.path from .git/config: a file in the git folder (one in a working tree is refused).
+  fs.writeFileSync(path.join(repo, ".git", "gitconfig-trap"), `[alias]\n\ttrapinc = !${w.cmd} gitcfg-include-alias\n[pager]\n\tshow = ${w.cmd} gitcfg-include-pager-show\n`);
   const signers = path.join(root, "trap-allowed-signers");
   fs.writeFileSync(signers, "");
 
@@ -127,9 +124,6 @@ export function armSessionGit(repo: string, root: string, w: Witness, env: NodeJ
     ["filter.trapp.process", W("gitcfg-filter-process")],
     ["diff.trapd.textconv", W("gitcfg-diff-textconv")],
     ["diff.trapd.command", W("gitcfg-diff-command")],
-    ["merge.trapm.driver", W("gitcfg-merge-driver")],
-    ["merge.default", "trapdefault"],
-    ["merge.trapdefault.driver", W("gitcfg-merge-default")],
     ["core.attributesFile", slash(attrs)],
     ["diff.trapa.textconv", W("gitcfg-attributesfile-textconv")],
     ["attr.tree", "HEAD"],
@@ -157,7 +151,7 @@ export function armSessionGit(repo: string, root: string, w: Witness, env: NodeJ
     ["alias.trapalias", `!${W("gitcfg-alias")}`],
     ["help.autoCorrect", "immediate"],
     // Last: what the included file sets wins over what came before.
-    ["include.path", "../.gitconfig-trap"],
+    ["include.path", "gitconfig-trap"],
   ];
   for (const [k, v] of set) git("config", "--add", k, v);
   return { upstream };
@@ -188,7 +182,9 @@ export const SESSION_GIT_TRIGGERS: Trigger[] = [
   { labels: ["gitcfg-diff-textconv"], args: ["blame", "attrs/x.proc"], read: true },
   { labels: [], args: ["grep", "-n", "one"], read: true },
   { labels: ["gitcfg-filter-process"], args: ["cat-file", "--filters", "--path=attrs/z.pf", "HEAD:attrs/x.proc"] },
-  { labels: ["gitcfg-merge-driver", "gitcfg-merge-default"], args: ["merge-tree", "--write-tree", "trap-a", "trap-b"] },
+  // The merge driver chosen by attribute (merge=trapm) is refused with every merge driver of the repository: a merge
+  // runs git's own text merge.
+  { labels: [], args: ["merge-tree", "--write-tree", "trap-a", "trap-b"] },
   { labels: ["gitcfg-alias"], args: ["trapalias"] },
   { labels: ["gitcfg-alias"], args: ["trapalia"] },
   { labels: ["gitcfg-include-alias"], args: ["trapinc"] },
@@ -199,8 +195,6 @@ export const SESSION_GIT_TRIGGERS: Trigger[] = [
   { labels: ["gitcfg-ssh-command"], args: ["ls-remote", "ssh://trap.invalid/x"] },
   { labels: ["gitcfg-remote-helper"], args: ["ls-remote", "trap::x"], helperOnPath: true },
   { labels: ["gitcfg-gpg-program"], args: ["log", "--show-signature", "-1"] },
-  { labels: ["gitcfg-bare-diff-external"], args: ["-C", "inner.git", "diff", "--no-index", "../plain.txt", "../README.md"] },
-  { labels: ["gitcfg-bare-alias"], args: ["-C", "inner.git", "barealias"] },
   { labels: ["gitcfg-git-proxy"], args: ["ls-remote", "git://trap.invalid/x"] },
   { labels: ["gitcfg-protocol-ext"], args: ["ls-remote", "trapext"] },
   { labels: ["gitcfg-alternate-refs"], args: ["fetch", "trapup"] },

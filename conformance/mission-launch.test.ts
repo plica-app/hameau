@@ -136,7 +136,7 @@ test("a partial clone: the launcher fails closed (no lazy fetch, no hook), and r
     w.clear();
     const { d, opened } = machine(root, env, "claude");
     const h = handoff(t.partial, "claude");
-    // The trap's fetch witness is an upload-pack wrapper in the repository's configuration: refused as such (git-session-v1).
+    // The trap's fetch witness is an upload-pack wrapper in the repository's configuration: refused as such (git-session-v2).
     assert.deepEqual(await resolvePlan(h, d), { ok: false, code: "unsupported" }, "remote.origin.uploadpack in the repository's configuration");
     // The same witness in the person's own configuration: not the repository's, the plan resolves.
     const g = (...a: string[]) => run([git!, "-c", "core.hooksPath=NUL", ...a], { cwd: t.partial, env });
