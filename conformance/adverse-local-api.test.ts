@@ -215,6 +215,66 @@ test("the transport a mission's session is given takes no declaration, for any s
   assert.equal(declarationsOf("0000000d-0000-0000-0000-00000000000d"), undefined, "nothing declared");
 });
 
+/** A request on a local transport (the socket or pipe at `address`); the answer's status and JSON. */
+function viaLocal(address: string, method: string, p: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ ...daemonTransport(address, { timeoutMs: 5_000 }), method, path: p, headers: body ? { "content-type": "application/json" } : {} }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, json: text ? (JSON.parse(text) as Record<string, unknown>) : {} }));
+    });
+    req.on("error", reject);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+}
+
+test("a Bureau session read from the browser's storage: a bearer secret, said so in the security docs; a mission's environment alone gets none", { skip: !WINDOWS && "the missions launcher is Windows only" }, async () => {
+  // The Bureau's session, made the way the browser gets it: an opening code over the daemon's own transport, traded.
+  const opened = await viaLocal(SOCK, "POST", "/api/open");
+  assert.equal(opened.status, 200);
+  const traded = await fetch(`http://127.0.0.1:${port}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: opened.json.code }) });
+  const { session } = (await traded.json()) as { session: string };
+  assert.ok(session);
+  // The browser keeps it in its storage, a file of the person's profile.
+  const storage = path.join(tmp, "browser-profile", "Local Storage", "leveldb");
+  fs.mkdirSync(storage, { recursive: true });
+  fs.writeFileSync(path.join(storage, "000003.log"), `_http://127.0.0.1:${port}\u0000\u0001hameau.session\u0001${session}`);
+
+  // A program with a mission's environment and no sandbox, told where to look (nothing in its environment says it).
+  const env = sessionEnvOf("claude");
+  assert.ok(!Object.values(env).some((v) => v.includes("browser-profile")), "the environment doesn't point at the browser's storage");
+  const dir = path.join(tmp, "probe-storage");
+  fs.mkdirSync(dir, { recursive: true });
+  const probe = path.join(dir, "storage-probe.mjs");
+  fs.writeFileSync(
+    probe,
+    `import fs from "node:fs";
+const [file, port] = process.argv.slice(2);
+const m = /hameau\\.session\\u0001([A-Za-z0-9._-]+)/.exec(fs.readFileSync(file, "utf8"));
+const r = await fetch("http://127.0.0.1:" + port + "/api/action", { method: "POST", headers: { "content-type": "application/json", "x-hameau-session": m[1] }, body: JSON.stringify({ action: "missions_card_seen", card: "probe", view: "probe", visible: true }) });
+console.log(JSON.stringify({ status: r.status, code: (await r.json()).code ?? null }));
+`,
+  );
+  const r = await runAsync(process.execPath, [probe, path.join(storage, "000003.log"), String(port)], { cwd: dir, env });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim()) as { status: number; code: string | null };
+  // What the session is: proof against forging (the token file can't make one), not against theft by a program of
+  // the account. Read, it acts as the Bureau: the residual risk the security docs state.
+  assert.ok(!refusedForProof(got), `a session read from the browser's storage is a bearer secret: ${JSON.stringify(got)}`);
+  // Without a sandbox, a Claude Code mission session runs such a program only through a command the person approves
+  // (plan mode) or an allow rule of theirs: no more than that command could do anyway. A mission's own transport hands
+  // out no session (above: /api/open is a 404 there).
+  assert.equal((await viaLocal(env.HAMEAU_SOCKET!, "POST", "/api/open")).status, 404);
+  for (const [doc, words] of [
+    ["SECURITY.md", "browser's storage"],
+    ["docs/en/security.md", "browser's storage"],
+    ["docs/fr/security.md", "stockage du navigateur"],
+  ] as const) {
+    assert.ok(fs.readFileSync(path.join(ROOT, doc), "utf8").includes(words), `${doc} says a Bureau session can be read from the ${words}`);
+  }
+});
+
 async function state(): Promise<{ hooks: { lastEventAt: number | null } }> {
   const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
   return (await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "x-hameau-token": token } })).json()) as { hooks: { lastEventAt: number | null } };

@@ -38,7 +38,12 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   read-only ceiling. **Windows only in V1** (Linux and macOS are refused until proved), and without Francois **Claude
   Code only**, in plan mode: Grok is refused, and so is Codex, whose read-only sandbox under Windows doesn't block
   the network (nor reading your files). The local token over TCP can't start, steer or set up anything: Start, the
-  missions folders and limits take the Bureau only. Starting an agent does run code on your machine, and some risks
+  missions folders and limits take a Bureau session only. That session protects against forging (the token file
+  can't make one), not against theft by a program of your account: one can get it through the socket, or read it
+  from the browser's storage. A Claude Code mission session, without a system sandbox, runs such a program only
+  through a command you approve or one of your own allow rules, which could already do anything you can; turning on
+  again a tool whose sandbox reads your profile and reaches the loopback would need a capability for Start that is
+  never stored, and the socket closed to it. Starting an agent does run code on your machine, and some risks
   remain by design: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a
   compromised server can propose a plausible launch that you accept; plan mode runs a command once you approve it,
   or when your own allow rules in `~/.claude` do, with your rights; your git filters (git-lfs…) run when the tool

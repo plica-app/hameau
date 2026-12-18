@@ -2,7 +2,12 @@
 //
 // - "session": the Bureau, opened with a one-time code that only the socket hands out (`hameau open`, the app).
 //   Its signature needs a key that lives in the daemon's memory only (server/auth.ts): a program that reads the
-//   token file can't make one.
+//   token file can't make one. It protects against forging, not against theft: a program of the account can ask
+//   the socket for a code, or read the live session from the browser's storage (a bearer secret). A Claude Code
+//   mission session (no system sandbox) runs such a program only through a command the person approves or an allow
+//   rule of theirs, which could already do as much. Turning on again a tool whose sandbox reads the profile and
+//   reaches the loopback would need a capability for Start that is never stored (the page's memory only, given when
+//   the code is traded), and the socket closed to it.
 // - "socket": this user's own tools over the Unix socket (Windows: the named pipe and its mutual proof).
 // - "token": `x-hameau-token` over TCP. Anything that can read the token file has it, a program started by a
 //   session included: only what reads, and the harmless actions. Never what starts or steers a session, never

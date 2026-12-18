@@ -112,6 +112,7 @@ Specified in [the missions spec](../spec/missions.md), not released yet, and off
 - **Windows only in V1.** Linux and macOS are refused until there is proof.
 - **Without Francois, Claude Code only**, in plan mode. Grok is refused. Codex is refused too: under Windows its read-only sandbox doesn't block the network, nor reading your files.
 - **Start is the Bureau's.** It works once the card has been in view for 2 seconds, counted by the service. Start, the missions folders and the limits take a Bureau session only; the token over TCP changes nothing about missions. `hameau missions enable` asks you in a terminal, but the service can't tell you from another program of your account on its socket.
+- **A Bureau session protects against forging, not against theft.** The token file can't make one (its key lives in the service's memory only), but a program of your account can get one: through the socket (an opening code), or by reading the live session from your browser's storage. A Claude Code mission session has no system sandbox: it runs such a program only through a command you approve, or one of your own allow rules, and that command could already do anything you can. Turning on again a tool whose sandbox reads your profile and reaches the loopback would need a capability for Start that is never stored (kept in the page's memory only, given when the opening code is traded), and the socket closed to it.
 
 Starting an agent runs code on your machine, and this doesn't remove every risk:
 
