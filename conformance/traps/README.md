@@ -48,7 +48,7 @@ control arm. Not in CI: the runners have neither CLI.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; node --test conformance/adverse-traps.test.ts
 
-No exception after the launch: with the session's git environment (`git-session-v1`), the tools' own git calls run
+No exception after the launch: with the session's git environment (`git-session-v2`), the tools' own git calls run
 no filter, the person's included (matrix, section 5). The proofs
 (`prove.ts`) are still not part of `npm test` or `npm run conformance`; the kit's unit tests are
 (`conformance/traps.test.ts`).

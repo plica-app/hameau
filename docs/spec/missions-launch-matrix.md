@@ -3,11 +3,11 @@
 > **Status: study (PLIC-26), completed by MI-7 (PLIC-27).** This document records what was proved, on which version
 > and how to replay it. It feeds invariants 6 and 7 of [missions.md](missions.md), the launcher MI-7 (Hameau, without
 > Francois, implemented in `server/mission-launch.ts`) and MI-9 (Francois, remote origins).
-> **Antoine's decision:** without Francois, Claude Code and Codex read-only stay in V1 on Windows; Grok is excluded
-> on Windows; macOS and Linux are excluded until there is proof. MI-7 proved the visible launch section 6 asked for.
-> **Hardening since:** Codex without Francois is refused `unsupported` too: under its read-only sandbox a session
-> reads the person's files and reaches the loopback, so its read-only ceiling can't be proved to hold against what
-> the person's own account can do on the machine. The `codex-v1` profile below stays proved and kept.
+> **Antoine's decision (V1 scope): Windows only, Claude Code only. Codex and Grok are excluded, with or without
+> Francois**; macOS and Linux are excluded until there is proof. MI-7 proved the visible launch section 6 asked for.
+> Why Codex is out: under its read-only sandbox a session reads the person's files and reaches the loopback, so its
+> read-only ceiling can't be proved to hold against what the person's own account can do on the machine. The
+> `codex-v1` profile below stays proved and kept, for a later version; it is not launched.
 
 ## Résumé en français
 
@@ -54,23 +54,27 @@ Ce qui est prouvé, sur une machine Windows 11 :
 - **Codex, forme du chemin** : l'entrée « untrusted » ne prend que la forme exacte du chemin (séparateurs natifs,
   lettre de lecteur majuscule, sans séparateur final) ; toute autre forme **échoue en ouvert** (la confiance reste).
 
-Durcissement depuis : **Codex sans François est refusé `unsupported`** (son bac à sable lecture seule laisse lire le
-profil et joindre la boucle locale) ; seul Claude Code est lancé sans François. Le profil `codex-v1` reste prouvé.
+**V1 : Windows, Claude Code seul ; Codex et Grok exclus, avec ou sans François** (décision d'Antoine). Codex est
+refusé `unsupported` (son bac à sable lecture seule laisse lire le profil et joindre la boucle locale) ; le profil
+`codex-v1` reste prouvé, pour une version ultérieure, et n'est pas lancé.
 Le lanceur pose aussi `NoDefaultCurrentDirectoryInExePath=1` (Windows ne cherche plus un nom de programme nu dans le
 dossier courant, le worktree) et `DISABLE_AUTOUPDATER=1` (la version qui tourne reste celle prouvée) dans chaque
 session. Version prouvée de Claude Code avec ces pièges : **2.1.345** (pièges « shadow » et « during the session »).
 
 **Git pendant la session** (décision d'Antoine, option 1) : les outils de la session et les hooks de la personne
 lancent git eux-mêmes dans le worktree, et git exécutait ce que nomme la configuration du dépôt (fsmonitor, hooks de
-husky). Chaque session reçoit désormais l'environnement git `git-session-v1` : sur la portée « commande » de git
+husky). Chaque session reçoit désormais l'environnement git `git-session-v2` : sur la portée « commande » de git
 (`GIT_CONFIG_COUNT`, prioritaire sur `.git/config` et ses inclusions), chaque réglage qui lance un programme est
 coupé ou remis à la valeur par défaut de git ; `GIT_ATTR_SOURCE` vers l'arbre vide, un fichier d'attributs vide et
-`GIT_ATTR_NOSYSTEM` font qu'aucun pilote (filtre, textconv, diff, merge) n'est choisi ; `GIT_PAGER=cat` ; les alias
-du dépôt sont vidés. Ce qu'aucun environnement ne peut couper sans casser une lecture, ou qui dépend d'une condition,
-**refuse le dépôt** (`unsupported`) : `diff.external`, `includeIf`, `remote.<nom>.uploadpack`/`receivepack`/`vcs`,
-`protocol.<nom>.allow`, les programmes des commandes lancées sur demande, une ligne d'attribut dans
-`.git/info/attributes`. Seuls http, https, ssh et file restent permis comme transports ; un dépôt nu commité dans
-l'arbre n'est pas découvert (`safe.bareRepository=explicit`). Inventaire complet et
+`GIT_ATTR_NOSYSTEM` font qu'aucun pilote (filtre, textconv, diff, merge) n'est choisi par un attribut ;
+`GIT_PAGER=cat` ; les alias du dépôt sont vidés. Ce qu'aucun environnement ne peut couper sans casser une lecture, ou
+qui dépend d'une condition, **refuse le dépôt** (`unsupported`) : `diff.external`, le pilote de diff `default` (sauf
+`xfuncname`), tout pilote de fusion et `merge.default`, `hook.*`, `includeIf`, un `include.path` qui pointe dans un
+arbre de travail du dépôt, `remote.<nom>.uploadpack`/`receivepack`/`vcs`, `protocol.<nom>.allow`, les programmes
+des commandes lancées sur demande, une ligne d'attribut dans `.git/info/attributes`. Sont aussi refusés un arbre qui
+contient un dossier en forme de dépôt git (ouvert par son nom, git lirait sa propre configuration) et un dépôt
+sha256. Seuls http, https et ssh restent permis comme transports, et file à la demande de la personne (`user`).
+Inventaire complet et
 preuve : [5](#5-git-without-execution). Prouvé avec git **2.51.2.windows.1** et Claude Code **2.1.345**
 ([session-git-config.txt](../../conformance/traps/evidence/windows/session-git-config.txt),
 [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt)) : `git status`, `diff`, `log -p`,
@@ -78,12 +82,11 @@ preuve : [5](#5-git-without-execution). Prouvé avec git **2.51.2.windows.1** et
 (git-lfs, git-crypt) ne tournent plus non plus dans la session, ni ses aides d'identifiants, son pager ou ses
 programmes de signature.
 
-Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
-Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est
-prouvée sous Windows pour Claude Code (modes print et interactif) et Codex (exec, en-tête de la TUI) ; l'invite de
-confiance de la TUI de Codex **une fois connectée** reste non prouvée (il faut un compte). **Avec François**
-(MI-8, MI-9), Claude Code et Codex en lecture seule sous Windows sont **autorisés sous réserve** que MI-9 applique
-ces profils, et Grok sous Windows est **exclu**.
+Décision d'Antoine : **V1 = Windows et Claude Code seul ; Codex et Grok sont exclus, avec ou sans François**
+(MI-7, MI-9) ; macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est prouvée sous Windows
+pour Claude Code (modes print et interactif) et, pour plus tard, Codex (exec, en-tête de la TUI ; l'invite de
+confiance de la TUI de Codex **une fois connectée** reste non prouvée). **Avec François** (MI-8, MI-9), Claude Code
+sous Windows est **autorisé sous réserve** que MI-9 applique ces profils.
 
 The rest of this document is in English, like the other protocol specs.
 
@@ -130,14 +133,14 @@ template holding the ticket key; the working directory is `<wt>`. Two statuses p
 | Tool × OS | Exact argv (program by absolute path) | Neutralisation (profile id) | Sandbox | Without Francois | With Francois |
 |---|---|---|---|---|---|
 | **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | `claude-code-v1`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept. **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
-| **Codex × Windows** | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Autorisé (MI-7, Antoine's decision), read-only**, with two limits stated: the network is not blocked (said on the card), and the signed-in TUI's trust prompt for an explicitly untrusted folder is **not proved** (needs an account) | **Autorisé sous réserve**, read-only: MI-9 must apply the override on `app-server` and prove it |
+| **Codex × Windows** (profile kept for later; not launched in V1) | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Exclu en V1** (Antoine's decision): the read-only sandbox lets a session read the person's files and reach the loopback; the signed-in TUI's trust prompt is **not proved** | **Exclu en V1** (Antoine's decision) |
 | **Grok × Windows** | none | cannot be met: no flag forces a folder untrusted, a worktree inherits trust ([grok.txt](../../conformance/traps/evidence/windows/grok.txt)) | **None**: "this build has no sandbox enforcement for this platform" | **Exclu en V1** | **Exclu en V1** |
 | **Claude Code × Linux** | `<abs>/claude --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | same flags expected; not proved | not applicable (plan) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
-| **Codex × Linux** | as Windows, POSIX paths | not proved | Landlock/seccomp per Codex; not proved | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
-| **Grok × Linux** | `<abs>/grok --permission-mode plan --sandbox read-only --no-auto-update <brief>`, in a shared clone, not a worktree | not proved; trust inheritance makes worktrees unusable | Landlock + seccomp per the Grok guide; not proved | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
+| **Codex × Linux** | as Windows, POSIX paths | not proved | Landlock/seccomp per Codex; not proved | **Exclu en V1** (Codex and Grok are out of V1; not proved either) | same |
+| **Grok × Linux** | `<abs>/grok --permission-mode plan --sandbox read-only --no-auto-update <brief>`, in a shared clone, not a worktree | not proved; trust inheritance makes worktrees unusable | Landlock + seccomp per the Grok guide; not proved | **Exclu en V1** (Codex and Grok are out of V1; not proved either) | same |
 | **Claude Code × macOS** | same flags | not proved | not applicable (plan) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
-| **Codex × macOS** | same flags | not proved | Seatbelt per Codex; not proved | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
-| **Grok × macOS** | as Linux | not proved | Seatbelt per the Grok guide; **network blocking is a no-op on macOS** (Grok guide) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
+| **Codex × macOS** | same flags | not proved | Seatbelt per Codex; not proved | **Exclu en V1** (Codex and Grok are out of V1; not proved either) | same |
+| **Grok × macOS** | as Linux | not proved | Seatbelt per the Grok guide; **network blocking is a no-op on macOS** (Grok guide) | **Exclu en V1** (Codex and Grok are out of V1; not proved either) | same |
 
 Git, all tools and OS: profile `git-v1` ([5](#5-git-without-execution)), proved on Windows
 ([git.txt](../../conformance/traps/evidence/windows/git.txt)), and with MI-7's own git calls
@@ -210,7 +213,7 @@ No Grok session could start without a real login, so these are discoveries (`gro
 | `core.fsmonitor` | local | proved |
 | partial clone → lazy fetch from the remote | local | proved |
 | `.gitmodules` + `submodule.recurse` | repository + local | covered (not populated) |
-| every other setting that starts a program, during the session | local (and what it includes) | proved, setting by setting: [5](#the-sessions-git-environment-git-session-v1) |
+| every other setting that starts a program, during the session | local (and what it includes) | proved, setting by setting: [5](#the-sessions-git-environment-git-session-v2) |
 
 ## 2. Neutralisation
 
@@ -225,7 +228,7 @@ No Grok session could start without a real login, so these are discoveries (`gro
 `HAMEAU_AGENT_ID`, `HAMEAU_SOCKET` (the hooks' own transport), `NoDefaultCurrentDirectoryInExePath=1` (Windows' shell
 no longer looks a bare program name up in the current folder, the worktree; never taken from the machine, never
 removed) and `DISABLE_AUTOUPDATER=1` (the tool doesn't replace itself during the session: the version that runs is the
-one proved), and the session's git environment, `git-session-v1` ([5](#the-sessions-git-environment-git-session-v1)).
+one proved), and the session's git environment, `git-session-v2` ([5](#the-sessions-git-environment-git-session-v2)).
 Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt):
 no program of the repository runs at start, print and interactive; [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt):
 during the session, no program or library of the repository runs, and no git setting of the repository either).
@@ -303,7 +306,10 @@ it names: [session-git.txt](../../conformance/traps/evidence/windows/session-git
 filters at start, the first `shadow-session.txt` showed fsmonitor and husky's hook on a `git status` the session ran
 without asking. Decided (Antoine, option 1): the session's environment switches it off.
 
-### The session's git environment (`git-session-v1`)
+### The session's git environment (`git-session-v2`)
+
+`git-session-v2` replaces `git-session-v1`: `merge.default` is no longer given, `protocol.file.allow` is `user`
+(git's default) instead of `always`, and more of the repository's configuration and tree is refused (below).
 
 Set by the launcher in every mission session (`server/mission-profiles.ts`, `gitSessionEnv`; in the plan's `env.set`,
 so in the fingerprint), inherited by every git the session's tools and the person's hooks start. Settings are given
@@ -318,16 +324,19 @@ page, `gitattributes(5)`), and what happens to each:
 |---|---|---|---|
 | `core.hooksPath`, `.git/hooks/*` | most writes, `status` (`post-index-change`) | `core.hooksPath=<empty folder>` | husky hooks, `status`, `commit`, `fetch`, `push` |
 | `core.fsmonitor` | `status`, `diff`, any index refresh | `false` | `status` |
-| `filter.<d>.clean`/`smudge`/`process`, `diff.<d>.textconv`/`command`, `merge.<d>.driver` | selected by attributes: `status`, `diff`, `log -p`, `show`, `blame`, `cat-file --filters`, `merge-tree` | no attributes read: `GIT_ATTR_SOURCE=<empty tree>`, `attr.tree=<empty tree>`, `core.attributesFile=<empty file>`, `GIT_ATTR_NOSYSTEM=1`; `.git/info/attributes` with a line → **refused** | each, by its command |
-| `merge.default` | picks a merge driver without attributes | `text` (built-in) | `merge-tree` |
+| `filter.<d>.clean`/`smudge`/`process`, `diff.<d>.textconv`/`command` | selected by attributes: `status`, `diff`, `log -p`, `show`, `blame`, `cat-file --filters` | no attributes read: `GIT_ATTR_SOURCE=<empty tree>`, `attr.tree=<empty tree>`, `core.attributesFile=<empty file>`, `GIT_ATTR_NOSYSTEM=1`; `.git/info/attributes` with a line → **refused** | each, by its command |
+| `diff.default.*` (the driver of every path without a `diff` attribute: all of them here) | `diff`, `log -p`, `show`, `blame` | **refused**, but for `diff.default.xfuncname` (a regex) | textconv: the four reads, under the session's environment; then refusal (`.command` observed idle with git 2.51.2, refused all the same) |
+| `merge.<d>.*` (any merge driver), `merge.default` | a merge (`merge`, `merge-tree`…): `merge.default` picks a driver without attributes, and a driver named like a built-in one (`text`, `binary`, `union`) replaces it, its `recursive` too | **refused**; `merge.default` not given on the command scope: unset, git merges with its own text merge and never looks a driver up by name (`merge.default=text` would run a driver named `text`) | `merge.text.driver` and `merge.text.recursive` on a crossed history (`merge-tree`): run with `merge.default=text`, not without it; then refusal |
+| `hook.<name>.*` (hooks defined in the configuration) | a git that honours them runs them whatever `core.hooksPath` says (2.51.2 doesn't) | **refused** | refusal test |
 | `core.pager`, `pager.<cmd>` (string) | any paged command, in a terminal | `core.pager=cat` and `GIT_PAGER=cat` (wins over `pager.<cmd>`) | `log`, `diff`, `show` in a terminal |
 | `core.editor`, `sequence.editor` | `commit`, `rebase -i`, `tag -a`… | `:` (none) | `commit`, `rebase -i` |
 | `interactive.diffFilter` | `add -p` in a terminal | empty (none) | `add -p` in a terminal |
 | `core.sshCommand` | ssh transport | `ssh` (git's default, the person's) | `ls-remote ssh://` |
 | `core.gitProxy` | `git://` transport (the first value wins) | `protocol.git.allow=never` | `ls-remote git://` |
 | `protocol.ext.allow` (`ext::<command>` URL) | any transport | `never` | `ls-remote` on an `ext::` remote |
-| a remote helper named by a URL (`<name>::…`) or `remote.<name>.vcs` (`git-remote-<name>`, a name that may hold a path) | any transport | `protocol.allow=never`, `protocol.{http,https,ssh,file}.allow=always`; the repository's own `remote.<name>.vcs` and `protocol.<name>.allow` **refused** | `ls-remote trap::x` with `git-remote-trap` on PATH |
-| a bare repository committed in the tree (its own `config`, which no listing of the repository sees) | any command run from inside it | `safe.bareRepository=explicit`: not discovered | `diff --no-index`, an alias, from inside it |
+| a remote helper named by a URL (`<name>::…`) or `remote.<name>.vcs` (`git-remote-<name>`, a name that may hold a path) | any transport | `protocol.allow=never`, `protocol.{http,https,ssh}.allow=always`, `protocol.file.allow=user` (git's default); the repository's own `remote.<name>.vcs` and `protocol.<name>.allow` **refused** | `ls-remote trap::x` with `git-remote-trap` on PATH |
+| a folder of the tree shaped like a git directory (its own `config`, which the session's environment doesn't see) | any command that opens it by name: `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR`, or another folder's `commondir` | **refused**: from `git ls-tree -r -z --name-only <commit shown>` (git-v1), a folder (the root too, names without case) that holds `HEAD` with `config`, `config.worktree`, `commondir`, `objects/` or `refs/`; or `config` with `objects/` or `refs/`; or any `config` file whose `core.bare` git reads as true. Not discovered from inside either (`safe.bareRepository=explicit`) | `git --git-dir=inner.git log -p`, `GIT_DIR=inner.git git log -p`, `git --git-dir=x log -p` (`x/commondir` → `y`) run its configuration under the session's environment; then refusal |
+| a repository in the sha256 format | every read (the attribute source is sha1's empty tree) | **refused** | refusal test |
 | bare program names (`ssh`, `gpg`, `gpgsm`, `ssh-keygen`) the values above give | transport, signatures | looked up on PATH, never in the worktree | programs of those names at the worktree's root: `ls-remote ssh://`, `log --show-signature` |
 | `core.alternateRefsCommand` | `fetch`, `push` with alternates | empty (git's own) | `fetch` |
 | `credential.helper`, `credential.<url>.helper` | authentication, `credential fill` | empty: the list is reset | `credential fill` |
@@ -335,7 +344,7 @@ page, `gitattributes(5)`), and what happens to each:
 | `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` | `log`/`show` with `log.showSignature`, signing, `verify-*` | git's defaults (`gpg`, `gpgsm`, `ssh-keygen`: the person's); `log.showSignature=false` | `log -p`, `show` on three signed commits |
 | `gpg.ssh.defaultKeyCommand` | ssh signing without a key | empty (signing fails, nothing runs) | `commit -S` |
 | `alias.*` (`!` runs a shell; `-c` in an alias would win over this environment) | `git <alias>`, and `help.autoCorrect` | the repository's own aliases (local, worktree, included) emptied; `help.autoCorrect=never` | `git <alias>`, a typo of it, an included alias (git alone; not proved with the real CLI) |
-| `include.path` to a file of the repository | — (configuration) | what it holds is covered like the rest (read with `--includes`) | the included alias and pager |
+| `include.path` | — (configuration) | to a file in a working tree of the repository (the main one, a linked worktree, the missions' folder; relative to the file that holds it, `~/` expanded; its target need not exist): **refused**, as its content changes with a checkout or a pull after the plan read it. Elsewhere (the git folder, the person's files): what it holds is covered like the rest (read with `--includes`) | the included alias and pager (from the git folder); refusal test |
 | `submodule.recurse` | `grep`, `checkout`… into submodules | `false` | — |
 | lazy fetch of a partial clone | any read of a missing object | `GIT_NO_LAZY_FETCH=1` (and `GIT_LFS_SKIP_SMUDGE=1`, `GIT_OPTIONAL_LOCKS=0`) | git.txt |
 | `diff.external` | `git diff` | **refused** (an empty value breaks `git diff`: proved) | refusal test |
@@ -345,7 +354,8 @@ page, `gitattributes(5)`), and what happens to each:
 | `uploadpack.packObjectsHook`, `receive.procReceiveRefs` | serving a fetch, a push | ignored in a repository's configuration (git), server side | — |
 | `git-p4.*`, `svn-remote.*`, `lfs.*` | `git p4`, `git svn`, git-lfs | only through their own commands (asked) or the LFS filter (not selected) | — |
 
-"Refused" means the plan is refused `unsupported` before any card, when the key is in the repository's own
+"Refused" means the plan is refused `unsupported` before any card (the code the plan answers; Hameau names no finer
+reason on the wire, the reasons are the rows above), when the key is in the repository's own
 configuration (local or worktree scope, or a file they include): read with
 `git config --list --show-scope --name-only --includes`. The person's own (global, system) settings are not refused:
 they are theirs. The refusal goes by the key, not its value: a harmless value (`sendemail.smtpServer` as a host name,
@@ -361,7 +371,13 @@ real CLI, its model a stand-in on the loopback, runs the six reads: control arm,
 none, each read answers), [session-git.txt](../../conformance/traps/evidence/windows/session-git.txt) (the tools' own
 git calls at start, Claude Code 2.1.345 and Codex 0.155.1: the person's and the repository's clean filters in the
 control arm, nothing with the environment). The refusals: `conformance/adverse-traps.test.ts` (real git) and
-`server/mission-launch.test.ts`.
+`server/mission-launch.test.ts`; what the environment can't disarm (the default diff driver, a merge driver, a git
+directory of the tree), live under it and refused:
+[session-git-unarmable.txt](../../conformance/traps/evidence/windows/session-git-unarmable.txt).
+
+Limits, stated: the refusals read the repository's configuration and tree at the plan and again at Start. What a
+session changes afterwards (a pull, a checkout, a command that writes `.git/config`) is not read again: the
+session's git environment still holds for everything it lists, not for a key added later that it doesn't.
 
 ## 6. Interactive session without Francois
 
@@ -409,6 +425,7 @@ That a restart of the Hameau service leaves a running session alone (the helper 
 | Tool | Windows | Note |
 |---|---|---|
 | Claude Code | `%USERPROFILE%\.local\bin\claude.exe` | native installer |
+| git (the launcher's own calls) | `<Git>\cmd\git.exe` under `%ProgramW6432%`, `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` | a launcher: it runs `<Git>\mingw64\bin\git.exe` (or `clangarm64`, `mingw32`), which the plan pins beside it (path, size, time: a swap of either is `changed`); without it, `unsupported` |
 | Codex | `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe` | |
 | Grok | `%GROK_HOME%\bin\grok.exe` (default `%USERPROFILE%\.grok\bin`) | `grok` on PATH is `grok.cmd` → node → bootstrap → this file |
 
@@ -439,15 +456,15 @@ the proofs run on the shipped values; launch helper in `server/windows-launch.ts
   (`--attr-source` and `GIT_NO_LAZY_FETCH` are recent).
 - Claude Code: the matrix's argv; never `--safe-mode`, `--bare`, `--restricted`, `disableAllHooks` (they lose
   Hameau's hooks). Profile `extraArgs` ignored.
-- Codex: both folders explicitly untrusted, with `codexProjectKey()`, read-only, on-request. Test with an account
-  that the TUI doesn't offer to trust an explicitly untrusted folder, or that accepting doesn't load `.codex/`.
-- Grok: `unsupported` on Windows.
+- Codex: `unsupported` in V1 (Antoine's decision). Its profile, for later: both folders explicitly untrusted, with
+  `codexProjectKey()`, read-only, on-request.
+- Grok: `unsupported`.
 - Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`. **Done** (the helper; conhost isn't involved, so only NUL is refused).
-- Plan fields: `neutralisation` = `["git-v1", "git-session-v1", "claude-code-v1"]` (or `codex-v1`), `argv` as above,
+- Plan fields: `neutralisation` = `["git-v1", "git-session-v2", "claude-code-v1"]`, `argv` as above,
   `env` = the git variables plus removed `GROK_FOLDER_TRUST`, and the session's git environment in `env.set`.
-- Session's git environment: `git-session-v1` ([5](#the-sessions-git-environment-git-session-v1)); refuse what it
+- Session's git environment: `git-session-v2` ([5](#the-sessions-git-environment-git-session-v2)); refuse what it
   can't switch off.
-- Card: for Codex on Windows, "network is not blocked". (The person's git filters no longer run in the session.)
+- Card: the person's git filters no longer run in the session.
 
 ## What MI-9 must apply (Francois)
 
@@ -460,13 +477,12 @@ reading Francois's current code were reported to Antoine with the spike, not her
 - Never record trust or MCP approvals (`hasTrustDialogAccepted`, `.claude/settings.local.json`) for a
   remote-origin session.
 - Binaries by the absolute paths above; never a `.cmd`/`.bat` shim, never a PATH lookup at launch.
-- Codex (`app-server` included): the two explicit `untrusted` entries on the command line (`-c`), sandbox
-  read-only, approval on request. A Codex home that copies the person's `projects` table keeps the main repository
-  trusted, so the worktree inherits it without the override.
-- Grok: refuse remote origins on Windows; elsewhere, not before a proof, and not in a linked worktree.
+- Codex and Grok: refuse remote origins in V1 (Antoine's decision). For later, Codex (`app-server` included) needs
+  the two explicit `untrusted` entries on the command line (`-c`), sandbox read-only, approval on request; a Codex
+  home that copies the person's `projects` table keeps the main repository trusted, so the worktree inherits it.
 - Git: profile `git-v1`, no fetch, refuse an existing branch.
-- Session's git environment: `git-session-v1`, the same settings and variables, and the same refusals
-  ([5](#the-sessions-git-environment-git-session-v1)).
+- Session's git environment: `git-session-v2`, the same settings and variables, and the same refusals
+  ([5](#the-sessions-git-environment-git-session-v2)).
 - Environment: remove `GROK_FOLDER_TRUST`.
 
 ## Replaying the proofs
@@ -496,8 +512,8 @@ login (`XAI_API_KEY` refused when fake).
 
 Decisions for Antoine:
 
-1. **Validate the exclusions**: decided. Without Francois, Claude Code and Codex read-only on Windows are in V1
-   (MI-7); Grok on Windows and every macOS and Linux cell are excluded, with or without Francois.
+1. **Validate the exclusions**: decided. V1 is Windows and Claude Code only, with or without Francois; Codex, Grok
+   and every macOS and Linux cell are excluded.
 2. **Codex write mode on Windows**: filesystem enforced, network not, `%TEMP%` writable. Proposed: the card never
    offers write mode for remote sessions on Windows in V1.
 3. **Grok and worktrees**: a linked worktree inherits trust; a `git clone --shared` doesn't. missions.md says

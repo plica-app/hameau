@@ -109,8 +109,7 @@ The interface language, your declarations, your mission boards and your first na
 
 Specified in [the missions spec](../spec/missions.md), not released yet, and off by default. With missions on, a team server may ask your own machine to start an agent session on a Jira ticket. Hameau pulls those requests over HTTPS; nothing new listens. A request carries no text, path, mode or argument, and nothing starts until you confirm, on the machine, a card built from local data; what starts is exactly what the card showed, read-only, with the repository's hooks, settings and MCP servers disabled.
 
-- **Windows only in V1.** Linux and macOS are refused until there is proof.
-- **Without Francois, Claude Code only**, in plan mode. Grok is refused. Codex is refused too: under Windows its read-only sandbox doesn't block the network, nor reading your files.
+- **V1: Windows, Claude Code only**, in plan mode. **Codex and Grok are excluded, with or without Francois.** Linux and macOS are refused until there is proof. (Under Windows Codex's read-only sandbox doesn't block the network, nor reading your files.)
 - **Start is the Bureau's.** It works once the card has been in view for 2 seconds, counted by the service. Start, the missions folders and the limits take a Bureau session only; the token over TCP changes nothing about missions. `hameau missions enable` asks you in a terminal, but the service can't tell you from another program of your account on its socket.
 - **A Bureau session protects against forging, not against theft.** The token file can't make one (its key lives in the service's memory only), but a program of your account can get one: through the socket (an opening code), or by reading the live session from your browser's storage. A Claude Code mission session has no system sandbox: it runs such a program only through a command you approve, or one of your own allow rules, and that command could already do anything you can. Turning on again a tool whose sandbox reads your profile and reaches the loopback would need a capability for Start that is never stored (kept in the page's memory only, given when the opening code is traded), and the socket closed to it.
 
@@ -119,7 +118,7 @@ Starting an agent runs code on your machine, and this doesn't remove every risk:
 - a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent;
 - a compromised server can propose a plausible launch that you accept;
 - plan mode runs a command once you approve it, or when your own allow rules in `~/.claude` do: it runs with your rights;
-- in the session, git starts no program the repository's configuration names, and your filters, credential helpers, pager and signing programs are off too (other settings of your own git configuration still apply); a repository whose configuration names a program that can't be switched off is refused;
+- in the session, git starts no program the repository's configuration names, and your filters, credential helpers, pager and signing programs are off too (other settings of your own git configuration still apply); a repository whose configuration names a program that can't be switched off, or whose tree holds a folder shaped like a git directory, is refused. The repository is read when the card is built and again at Start, not after: what the session brings in later (a pull, a checkout) is not read again;
 - a session you widen to writing does what you allow.
 
 See the spec's [residual risks](../spec/missions.md#residual-risks).

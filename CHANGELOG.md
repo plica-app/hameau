@@ -31,6 +31,13 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration names a program that can't be switched off this way (`diff.external`, `includeIf`,
   `remote.<name>.uploadpack`, `remote.<name>.vcs`, …), or whose `.git/info/attributes` holds a line, is refused
   `unsupported`. New trap, setting by setting; evidence committed.
+- Missions: the session's git environment is now `git-session-v2`. Also refused `unsupported`: a repository whose own
+  configuration sets the diff driver used without attributes (`diff.default.*`, but for its hunk header regex), any
+  merge driver or `merge.default`, hooks defined in the configuration (`hook.*`), or an `include.path` into one of
+  its working trees; a tree that holds a folder shaped like a git directory (opened by name, git would read its own
+  configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
+  follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
+  V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
 
 ### Added
 

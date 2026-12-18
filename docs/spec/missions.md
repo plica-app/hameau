@@ -3,6 +3,11 @@
 > **Status: specified, not implemented.** No version of Hameau, Francois or Plica serves missions yet. This document
 > is the contract the three projects implement (epic PLIC-19, ticket MI-0). Until a release says otherwise, the
 > publication protocol stays one way, as [publication.md](publication.md) describes it.
+>
+> **V1 scope (Antoine's decision): Windows only, Claude Code only. Codex and Grok are excluded, with or without
+> Francois.** What this document says of Codex and Grok applies to a later version. / **Périmètre V1 (décision
+> d'Antoine) : Windows seulement, Claude Code seul ; Codex et Grok sont exclus, avec ou sans Francois.** Ce que ce
+> document dit de Codex et Grok vaut pour une version ultérieure.
 
 ## Résumé en français
 
