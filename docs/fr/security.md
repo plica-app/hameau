@@ -43,13 +43,13 @@ L'échange exact, les délais et les cas limites sont dans [la spec de l'API loc
 
 Un secret aléatoire (32 octets) dans `~/.config/hameau/token`, en `0600`, créé au premier démarrage. Il signe les sessions du navigateur et les codes d'ouverture. Il ne figure dans aucun journal, aucune adresse, aucune ligne de commande, et il n'est jamais envoyé à un serveur d'équipe. Un fichier lisible par d'autres comptes, abîmé ou supprimé est remplacé ; un disque plein ou en lecture seule ne fait pas tomber le démon (le jeton reste en mémoire et il réessaie).
 
-Il reste accepté en TCP dans l'en-tête `x-hameau-token`, pour tes propres scripts : c'est moins sûr que le socket (le même risque qu'au-dessus si le démon est arrêté), préfère `curl --unix-socket`.
+Il reste accepté en TCP dans l'en-tête `x-hameau-token`, pour tes propres scripts, pour lire et pour quelques actions sans conséquence (noms, focus, langue) : c'est moins sûr que le socket (le même risque qu'au-dessus si le démon est arrêté), préfère `curl --unix-socket`. Tout ce qui peut lire le fichier détient le jeton : en TCP, il ne lance ni ne pilote aucune session, ne touche ni aux hooks, ni à ce qui est publié, ni à aucun réglage des missions, et n'ouvre pas le Bureau ([quelle action demande quelle preuve](../spec/local-api.md#proofs-of-actions)).
 
 ## Le navigateur
 
 Le navigateur ne voit jamais le jeton. `hameau open` (ou `npm run open`, ou l'app) demande au démon, par le socket, un code à usage unique valable 60 secondes et ouvre `http://127.0.0.1:7420/#open=<code>` par une petite page privée (le code n'apparaît pas dans `ps`). La page retire aussitôt le code de l'adresse et l'échange contre une session, gardée dans le `localStorage` de ce navigateur et envoyée dans un en-tête à chaque appel.
 
-Une session dure **7 jours au plus** (la date est dans ce qui est signé). Dans **⚙ Réglages → Sécurité** : « Se déconnecter » oublie la session de ce navigateur, « Déconnecter tous les navigateurs » change le jeton.
+Une session dure **7 jours au plus** (la date est dans ce qui est signé), et prend fin quand le démon redémarre : elle est signée avec une clé que le démon garde en mémoire seulement, le fichier du jeton ne suffit donc pas à en fabriquer une. `hameau open` ou l'app en ouvre une nouvelle. Dans **⚙ Réglages → Sécurité** : « Se déconnecter » oublie la session de ce navigateur, « Déconnecter tous les navigateurs » change le jeton.
 
 Taper `http://127.0.0.1:7420` à la main marche ensuite dans ce navigateur ; sinon la page explique `hameau open`. Elle ne demande jamais de coller le jeton : une fausse page sur un autre port de `127.0.0.1` pourrait l'imiter pour le récupérer.
 
@@ -98,7 +98,19 @@ Un programme malveillant qui tourne **sous ton compte** (il peut se connecter au
 
 Spécifiées dans [la spec des missions](../spec/missions.md), pas encore publiées, et désactivées par défaut. Missions activées, un serveur d'équipe peut demander à ta propre machine de démarrer une session d'agent sur un ticket Jira. Hameau va chercher ces demandes en HTTPS ; rien de nouveau n'écoute. Une demande ne porte ni texte, ni chemin, ni mode, ni argument, et rien ne démarre avant que tu confirmes, sur la machine, une carte construite à partir de données locales ; ce qui démarre est exactement ce que la carte a montré, en lecture seule, avec les hooks, réglages et serveurs MCP du dépôt désactivés.
 
-Démarrer un agent, c'est exécuter du code sur ta machine, et cela n'élimine pas tous les risques : le texte d'un ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent encore orienter l'agent, un serveur compromis peut proposer un lancement plausible que tu acceptes, une session Codex ou Grok élargie à l'écriture exécute ce que son sandbox autorise, et tes propres règles « autoriser » de `~/.claude` s'appliquent. Voir les [risques résiduels](../spec/missions.md#residual-risks) de la spec.
+- **Windows seulement en V1.** Linux et macOS sont refusés tant qu'il n'y a pas de preuve.
+- **Sans Francois, Claude Code seulement**, en mode plan. Grok est refusé. Codex aussi : sous Windows, son bac à sable lecture seule ne bloque pas le réseau, ni la lecture de tes fichiers.
+- **Start appartient au Bureau.** Il ne marche qu'une fois la carte visible depuis 2 secondes, compté par le démon. Start, les dossiers et les limites des missions demandent une session du Bureau ; le jeton en TCP ne change rien aux missions. `hameau missions enable` te demande de confirmer dans un terminal, mais le démon ne distingue pas toi d'un autre programme de ton compte sur son socket.
+
+Démarrer un agent, c'est exécuter du code sur ta machine, et cela n'élimine pas tous les risques :
+
+- le texte d'un ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent encore orienter l'agent ;
+- un serveur compromis peut proposer un lancement plausible que tu acceptes ;
+- le mode plan exécute une commande une fois que tu l'approuves, ou quand tes propres règles « autoriser » de `~/.claude` le font : avec tes droits ;
+- tes filtres git (git-lfs…) s'exécutent quand l'outil lance git ;
+- une session que tu élargis à l'écriture fait ce que tu autorises.
+
+Voir les [risques résiduels](../spec/missions.md#residual-risks) de la spec.
 
 ## Pour une app native
 

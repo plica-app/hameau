@@ -69,15 +69,16 @@ Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé q
 
 Quand une demande arrive, Hameau la vérifie sur la machine avant tout : sa forme exacte, qu'elle vient de ton propre compte, son heure, le dossier, le préfixe du ticket et l'outil que tu y as autorisés. Une demande qui échoue à une vérification est refusée avec un code et n'affiche jamais de carte. Une demande qui passe affiche une carte dans le Bureau (ou dans Francois, si tu l'as choisi pour ce dossier), avec une notification au texte fixe (« Une session est demandée — à confirmer dans Hameau ») qui ne reprend jamais rien de ce que le serveur a envoyé. Une carte dure 10 minutes, une à la fois ; après 3 refus de suite, ou 3 demandes invalides en une journée, les missions se coupent pour ce serveur jusqu'à ce que tu les réactives, après avoir relu le journal de ce qui a été refusé. Chaque demande, son issue et sa raison sont gardées dans un journal privé sur la machine (`missions.log`, 30 jours), affiché dans Mes villages.
 
-**Sans François, sous Windows seulement**, avec Claude Code ou Codex (Grok est exclu sous Windows ; macOS et Linux
-le sont tant qu'aucune preuve n'existe), la carte du Bureau montre en plus ce qui sera exécuté, lu sur la machine :
+**Sans François, sous Windows seulement**, avec Claude Code seulement (Grok est exclu sous Windows, Codex aussi : son
+bac à sable lecture seule ne bloque pas le réseau ; macOS et Linux le sont tant qu'aucune preuve n'existe), la carte du Bureau montre en plus ce qui sera exécuté, lu sur la machine :
 le commit `HEAD` complet (son auteur, sa date et sa première ligne sont marqués comme texte venant du dépôt), la
 branche créée (`mission/<CLÉ>`, refusée si elle existe déjà), le dossier de travail (`~/hameau-missions/…`, hors du
 dépôt), le programme par son chemin, le dossier de configuration de l'outil (son compte), le mode effectif (lecture
 seule), la commande exacte et le premier message (« Ticket ESP-123. Commence par lire le ticket et proposer un
 plan. » : aucun texte du ticket, l'agent le lit avec tes propres outils). Elle dit aussi que tes règles
-« autoriser » et tes filtres git s'appliquent, et, pour Codex, que le réseau n'est pas bloqué. **Démarrer** ne
-fonctionne qu'au clic, 2 secondes après l'apparition de la carte. Juste avant de lancer, Hameau refait tout le
+« autoriser » et tes filtres git s'appliquent, et, pour Codex, que le réseau n'est pas bloqué et qu'il faut refuser
+s'il demande de faire confiance au dossier. **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
+2 secondes (compté à nouveau quand elle redevient visible), et seulement depuis le Bureau. Juste avant de lancer, Hameau refait tout le
 calcul : si quoi que ce soit a changé (le commit, une branche apparue, un réglage, le programme mis à jour), rien
 ne démarre et la demande échoue avec le code `changed`. La session s'ouvre dans une nouvelle fenêtre, sans shell,
 et apparaît dans le hameau avec l'origine « mission ». Pour cela, Hameau compile une fois, sur ta machine, un petit

@@ -83,14 +83,15 @@ What leaves the machine in addition: for each folder you allowed, a label you ch
 
 When a request arrives, Hameau checks it on the machine before anything else: its exact shape, that it comes from your own account, its time, the folder, the ticket prefix and the tool you allowed there. A request that fails any check is refused with a code and never shows a card. A request that passes shows a card in the Bureau (or in Francois, if you chose it for that folder), with a fixed notification ("A session is requested — to confirm in Hameau") that never repeats anything the server sent. A card lasts 10 minutes, one at a time; after 3 refusals in a row, or 3 invalid requests in a day, missions turn off for that server until you turn them back on, after reading the journal of what was refused. Every request, its outcome and why are kept in a private journal on the machine (`missions.log`, 30 days), shown in My villages.
 
-**Without Francois, on Windows only**, with Claude Code or Codex (Grok is excluded on Windows; macOS and Linux are
-until there is proof), the Bureau's card also shows what will run, read on the machine: the full `HEAD` commit (its
+**Without Francois, on Windows only**, with Claude Code only (Grok is excluded on Windows, and so is Codex, whose
+read-only sandbox doesn't block the network; macOS and Linux are until there is proof), the Bureau's card also shows what will run, read on the machine: the full `HEAD` commit (its
 author, date and first line marked as text from the repository), the branch created (`mission/<KEY>`, refused if it
 already exists), the working folder (`~/hameau-missions/…`, outside the repository), the program by its path, the
 tool's configuration folder (its account), the effective mode (read-only), the exact command and the first message
 ("Ticket ESP-123. Start by reading the ticket and proposing a plan.": no ticket text, the agent reads it with your
 own tools). It also says that your "allow" rules and your git filters apply, and, for Codex, that the network is not
-blocked. **Start** works only with a click, 2 seconds after the card appears. Just before launching, Hameau works
+blocked and that a question to trust the folder must be answered no. **Start** works only with a click, once the
+card has been in view for 2 seconds (counted again when it comes back in view), and only from the Bureau. Just before launching, Hameau works
 everything out again: if anything changed (the commit, a branch that appeared, a setting, the program updated),
 nothing starts and the request fails with the code `changed`. The session opens in a new window, without a shell,
 and shows in the hamlet with the origin "mission". For this, Hameau compiles once, on your machine, a small

@@ -5,6 +5,9 @@
 > Francois, implemented in `server/mission-launch.ts`) and MI-9 (Francois, remote origins).
 > **Antoine's decision:** without Francois, Claude Code and Codex read-only stay in V1 on Windows; Grok is excluded
 > on Windows; macOS and Linux are excluded until there is proof. MI-7 proved the visible launch section 6 asked for.
+> **Hardening since:** Codex without Francois is refused `unsupported` too: under its read-only sandbox a session
+> reads the profile and reaches the loopback, so the ceiling can't be proved to hold against the local API
+> (`conformance/adverse-local-api.test.ts`). The `codex-v1` profile below stays proved and kept.
 
 ## Résumé en français
 
@@ -50,6 +53,9 @@ Ce qui est prouvé, sur une machine Windows 11 :
   et n'est plus utilisé.
 - **Codex, forme du chemin** : l'entrée « untrusted » ne prend que la forme exacte du chemin (séparateurs natifs,
   lettre de lecteur majuscule, sans séparateur final) ; toute autre forme **échoue en ouvert** (la confiance reste).
+
+Durcissement depuis : **Codex sans François est refusé `unsupported`** (son bac à sable lecture seule laisse lire le
+profil et joindre la boucle locale) ; seul Claude Code est lancé sans François. Le profil `codex-v1` reste prouvé.
 
 Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
 Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est

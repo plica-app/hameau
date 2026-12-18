@@ -34,8 +34,13 @@ Every route requires one of these proofs, except the open ones:
 | Proof | How | For |
 |---|---|---|
 | `socket` | The connection came through the Unix socket, or through the Windows pipe after its [mutual proof](#the-mutual-proof) | Our own tools, any client of this user |
-| `token` | Header `x-hameau-token: <the content of $HAMEAU_HOME/token>` over TCP | A user's own scripts |
+| `token` | Header `x-hameau-token: <the content of $HAMEAU_HOME/token>` over TCP | A user's own scripts: reading, and the harmless actions only ([which](#proofs-of-actions)) |
 | `session` | Header `x-hameau-session: <session>`, obtained by `POST /api/session` with a one-time code | The browser only |
+
+Whatever can read the token file holds the token, so it is the weakest proof: it never opens the Bureau
+(`POST /api/open` takes the socket only) and never signs a session. A session is signed with the token **and a key
+the daemon draws at each start and keeps in memory only**: it lasts 7 days at most, ends with a rotation of the
+token, and ends when the daemon restarts (`hameau open` or the app opens a new one).
 
 Over TCP the daemon also checks, before anything else:
 
@@ -258,7 +263,7 @@ Edge cases of sessions (interrupted turn, resumed session, session also in herdr
 |---|---|---|---|
 | `GET`, `HEAD /api/health` | open | | `HealthResponse` |
 | `POST /api/session` | open | JSON `{ "code": "<one-time code>" }`, at most 4 KiB | `{ "session": "…" }`, or `401 codeInvalid` |
-| `POST /api/open` | socket, token | | `{ "code", "url" }`: a one-time code (60 s, single use) and the address that opens the Bureau with it |
+| `POST /api/open` | socket | | `{ "code", "url" }`: a one-time code (60 s, single use) and the address that opens the Bureau with it |
 | `GET /api/status` | any | | `StatusResponse`: a short summary, what `hameau status` prints |
 | `GET /api/state` | any | | `HameauState` |
 | `GET /api/events` | any | | Server-Sent Events: the state, pushed whole at each change |
@@ -269,7 +274,7 @@ Edge cases of sessions (interrupted turn, resumed session, session also in herdr
 | `POST /api/declare` | any | JSON or form, at most 64 KiB | `DeclareResponse`, see [Declarations](declarations.md) |
 | `POST /api/upload?name=` | any | the file's bytes, at most 25 MiB | `{ "path", "name" }`: where the file was kept, to mention it to an agent |
 | `GET /api/upload/<path>` | any | | the file, with `content-security-policy: sandbox` |
-| `POST /api/action` | any | JSON `Action`, at most 256 KiB | `ActionResponse` |
+| `POST /api/action` | any, then [each action's own](#proofs-of-actions) | JSON `Action`, at most 256 KiB | `ActionResponse` |
 | `GET`, `HEAD` anything else not under `/api/` | open | | the Bureau's files |
 
 `any` means socket, token or session. A body must be `application/json` where the table says JSON (else `415
@@ -378,6 +383,21 @@ process id to a hook in `CLAUDE_PID`, under Windows too. Header values are UTF-8
 new state comes on `/api/events`. An action on an agent needs the matching capability in `agent.caps`, else
 `400 readOnly`. An unknown agent gets `400 unknownAgent`.
 
+### Proofs of actions
+
+Each action takes its own proofs (server/action-proofs.ts); any other gets `403 forbiddenProof`, before it runs:
+
+| Actions | Proofs |
+|---|---|
+| `focus`, `set_name`, `mark_seen`, `set_brand`, `set_lang`, `village_rename`, `village_logout` | socket, token, session |
+| `hire`, `prompt`, `keys`, `hooks`, `rotate_token`, `village_login`, `village_scope`, `village_direct`, `missions_consent`, `missions_journal`, `missions_enable`, `missions_disable`, `missions_halt`, `missions_workspace_remove`, `missions_card_refuse` | socket, session |
+| `missions_card_seen`, `missions_card_start`, `missions_workspace`, `missions_limits` | session |
+| an action added later, until this table says otherwise | socket, session |
+
+`missions_enable` takes the socket for `hameau missions enable`, which asks a person in a terminal. The daemon can't
+tell a person from another program of the same account on the socket; a session started under a sandbox can't open
+it, and a session without one asks the person before each command (plan mode).
+
 ### Acting on an agent
 
 These are the actions a cockpit needs.
@@ -421,6 +441,7 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/action -H 'content-ty
 | Missions: emergency switch | `{ "action": "missions_halt", "halted": true }` | `{ "halted" }` |
 | Missions: local limits | `{ "action": "missions_limits", "sessions": 1, "cardsPerHour": 6, "refusals": 3 }` | `{ "limits" }` |
 | Missions: refuse the card shown | `{ "action": "missions_card_refuse", "card": "<card id>" }` | `{ "refused" }`, see [the card](missions.md#the-card) |
+| Missions: the card shown is in view, or not anymore (the Bureau) | `{ "action": "missions_card_seen", "card": "<card id>", "visible": true }` | `{ "seen" }`: whether it is that card. Start works once the card has been in view 2 s without interruption, counted from this |
 | Missions: start the card shown (Windows, without Francois) | `{ "action": "missions_card_start", "card": "<card id>", "fingerprint": "<64 hex: plan.fingerprint of that card>" }` | `{ "started" }`: whether the launcher took it; what happens next arrives as statuses, see [the fingerprint](missions.md#the-fingerprint) |
 | Missions: the local journal, newest first | `{ "action": "missions_journal", "link": "<id or address>" }` (`link` optional) | `{ "entries": [ { "at", "link", "mission", "ticket", "provider", "francois", "outcome", "code" } ] }` |
 | End every browser session (new token) | `{ "action": "rotate_token" }` | |
@@ -451,7 +472,7 @@ Every error is JSON (`ErrorResponse`):
 |---|---|
 | `400` | Invalid request or action (`code` says which) |
 | `401` | Missing or refused proof (`unauthorized`, `tokenInvalid`, `sessionInvalid`, `codeInvalid`) |
-| `403` | Refused `Host` or `Origin` (`forbiddenHost`, `forbiddenOrigin`) |
+| `403` | Refused `Host` or `Origin` (`forbiddenHost`, `forbiddenOrigin`), or a proof too weak for that action (`forbiddenProof`) |
 | `404` | Unknown route, no transcript (`noTranscript`), or the Bureau in socket-only mode (`httpOff`) |
 | `405` | `OPTIONS` (no CORS) |
 | `413` | Body over its limit |

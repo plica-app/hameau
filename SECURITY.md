@@ -35,10 +35,14 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   links and folders you turned on, on the machine; a request carries no text, path, mode or argument; nothing starts
   unless a person confirms on the machine a card built from local data, and what starts is exactly what the card
   showed; at launch the repository's git hooks, settings, hooks and MCP servers are disabled, and the session starts under a
-  read-only ceiling. Starting an agent does run code on your machine, and some risks remain by design: a ticket's
-  text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a compromised server can propose a
-  plausible launch that you accept; a Codex or Grok session you widen to writing runs what its sandbox allows
-  without asking; your own allow rules in `~/.claude` still apply. They are listed in the spec's
+  read-only ceiling. **Windows only in V1** (Linux and macOS are refused until proved), and without Francois **Claude
+  Code only**, in plan mode: Grok is refused, and so is Codex, whose read-only sandbox under Windows doesn't block
+  the network (nor reading your files). The local token over TCP can't start, steer or set up anything: Start, the
+  missions folders and limits take the Bureau only. Starting an agent does run code on your machine, and some risks
+  remain by design: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a
+  compromised server can propose a plausible launch that you accept; plan mode runs a command once you approve it,
+  or when your own allow rules in `~/.claude` do, with your rights; your git filters (git-lfs…) run when the tool
+  runs git; a session you widen to writing does what you allow. They are listed in the spec's
   [residual risks](docs/spec/missions.md#residual-risks) and are not vulnerabilities in themselves.
 - **Files Hameau writes** (token, links, declarations): private (`0600`, in a `0700` folder).
 

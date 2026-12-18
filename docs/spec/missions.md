@@ -570,7 +570,9 @@ It shows, from local data only:
 | Time | Local time of receipt, and the time left before expiry |
 
 - **Refuse** is the default button (Enter and Escape refuse). **Start** works only with a pointer click or an
-  explicit key, after the card has been visible for 2 seconds.
+  explicit key, after the card has been in view for 2 seconds without interruption. The daemon counts it, from the
+  Bureau's own signal that the card is in view (`missions_card_seen`), and takes Start from a Bureau session only:
+  never from the local token alone, nor from the socket.
 - No "always allow", no "remember", no batch acceptance.
 - Every text on the card is shown as plain text, never rendered as markdown or HTML.
 

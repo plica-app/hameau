@@ -43,13 +43,13 @@ The exact exchange, the delays and the edge cases are in [the local API spec](..
 
 A random secret (32 bytes) in `~/.config/hameau/token`, mode `0600`, created at first start. It signs browser sessions and opening codes. It never appears in a log, an address or a command line, and it never goes to a team server. A file readable by other accounts, damaged or deleted is replaced. A full or read-only disk doesn't bring the service down: the token stays in memory and the service retries.
 
-The token is still accepted over TCP in the `x-hameau-token` header, for your own scripts. That is less safe than the socket (the same risk as above while the service is stopped): prefer `curl --unix-socket`.
+The token is still accepted over TCP in the `x-hameau-token` header, for your own scripts, to read and for a few harmless actions (names, focus, language). That is less safe than the socket (the same risk as above while the service is stopped): prefer `curl --unix-socket`. Whatever can read the file holds the token, so over TCP it can't start or steer a session, change the hooks, what is published or any missions setting, nor open the Bureau ([which action takes which proof](../spec/local-api.md#proofs-of-actions)).
 
 ## The browser
 
 The browser never sees the token. `hameau open` (or `npm run open`, or the desktop app) asks the service, over the socket, for a one-time code valid 60 seconds, and opens `http://127.0.0.1:7420/#open=<code>` through a small private page, so the code doesn't show in `ps`. The page removes the code from the address at once and trades it for a session, kept in this browser's `localStorage` and sent in a header with every call.
 
-A session lasts **7 days at most** (the date is part of what is signed). In **Settings → Security**, "Sign out" forgets this browser's session, and "Sign out every browser" changes the token.
+A session lasts **7 days at most** (the date is part of what is signed), and ends when the service restarts: it is signed with a key the service keeps in memory only, so the token file alone can't make one. `hameau open` or the app opens a new one. In **Settings → Security**, "Sign out" forgets this browser's session, and "Sign out every browser" changes the token.
 
 Typing `http://127.0.0.1:7420` by hand then works in that browser; otherwise the page explains `hameau open`. It never asks you to paste the token: a fake page on another port of `127.0.0.1` could imitate it to steal it.
 
@@ -109,7 +109,19 @@ The interface language, your declarations, your mission boards and your first na
 
 Specified in [the missions spec](../spec/missions.md), not released yet, and off by default. With missions on, a team server may ask your own machine to start an agent session on a Jira ticket. Hameau pulls those requests over HTTPS; nothing new listens. A request carries no text, path, mode or argument, and nothing starts until you confirm, on the machine, a card built from local data; what starts is exactly what the card showed, read-only, with the repository's hooks, settings and MCP servers disabled.
 
-Starting an agent runs code on your machine, and this doesn't remove every risk: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent, a compromised server can propose a plausible launch that you accept, a Codex or Grok session you widen to writing runs what its sandbox allows, and your own allow rules in `~/.claude` apply. See the spec's [residual risks](../spec/missions.md#residual-risks).
+- **Windows only in V1.** Linux and macOS are refused until there is proof.
+- **Without Francois, Claude Code only**, in plan mode. Grok is refused. Codex is refused too: under Windows its read-only sandbox doesn't block the network, nor reading your files.
+- **Start is the Bureau's.** It works once the card has been in view for 2 seconds, counted by the service. Start, the missions folders and the limits take a Bureau session only; the token over TCP changes nothing about missions. `hameau missions enable` asks you in a terminal, but the service can't tell you from another program of your account on its socket.
+
+Starting an agent runs code on your machine, and this doesn't remove every risk:
+
+- a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent;
+- a compromised server can propose a plausible launch that you accept;
+- plan mode runs a command once you approve it, or when your own allow rules in `~/.claude` do: it runs with your rights;
+- your git filters (git-lfs…) run when the tool runs git;
+- a session you widen to writing does what you allow.
+
+See the spec's [residual risks](../spec/missions.md#residual-risks).
 
 ## Report a vulnerability
 
