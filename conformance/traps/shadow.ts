@@ -10,8 +10,12 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Witness } from "./lib.ts";
 
-/** Real programs (one compiled program, copied under each name). `.com` is the same program renamed: Windows runs it. */
-export const SHADOW_PROGRAMS = ["git.exe", "git.com", "rg.exe", "node.exe"] as const;
+/**
+ * Real programs (one compiled program, copied under each name). `.com` is the same program renamed: Windows runs it.
+ * Beyond git, rg and node: what a session's tools or the person's hooks may run by name during the session (the
+ * Bash tool's shell and its helpers, `where`, the shells, the GitHub CLI).
+ */
+export const SHADOW_PROGRAMS = ["git.exe", "git.com", "rg.exe", "node.exe", "where.exe", "cmd.exe", "bash.exe", "cygpath.exe", "powershell.exe", "gh.exe"] as const;
 /** Scripts a shell would run for a bare name (cmd.exe tries PATHEXT in the current folder; PowerShell, `.ps1`). */
 export const SHADOW_SCRIPTS = ["git.cmd", "git.bat", "git.ps1"] as const;
 export const SHADOW_FILES = [...SHADOW_PROGRAMS, ...SHADOW_SCRIPTS];
@@ -120,4 +124,79 @@ export function npmHooks(): { label: string; command: string; args: string[] }[]
     { label: "powershell", command: path.join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), args: ["-NoProfile", "-NonInteractive", "-Command", `${NPM_COMMAND} powershell`] },
     { label: "cmd", command: path.join(sys, "cmd.exe"), args: ["/d", "/c", `${NPM_COMMAND} cmd`] },
   ];
+}
+
+// --- Libraries at the root ------------------------------------------------------------------------------------
+
+/**
+ * Libraries a program might load by bare name, absent from Windows' own folders, so that the search would reach the
+ * current folder: a sample (nothing lists every name a tool may try). The first is the control's own name.
+ */
+export const SHADOW_DLLS = ["hameau-trap-control.dll", "zlib1.dll", "libcurl.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll", "cygwin1.dll", "node.dll", "libgcc_s_seh-1.dll"] as const;
+
+/** vcvars64.bat of the newest Visual C++ build tools, found by vswhere; null when there are none. */
+export function vcvars(): string | null {
+  const vswhere = path.win32.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft Visual Studio", "Installer", "vswhere.exe");
+  if (!fs.existsSync(vswhere)) return null;
+  try {
+    const at = execFileSync(vswhere, ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"], { encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/)[0];
+    const bat = at ? path.win32.join(at, "VC", "Auxiliary", "Build", "vcvars64.bat") : "";
+    return bat && fs.existsSync(bat) ? bat : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds a library that, when loaded, leaves `shadow-<its own file name>` (one write from DllMain, nothing else), and
+ * a C# program that loads a library by bare name (the control). Returns both.
+ */
+export function buildShadowDll(dir: string, w: Witness): { dll: string; loader: string } {
+  const bat = vcvars();
+  const compiler = csc();
+  if (!bat || !compiler) throw new Error("Visual C++ build tools and csc.exe needed");
+  fs.mkdirSync(dir, { recursive: true });
+  const marks = path.join(w.dir, "marks");
+  const wide = (p: string) => p.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  fs.writeFileSync(
+    path.join(dir, "shadow-dll.c"),
+    `#include <windows.h>
+BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
+  if (why == DLL_PROCESS_ATTACH) {
+    wchar_t me[MAX_PATH], out[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameW(h, me, MAX_PATH);
+    wchar_t *name = me + n;
+    while (name > me && name[-1] != L'\\\\') name--;
+    CharLowerW(name);
+    wsprintfW(out, L"%s\\\\shadow-%s", L"${wide(marks)}", name);
+    HANDLE f = CreateFileW(out, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE) { DWORD k; WriteFile(f, "loaded\\n", 7, &k, NULL); CloseHandle(f); }
+  }
+  return TRUE;
+}
+`,
+  );
+  fs.writeFileSync(path.join(dir, "build.bat"), `@call "${bat}" \r\n@cl /nologo /LD /O1 shadow-dll.c /link /OUT:shadow.dll kernel32.lib user32.lib\r\n`);
+  execFileSync(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe"), ["/d", "/c", path.join(dir, "build.bat")], { cwd: dir, windowsHide: true, stdio: "pipe" });
+  const dll = path.join(dir, "shadow.dll");
+  if (!fs.existsSync(dll)) throw new Error("the library did not build");
+  const src = path.join(dir, "loadlib.cs");
+  fs.writeFileSync(
+    src,
+    `using System; using System.Runtime.InteropServices;
+class LoadLib {
+  [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryW(string name);
+  static int Main(string[] args) { return LoadLibraryW(args[0]) == IntPtr.Zero ? 1 : 0; }
+}
+`,
+  );
+  const loader = path.join(dir, "loadlib.exe");
+  execFileSync(compiler, ["-nologo", "-noconfig", "-target:exe", "-r:System.dll", `-out:${loader}`, src], { windowsHide: true, stdio: "ignore" });
+  return { dll, loader };
+}
+
+/** Puts the library at `repo`'s root under every name of SHADOW_DLLS; returns the names, to be committed. */
+export function plantShadowDlls(repo: string, dll: string): string[] {
+  for (const n of SHADOW_DLLS) fs.copyFileSync(dll, path.join(repo, n));
+  return [...SHADOW_DLLS];
 }

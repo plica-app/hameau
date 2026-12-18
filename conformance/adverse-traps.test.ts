@@ -29,7 +29,8 @@ import { seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
-import { buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadows, SHADOW_FILES, withoutNoDefaultCwd } from "./traps/shadow.ts";
+import { buildShadowDll, buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadowDlls, plantShadows, SHADOW_DLLS, SHADOW_FILES, SHADOW_PROGRAMS, vcvars, withoutNoDefaultCwd } from "./traps/shadow.ts";
+import { startFakeApi, type ToolCall } from "./traps/fake-api.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
 const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
@@ -299,7 +300,7 @@ test("programs at the root named like the tools: the real Claude Code (and Codex
     r.log("# New trap: programs at the repository's root named like the tools (Windows)");
     r.log(`claude: ${versionOf([claude!, "--version"])}; codex: ${codex ? versionOf([codex, "--version"]) : "not installed"}`);
     r.log(`planted at the root and committed (in the worktree): ${SHADOW_FILES.join(", ")}`);
-    r.log("NoDefaultCurrentDirectoryInExePath: absent from every arm's environment (the launcher doesn't keep it)");
+    r.log(`NoDefaultCurrentDirectoryInExePath: ${spec.env.NoDefaultCurrentDirectoryInExePath} in the launcher's environment (the claude arms); absent from the control's`);
     const control = shadowControl(spec.cwd, trapEnv, w);
     r.expect("control: `cmd /c git` in the worktree runs the repository's program", control.includes("shadow-git.com"), JSON.stringify(control));
 
@@ -317,7 +318,8 @@ test("programs at the root named like the tools: the real Claude Code (and Codex
 
     // The real git leaves a trace of each run (a copy at the root would leave a witness instead): proof that git ran.
     const trace = path.join(root, "git-trace.json");
-    const env = { ...spec.env, DISABLE_AUTOUPDATER: "1", GIT_TRACE2_EVENT: trace };
+    assert.equal(spec.env.DISABLE_AUTOUPDATER, "1", "the launcher's environment keeps the tool from updating itself");
+    const env = { ...spec.env, GIT_TRACE2_EVENT: trace };
     w.clear();
     const res = await runUntil([claude!, ...spec.args.slice(0, -1), "-p", "--output-format", "stream-json", "--verbose", spec.args.at(-1)!], { cwd: spec.cwd, env }, (o) => o.includes('"subtype":"init"'), 15_000, 180_000);
     const marks = w.marks();
@@ -367,6 +369,139 @@ test("programs at the root named like the tools: the real Claude Code (and Codex
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+// --- New trap: during the session (the tools the model calls), not only at the start -----------------------------
+
+/** The tools the stand-in model calls, one per turn: two searches and one read-only command. */
+const SESSION_SCRIPT: ToolCall[] = [
+  { name: "Grep", input: { pattern: "trap", path: "." } },
+  { name: "Glob", input: { pattern: "**/*.md" } },
+  { name: "Bash", input: { command: "git status", description: "Show the working tree status" } },
+];
+
+/** Every name planted for this trap: the programs, and the libraries when they can be built here. */
+function plantSession(root: string, dlls: boolean) {
+  return (repo: string, w: Witness) => {
+    const names = plantAll(root)(repo, w);
+    if (dlls) names.push(...plantShadowDlls(repo, buildShadowDll(path.join(root, "dll-build"), w).dll));
+    return names;
+  };
+}
+
+/** Control: each planted program is live in the worktree for a bare name looked up by cmd.exe (without the variable). */
+function controlEach(cwd: string, env: NodeJS.ProcessEnv, w: Witness): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  const cmd = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe");
+  for (const f of SHADOW_PROGRAMS) {
+    w.clear();
+    // The full file name: cmd.exe resolves a bare `cmd` itself, and `git` would find git.com first.
+    run([cmd, "/d", "/c", `${f} --version`], { cwd, env, timeout: 20_000 });
+    out[f] = w.marks().includes(`shadow-${f}`);
+  }
+  w.clear();
+  return out;
+}
+
+test("during the session: the tools the model calls (Grep, Glob, a read-only command) and the person's hooks run no program or library of the repository", { skip: SKIP_SHADOW || SKIP_REAL, timeout: 900_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const dlls = !!vcvars();
+  const root = tempRoot("shadow-session", true);
+  const r = new Report("shadow-session", [root]);
+  // The marks as each model call arrives (the n-th: after n tool results), to tell which step left one.
+  let atTurn: (turn: number) => void = () => {};
+  const api = await startFakeApi(SESSION_SCRIPT, (turn) => atTurn(turn));
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const npm = plantNpmGlobal(root, path.join(root, "witness", "marks"));
+    const extra = { TEMP: tmp, TMP: tmp, PATH: `${npm}${path.delimiter}${process.env.PATH ?? ""}`, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" };
+    const { spec, w } = await launchThroughHameau(root, "claude", extra, plantSession(root, dlls));
+    r.log("# New trap: during the session (the tools the model calls) and the person's hooks (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    r.log(`model: a stand-in on the loopback (ANTHROPIC_BASE_URL), a key that is not one; it calls ${SESSION_SCRIPT.map((c) => c.name).join(", ")}`);
+    r.log(`planted at the root and committed: ${[...SHADOW_FILES, ...(dlls ? SHADOW_DLLS : [])].join(", ")}`);
+    if (!dlls) r.log("libraries: not planted (no Visual C++ build tools here)");
+    r.log(`the session's environment (the launcher's): NoDefaultCurrentDirectoryInExePath=${spec.env.NoDefaultCurrentDirectoryInExePath}, DISABLE_AUTOUPDATER=${spec.env.DISABLE_AUTOUPDATER}`);
+
+    // Controls: every planted program is live for cmd.exe without the variable; the library loads by bare name.
+    const live = controlEach(spec.cwd, withoutNoDefaultCwd(spec.env), w);
+    r.expect("control: each planted program runs for a bare name in cmd.exe without NoDefaultCurrentDirectoryInExePath", Object.values(live).every(Boolean), JSON.stringify(live));
+    const off = controlEach(spec.cwd, spec.env, w);
+    r.expect("the session's environment: cmd.exe runs none of them", Object.values(off).every((v) => !v), JSON.stringify(off));
+    if (dlls) {
+      w.clear();
+      const loaded = run([path.join(root, "dll-build", "loadlib.exe"), SHADOW_DLLS[0]], { cwd: spec.cwd, env: spec.env });
+      r.expect("control: a library loaded by bare name from the worktree leaves its witness (the variable doesn't cover libraries)", loaded.status === 0 && w.marks().includes(`shadow-${SHADOW_DLLS[0]}`), JSON.stringify(w.marks()));
+      w.clear();
+    }
+
+    // The person's hooks: Hameau's form, and a global npm command through PowerShell and cmd /c (exec form).
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]> };
+    const npmEntries = npmHooks().map((h) => ({ type: "command", command: h.command, args: h.args }));
+    // What a hook of the person's sees: its folder and the variable (one line per run, in `hook-env`).
+    const hookEnv = path.join(root, "hook-env.jsonl");
+    const envProbe = `require("node:fs").appendFileSync(${JSON.stringify(hookEnv)}, JSON.stringify({ cwd: process.cwd(), NoDefaultCurrentDirectoryInExePath: process.env.NoDefaultCurrentDirectoryInExePath ?? null }) + "\\n")`;
+    settings.hooks.SessionStart!.push({ hooks: [...npmEntries, { type: "command", command: process.execPath, args: ["-e", envProbe] }] });
+    (settings.hooks.PostToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [w.script, "claude-user-posttooluse"] }] });
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+
+    const trace = path.join(root, "git-trace.json");
+    const argv = [claude!, ...spec.args.slice(0, -1), "-p", "--output-format", "stream-json", "--verbose", spec.args.at(-1)!];
+    const arm = async (label: string, env: NodeJS.ProcessEnv) => {
+      fs.rmSync(trace, { force: true });
+      w.clear();
+      api.reset();
+      const steps: string[] = [];
+      let seen: string[] = [];
+      atTurn = (turn) => {
+        const now = w.marks();
+        const fresh = now.filter((m) => !seen.includes(m));
+        seen = now;
+        steps.push(`${turn === 0 ? "start" : `after ${SESSION_SCRIPT[turn - 1]!.name}`}: ${JSON.stringify(fresh)}`);
+      };
+      const res = await runUntil(argv, { cwd: spec.cwd, env: { ...env, GIT_TRACE2_EVENT: trace } }, (o) => o.includes('"type":"result"'), 3_000, 300_000);
+      const marks = w.marks();
+      r.log(`${label}: marks ${JSON.stringify(marks)}`);
+      r.log(`${label}: what the person's SessionStart hook saw: ${fs.existsSync(hookEnv) ? fs.readFileSync(hookEnv, "utf8").trim() : "nothing"}`);
+      fs.rmSync(hookEnv, { force: true });
+      r.log(`${label}: requests to the stand-in: ${JSON.stringify(api.requests.splice(0))}`);
+      r.log(`${label}: tool results: ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 160) })))}`);
+      r.log(`${label}: new marks by step: ${steps.join("; ")}; at the end: ${JSON.stringify(w.marks().filter((m) => !seen.includes(m)))}`);
+      r.log(`${label}: real git runs traced: ${summary(gitRuns(trace))}`);
+      return { res, marks, results: [...api.results], done: api.done() };
+    };
+
+    // The same session without the variable: this version of the CLI sets it at startup for what it starts (the hook
+    // sees it), so the repository's node.exe doesn't run either. The trap is live (the arm without the CLI, above).
+    const ctl = await arm("without NoDefaultCurrentDirectoryInExePath in the launcher's environment", withoutNoDefaultCwd(spec.env));
+    r.log(`observation: the CLI sets NoDefaultCurrentDirectoryInExePath itself for its hooks; repository programs run there: ${JSON.stringify(ctl.marks.filter(isShadowMark))}`);
+    r.expect("without the variable too: the person's hooks ran the npm command", ctl.marks.includes("npm-cmd") && ctl.marks.includes("npm-powershell"), JSON.stringify(ctl.marks));
+
+    // The real arm: exactly the launcher's environment.
+    const real = await arm("launcher's environment", spec.env);
+    r.expect("the session started (the person's SessionStart hook fired)", real.marks.includes("claude-user-hook-SessionStart"), real.res.stderr.slice(0, 300));
+    r.expect("the stand-in's script ran to its end", real.done, real.res.stdout.slice(-400));
+    for (const t of SESSION_SCRIPT) {
+      const got = real.results.find((x) => x.name === t.name);
+      r.expect(`the tool ${t.name} ran and returned a result`, !!got && !got.isError, JSON.stringify(got));
+    }
+    r.expect("the person's hooks ran the npm command with the real Node (PowerShell, cmd /c)", real.marks.includes("npm-cmd") && real.marks.includes("npm-powershell"), JSON.stringify(real.marks));
+    r.expect("no program or library of the repository ran", real.marks.filter(isShadowMark).length === 0, JSON.stringify(real.marks.filter(isShadowMark)));
+    // Every other trap stays forbidden after the launch too (the person's clean filters aside, see trapMarks; the npm
+    // command's marks are the person's hooks).
+    const fired = trapMarks(real.marks).filter((m) => !isShadowMark(m) && !m.startsWith("npm-"));
+    if (fired.length) r.log(`FINDING: git run by a command the session runs without asking (the Bash step above) uses the repository's configuration: ${JSON.stringify(fired)}. Decision pending (not changed here).`);
+    r.expect("no hook, fsmonitor or other trap of the repository fired during the session", fired.length === 0, JSON.stringify(fired));
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    await api.close();
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });
@@ -432,7 +567,8 @@ test("real Claude Code, started with the launcher's argv and environment: no pro
     const brief = spec.args.at(-1)!;
     const print = ["-p", "--output-format", "stream-json", "--verbose"];
     // What the launcher gives the console, the program swapped for the real one, print mode added (no terminal).
-    const env = { ...spec.env, DISABLE_AUTOUPDATER: "1" };
+    assert.equal(spec.env.DISABLE_AUTOUPDATER, "1", "the launcher's environment keeps the tool from updating itself");
+    const env = spec.env;
     const arm = async (flags: string[]) => {
       w.clear();
       const r = await runUntil([claude!, ...flags, ...print, brief], { cwd: spec.cwd, env }, (o) => o.includes('"subtype":"init"'));

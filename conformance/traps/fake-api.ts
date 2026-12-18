@@ -1,0 +1,152 @@
+// A stand-in for the model's API on the loopback, for the traps that need a session to call its tools: the CLI is
+// pointed at it (ANTHROPIC_BASE_URL) with a key that is not one. It answers the main conversation with a fixed
+// script of tool calls, one per turn, then a closing text; any other request (a title, a quota probe) gets a short
+// text. It keeps every tool result the CLI sends back, so a proof can tell that each tool really ran.
+//
+// Un faux serveur d'API sur la boucle locale : il scripte des appels d'outils et garde ce que la CLI renvoie.
+
+import http from "node:http";
+import type net from "node:net";
+
+/** One scripted tool call. */
+export interface ToolCall {
+  name: string;
+  input: Record<string, unknown>;
+}
+
+/** A tool result the CLI sent back. */
+export interface ToolResult {
+  name: string;
+  isError: boolean;
+  text: string;
+}
+
+export interface FakeApi {
+  url: string;
+  /** The tool results received, in order. */
+  results: ToolResult[];
+  /** Every request seen: method, path, and for the model's calls whether it was the main conversation. */
+  requests: string[];
+  /** The script ran to its end: the closing text was sent. */
+  done: () => boolean;
+  /** Forgets the results, the requests and the end: a new session follows. */
+  reset: () => void;
+  close: () => Promise<void>;
+}
+
+type Block = { type: string; id?: string; name?: string; tool_use_id?: string; is_error?: boolean; content?: unknown; text?: string };
+type Message = { role: string; content: string | Block[] };
+
+const textOf = (c: unknown): string =>
+  typeof c === "string" ? c : Array.isArray(c) ? c.map((b: Block) => (b.type === "text" ? (b.text ?? "") : "")).join("\n") : "";
+
+/** The events of one streamed answer (the Messages API's server-sent events). */
+function stream(model: string, block: Record<string, unknown>, stop: "tool_use" | "end_turn"): string {
+  const ev = (type: string, data: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  const id = `msg_trap_${Math.random().toString(36).slice(2)}`;
+  let out = ev("message_start", { message: { id, type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+  if (block.type === "tool_use") {
+    out += ev("content_block_start", { index: 0, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } });
+    out += ev("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } });
+  } else {
+    out += ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    out += ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: block.text } });
+  }
+  out += ev("content_block_stop", { index: 0 });
+  out += ev("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } });
+  out += ev("message_stop", {});
+  return out;
+}
+
+/** The same answer, not streamed. */
+function whole(model: string, block: Record<string, unknown>, stop: "tool_use" | "end_turn"): string {
+  return JSON.stringify({ id: `msg_trap_${Math.random().toString(36).slice(2)}`, type: "message", role: "assistant", model, content: [block], stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+}
+
+/**
+ * Starts the stand-in on 127.0.0.1. `script`: the tool calls of the main conversation (the request that offers the
+ * first call's tool), one per turn, in order.
+ */
+export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void): Promise<FakeApi> {
+  const results: ToolResult[] = [];
+  const requests: string[] = [];
+  const names = new Map<string, string>();
+  let finished = false;
+  const sockets = new Set<net.Socket>();
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const path = (req.url ?? "").split("?")[0]!;
+      if (req.method !== "POST" || !/\/v1\/messages$/.test(path)) {
+        requests.push(`${req.method} ${path}`);
+        // count_tokens and the like: a plausible small answer; anything else: not here.
+        if (/count_tokens$/.test(path)) return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ input_tokens: 1 }));
+        return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: "not here" } }));
+      }
+      let msg: { model?: string; stream?: boolean; tools?: { name: string }[]; messages?: Message[] };
+      try {
+        msg = JSON.parse(body);
+      } catch {
+        return void res.writeHead(400).end();
+      }
+      const model = msg.model ?? "claude-trap";
+      const main = !!msg.tools?.some((t) => t.name === script[0]?.name);
+      requests.push(`POST ${path} ${main ? "main" : "side"}`);
+      let block: Record<string, unknown> = { type: "text", text: "ok" };
+      let stop: "tool_use" | "end_turn" = "end_turn";
+      if (main) {
+        // The results the CLI sends back, read from the whole conversation (it is sent again each turn).
+        const seen: ToolResult[] = [];
+        for (const m of msg.messages ?? []) {
+          if (m.role !== "user" || typeof m.content === "string") continue;
+          for (const b of m.content) {
+            if (b.type === "tool_result" && b.tool_use_id) seen.push({ name: names.get(b.tool_use_id) ?? "?", isError: b.is_error === true, text: textOf(b.content).slice(0, 2000) });
+          }
+        }
+        results.splice(0, results.length, ...seen);
+        onMain?.(seen.length);
+        const next = script[seen.length];
+        if (next) {
+          const id = `toolu_trap_${seen.length}_${Math.random().toString(36).slice(2, 10)}`;
+          names.set(id, next.name);
+          block = { type: "tool_use", id, name: next.name, input: next.input };
+          stop = "tool_use";
+        } else {
+          finished = true;
+          block = { type: "text", text: "Done." };
+        }
+      }
+      if (msg.stream) {
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+        res.end(stream(model, block, stop));
+      } else {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(whole(model, block, stop));
+      }
+    });
+  });
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as net.AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    results,
+    requests,
+    done: () => finished,
+    reset: () => {
+      results.length = 0;
+      requests.length = 0;
+      names.clear();
+      finished = false;
+    },
+    close: async () => {
+      for (const s of sockets) s.destroy();
+      await new Promise((r) => server.close(r));
+    },
+  };
+}

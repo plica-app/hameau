@@ -56,6 +56,9 @@ Ce qui est prouvé, sur une machine Windows 11 :
 
 Durcissement depuis : **Codex sans François est refusé `unsupported`** (son bac à sable lecture seule laisse lire le
 profil et joindre la boucle locale) ; seul Claude Code est lancé sans François. Le profil `codex-v1` reste prouvé.
+Le lanceur pose aussi `NoDefaultCurrentDirectoryInExePath=1` (Windows ne cherche plus un nom de programme nu dans le
+dossier courant, le worktree) et `DISABLE_AUTOUPDATER=1` (la version qui tourne reste celle prouvée) dans chaque
+session. Version prouvée de Claude Code avec ces pièges : **2.1.345** (pièges « shadow » et « during the session »).
 
 Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
 Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est
@@ -198,8 +201,14 @@ No Grok session could start without a real login, so these are discoveries (`gro
 | Codex | `-c projects={ '<wt>' = {trust_level="untrusted"}, '<main>' = {...} }` + `--sandbox read-only` + `--ask-for-approval on-request`. The keys must be in the exact form Codex compares: a trailing separator, forward slashes or a lowercase drive letter **fail open** (proved); `codexProjectKey()` builds the right one (real path, native separators, uppercase drive, no trailing separator) | n/a (Hameau doesn't observe Codex by hooks); the person's own `CODEX_HOME` config, hooks and rules still apply (R4) | `-c projects={}`: merged with the person's table, trust kept. No trust entry: a worktree of a trusted repository **inherits** the trust (proved). `--ignore-user-config`: drops the person's config, not the project's |
 | Grok | none found | — | `GROK_FOLDER_TRUST` only turns the gate *off*; the `GROK_CONFIG` overlay can't change trust (Grok guide). A worktree inherits trust (proved). A `git clone --shared` checkout is untrusted and loads nothing (proved): a possible V2 path on OSes with a sandbox |
 
-**Env.** The launcher sets no variable for Claude and Codex beyond the inherited environment of the service, and
-removes `GROK_FOLDER_TRUST`. For its own git calls it sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
+**Env.** The launcher builds the session's environment explicitly: the kept names of the service's environment
+(`server/mission-launch.ts`, `KEPT_ENV`), minus `GROK_FOLDER_TRUST`, plus what it sets itself (`missionSet`):
+`HAMEAU_AGENT_ID`, `HAMEAU_SOCKET` (the hooks' own transport), `NoDefaultCurrentDirectoryInExePath=1` (Windows' shell
+no longer looks a bare program name up in the current folder, the worktree; never taken from the machine, never
+removed) and `DISABLE_AUTOUPDATER=1` (the tool doesn't replace itself during the session: the version that runs is the
+one proved). Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt),
+[shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt)); Claude Code 2.1.345 also sets
+`NoDefaultCurrentDirectoryInExePath` itself for what it starts, the launcher's value holds whatever the version. For its own git calls it sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
 `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` (in the plan's `env`).
 
 **Hameau's hooks.** `--setting-sources user` keeps `~/.claude/settings.json`, so the observation hooks (the

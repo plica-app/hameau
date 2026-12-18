@@ -23,7 +23,8 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`CLAUDE_NEUTRAL_ARGS`, `codexNeutralArgs`, ...) |
 | `visible-launch.ts`, `native/find-window.cs` | MI-7: the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
 | `local-api.ts` | a program started with a mission session's environment tries the local API with what the disk holds (token, a session signed with it, an opening code): `conformance/adverse-local-api.test.ts` |
-| `shadow.ts` | programs at the repository's root named like the tools (`git.exe`, `git.com`, `rg.exe`, `node.exe`, `git.cmd`, `git.bat`, `git.ps1`), compiled on the machine by the C# compiler of Windows, each leaving `shadow-<name>` |
+| `shadow.ts` | programs at the repository's root named like the tools (`git.exe`, `git.com`, `rg.exe`, `node.exe`, `where.exe`, `cmd.exe`, `bash.exe`, `cygpath.exe`, `powershell.exe`, `gh.exe`, `git.cmd`, `git.bat`, `git.ps1`), compiled on the machine by the C# compiler of Windows, each leaving `shadow-<name>`; libraries (`*.dll`, a sample of names) built with the Visual C++ build tools when present; a global npm command (npm's `.cmd` shim, no `node.exe` beside it) for the person's hooks |
+| `fake-api.ts` | a stand-in for the model's API on the loopback (`ANTHROPIC_BASE_URL`, a key that is not one): scripted tool calls, the tool results kept |
 | `prove.ts` | `node conformance/traps/prove.ts <proof>\|all` |
 | `evidence/<os>/` | scrubbed outputs, committed |
 
@@ -61,7 +62,12 @@ session signée avec le jeton, code d'ouverture) ; les hooks de la session attei
 `conformance/adverse-traps.test.ts`, « programs at the root named like the tools » : toujours (CI Windows comprise),
 le lanceur n'exécute aucun des programmes plantés et le bras témoin (`cmd /c git`) le fait ; avec
 `HAMEAU_TRAPS_REAL_CLI=1`, le vrai Claude Code (mode print, et interactif si `TRAPS_PTY_DIR` est donné) et Codex,
-sans `NoDefaultCurrentDirectoryInExePath` : aucun témoin, git réel tracé. Preuve : `evidence/windows/shadow-binaries.txt`.
+avec l'environnement du lanceur : aucun témoin, git réel tracé. Preuve : `evidence/windows/shadow-binaries.txt`.
+« a hook of the person's that calls a global npm command » : toujours, des hooks de la personne (PowerShell, `cmd /c`)
+appellent une commande npm globale dans le worktree ; sans `NoDefaultCurrentDirectoryInExePath`, le `node.exe` du dépôt
+s'exécute (bras témoin), avec l'environnement du lanceur, le vrai Node. « during the session » (avec
+`HAMEAU_TRAPS_REAL_CLI=1`) : un faux serveur d'API local fait appeler Grep, Glob et une commande en lecture seule, avec
+ces hooks et les ombres ci-dessus ; preuve : `evidence/windows/shadow-session.txt`.
 
 **EN.** `conformance/adverse-local-api.test.ts`: the real daemon, a program started with a mission session's exact
 environment; every action that starts or steers a session, or sets up missions, is refused over TCP (token, a session
@@ -69,7 +75,11 @@ signed with it, an opening code); the session's hooks still reach the daemon. Wi
 program under Codex's read-only sandbox, where the pipe stays closed. `conformance/adverse-traps.test.ts`, "programs
 at the root named like the tools": always (Windows CI included), the launcher runs none of the planted programs and
 the control arm (`cmd /c git`) does; with `HAMEAU_TRAPS_REAL_CLI=1`, the real Claude Code (print mode, and interactive
-when `TRAPS_PTY_DIR` is given) and Codex, without `NoDefaultCurrentDirectoryInExePath`: no witness, real git traced.
-Evidence: `evidence/windows/shadow-binaries.txt`.
+when `TRAPS_PTY_DIR` is given) and Codex, with the launcher's environment: no witness, real git traced. Evidence:
+`evidence/windows/shadow-binaries.txt`. "a hook of the person's that calls a global npm command": always, hooks of the
+person's (PowerShell, `cmd /c`) call a global npm command in the worktree; without `NoDefaultCurrentDirectoryInExePath`
+the repository's `node.exe` runs (control), with the launcher's environment the real Node does. "during the session"
+(with `HAMEAU_TRAPS_REAL_CLI=1`): a stand-in API on the loopback has the session call Grep, Glob and a read-only
+command, with those hooks and the shadows above. Evidence: `evidence/windows/shadow-session.txt`.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; $env:TRAPS_PTY_DIR = "<dir with @lydell/node-pty>"; node --test conformance/adverse-traps.test.ts conformance/adverse-local-api.test.ts
