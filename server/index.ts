@@ -187,8 +187,8 @@ const app: App = {
         },
         missionsInbox: {
           refuse: (card) => missionsInbox?.refuse(card) ?? false,
-          start: (card, fp) => missionsInbox?.confirm(card, fp) ?? false,
-          seen: (card, visible) => missionsInbox?.seen(card, visible) ?? false,
+          start: (card, fp, view) => missionsInbox?.confirm(card, fp, view) ?? false,
+          seen: (card, view, visible) => missionsInbox?.seen(card, view, visible) ?? false,
           journal: (link) => missionsInbox?.journal(link) ?? [],
           sync: () => missionsInbox?.sync(),
           reset: (link) => missionsInbox?.resetCounters(link),

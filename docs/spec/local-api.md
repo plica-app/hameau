@@ -441,8 +441,8 @@ curl -s --unix-socket "$SOCK" -X POST http://localhost/api/action -H 'content-ty
 | Missions: emergency switch | `{ "action": "missions_halt", "halted": true }` | `{ "halted" }` |
 | Missions: local limits | `{ "action": "missions_limits", "sessions": 1, "cardsPerHour": 6, "refusals": 3 }` | `{ "limits" }` |
 | Missions: refuse the card shown | `{ "action": "missions_card_refuse", "card": "<card id>" }` | `{ "refused" }`, see [the card](missions.md#the-card) |
-| Missions: the card shown is in view, or not anymore (the Bureau) | `{ "action": "missions_card_seen", "card": "<card id>", "visible": true }` | `{ "seen" }`: whether it is that card. Start works once the card has been in view 2 s without interruption, counted from this |
-| Missions: start the card shown (Windows, without Francois) | `{ "action": "missions_card_start", "card": "<card id>", "fingerprint": "<64 hex: plan.fingerprint of that card>" }` | `{ "started" }`: whether the launcher took it; what happens next arrives as statuses, see [the fingerprint](missions.md#the-fingerprint) |
+| Missions: the card shown is in view, or not anymore (the Bureau) | `{ "action": "missions_card_seen", "card": "<card id>", "view": "<id this view drew for the card>", "visible": true }` | `{ "seen" }`: whether it is that card. Each view counts on its own: Start from a view works once the card has been in view there 2 s without interruption, counted from this |
+| Missions: start the card shown (Windows, without Francois) | `{ "action": "missions_card_start", "card": "<card id>", "fingerprint": "<64 hex: plan.fingerprint of that card>", "view": "<the same view's id>" }` | `{ "started" }`: whether the launcher took it; what happens next arrives as statuses, see [the fingerprint](missions.md#the-fingerprint) |
 | Missions: the local journal, newest first | `{ "action": "missions_journal", "link": "<id or address>" }` (`link` optional) | `{ "entries": [ { "at", "link", "mission", "ticket", "provider", "francois", "outcome", "code" } ] }` |
 | End every browser session (new token) | `{ "action": "rotate_token" }` | |
 | Name on the signs | `{ "action": "set_brand", "name": "…" }` | `{ "brand" }` |

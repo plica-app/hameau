@@ -10,7 +10,7 @@
 // only if the plan, resolved again, is the same. With Francois, the card is in Francois: the Bureau
 // shows a line and no button.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MissionCard as Card } from "../../../shared/protocol.ts";
 import { postAction } from "../lib.ts";
 import { t } from "../i18n.ts";
@@ -39,13 +39,15 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
     return () => clearInterval(id);
   }, []);
   const plan = card.startable ? card.plan : undefined;
+  /** This view's own id for the card: another tab or window counts on its own. */
+  const view = useMemo(() => crypto.randomUUID().replace(/-/g, ""), [card.id]);
   useEffect(() => {
     refuseRef.current?.focus();
   }, [card.id, card.plan?.fingerprint]);
   useEffect(() => {
     // The daemon counts the wait from what the card tells it: in view, or not anymore.
     const tell = (visible: boolean) => {
-      if (plan) void postAction({ action: "missions_card_seen", card: card.id, visible }).catch(() => {});
+      if (plan) void postAction({ action: "missions_card_seen", card: card.id, view, visible }).catch(() => {});
     };
     const follow = () => {
       const visible = pageVisible();
@@ -55,7 +57,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
     follow();
     document.addEventListener("visibilitychange", follow);
     return () => document.removeEventListener("visibilitychange", follow);
-  }, [card.id, plan?.fingerprint]);
+  }, [card.id, plan?.fingerprint, view]);
   const waitMs = shownAt === null ? START_DELAY_MS : Math.max(0, shownAt + START_DELAY_MS - now);
 
   const start = async (e: React.MouseEvent) => {
@@ -63,7 +65,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
     if (busy || !plan || e.detail === 0 || shownAt === null || Date.now() - shownAt < START_DELAY_MS) return;
     setBusy(true);
     try {
-      const r = (await postAction({ action: "missions_card_start", card: card.id, fingerprint: plan.fingerprint })) as { started?: boolean };
+      const r = (await postAction({ action: "missions_card_start", card: card.id, fingerprint: plan.fingerprint, view })) as { started?: boolean };
       onToast(r.started ? t("missionCard.started") : t("missionCard.startRefused"), r.started ? "info" : "error");
     } catch (err) {
       onToast((err as Error).message, "error");

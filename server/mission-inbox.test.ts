@@ -25,6 +25,8 @@ function cardPlan(fingerprint = "f".repeat(64)): MissionCardPlan {
 const OWNER = "u_8Hq2Lm4Np6Rt0000";
 const WS = "k3Jx9QwErTyUiOpAsDfGhJ";
 const T0 = 1_767_225_600_000;
+/** A view of the Bureau (the id it draws for a card it shows). */
+const V = "view0000A";
 const tools = { claude: { installed: true, version: "1" }, codex: { installed: true, version: "1" }, grok: { installed: true, version: "1" }, francois: { installed: true, version: "1" } };
 const machine = () => ({ halted: false, limits: { sessions: 1, cardsPerHour: 6, refusals: 3 } });
 
@@ -113,7 +115,7 @@ test("a valid request: stored, a card in the Bureau, `pending` sent; no launch w
   assert.notEqual(card.id, r.id, "the card's id is local, never the server's");
   assert.deepEqual(t.statusOf(r.id), ["received", "pending"]);
   assert.equal(t.store.get("L1", r.id)?.status, "pending");
-  assert.equal(t.inbox.confirm(card.id, "f".repeat(64)), false, "no launcher: Start does nothing");
+  assert.equal(t.inbox.confirm(card.id, "f".repeat(64), V), false, "no launcher: Start does nothing");
 });
 
 test("GET over https only, no redirect followed, the token as Bearer; statuses too", async () => {
@@ -204,7 +206,7 @@ test("expiry counts from the local receipt, whatever createdAt says; Start after
   assert.equal(card.startable, true);
   assert.equal(card.expiresAt, T0 + 600_000);
   t.clock.now = T0 + 600_000;
-  assert.equal(t.inbox.confirm(card.id, card.plan!.fingerprint), false);
+  assert.equal(t.inbox.confirm(card.id, card.plan!.fingerprint, V), false);
   await t.inbox.flush();
   assert.deepEqual(launched, []);
   assert.equal(t.inbox.state().card, null);
@@ -394,9 +396,9 @@ test("a status decided long after receipt (finished) is still posted once, not r
   const t = setup({ launcher, statusAnswer: () => answer });
   const r = req();
   await t.list(r);
-  t.inbox.seen(t.inbox.state().card!.id, true);
+  t.inbox.seen(t.inbox.state().card!.id, V, true);
   t.clock.now += 2_000;
-  assert.ok(t.inbox.confirm(t.inbox.state().card!.id, "f".repeat(64)));
+  assert.ok(t.inbox.confirm(t.inbox.state().card!.id, "f".repeat(64), V));
   await new Promise((res) => setTimeout(res, 0));
   reports[0]!("accepted");
   reports[0]!("started");
@@ -424,19 +426,19 @@ test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerpr
   assert.equal(card.startable, true);
   assert.equal(card.plan?.fingerprint, "1".repeat(64));
   t.clock.now += 5_000;
-  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "never said to be in view: refused, however long it has been up");
-  assert.ok(t.inbox.seen(card.id, true));
-  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "within 2 s of being in view: refused, whoever calls");
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), V), false, "never said to be in view: refused, however long it has been up");
+  assert.ok(t.inbox.seen(card.id, V, true));
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), V), false, "within 2 s of being in view: refused, whoever calls");
   t.clock.now += 1_500;
-  assert.ok(t.inbox.seen(card.id, false), "out of view (another tab, the window hidden)");
-  assert.ok(t.inbox.seen(card.id, true));
+  assert.ok(t.inbox.seen(card.id, V, false), "out of view (another tab, the window hidden)");
+  assert.ok(t.inbox.seen(card.id, V, true));
   t.clock.now += 1_999;
-  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "the wait started over when it came back in view");
-  assert.equal(t.inbox.seen("another-card", true), false);
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), V), false, "the wait started over when it came back in view");
+  assert.equal(t.inbox.seen("another-card", V, true), false);
   t.clock.now += 1;
-  assert.equal(t.inbox.confirm(card.id, "2".repeat(64)), false, "another fingerprint: refused, the card stays");
+  assert.equal(t.inbox.confirm(card.id, "2".repeat(64), V), false, "another fingerprint: refused, the card stays");
   assert.ok(t.inbox.state().card);
-  assert.ok(t.inbox.confirm(card.id, "1".repeat(64)));
+  assert.ok(t.inbox.confirm(card.id, "1".repeat(64), V));
   assert.deepEqual(got, ["1".repeat(64)]);
   assert.equal(t.inbox.state().card, null);
 });
@@ -473,9 +475,9 @@ test("MI-7: after a restart, a session started here still running sends nothing;
   const a = setup({ dir, launcher });
   const r = req();
   await a.list(r);
-  a.inbox.seen(a.inbox.state().card!.id, true);
+  a.inbox.seen(a.inbox.state().card!.id, V, true);
   a.clock.now += 2_000;
-  assert.ok(a.inbox.confirm(a.inbox.state().card!.id, "f".repeat(64)));
+  assert.ok(a.inbox.confirm(a.inbox.state().card!.id, "f".repeat(64), V));
   await new Promise((res) => setTimeout(res, 0));
   await a.inbox.flush();
   assert.deepEqual(a.statusOf(r.id), ["received", "pending", "accepted", "started"]);
@@ -539,4 +541,19 @@ test("requests are asked for only while the link's last /v1/me says it serves mi
   me = { missions: true, owner: OWNER };
   await t.inbox.tick();
   assert.equal(gets(), 1);
+});
+
+test("Start counts per view of the Bureau: a hidden view (another tab) doesn't reset one in view; Start from a view that never had it in view is refused", async () => {
+  const got: string[] = [];
+  const t = setup({ launcher: { prepare: async () => ({ ok: true, card: cardPlan("1".repeat(64)) }), start: async (_h, fp) => void got.push(fp) } });
+  await t.list(req());
+  const card = t.inbox.state().card!;
+  assert.ok(t.inbox.seen(card.id, "viewShown", true));
+  t.clock.now += 1_000;
+  assert.ok(t.inbox.seen(card.id, "viewHidden", false), "another tab, hidden from the start");
+  t.clock.now += 1_000;
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), "viewHidden"), false, "never in view in that view");
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64), "viewOther"), false, "a view the daemon never heard of");
+  assert.ok(t.inbox.confirm(card.id, "1".repeat(64), "viewShown"), "in view 2 s there, whatever the hidden tab said");
+  assert.deepEqual(got, ["1".repeat(64)]);
 });

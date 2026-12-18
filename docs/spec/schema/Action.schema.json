@@ -457,12 +457,16 @@
         },
         "fingerprint": {
           "type": "string"
+        },
+        "view": {
+          "type": "string"
         }
       },
       "required": [
         "action",
         "card",
-        "fingerprint"
+        "fingerprint",
+        "view"
       ]
     },
     {
@@ -475,6 +479,9 @@
         "card": {
           "type": "string"
         },
+        "view": {
+          "type": "string"
+        },
         "visible": {
           "type": "boolean"
         }
@@ -482,6 +489,7 @@
       "required": [
         "action",
         "card",
+        "view",
         "visible"
       ]
     },

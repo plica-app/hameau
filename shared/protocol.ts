@@ -351,12 +351,13 @@ export type Action =
    * Start the mission card shown in the Bureau (MI-7), with the fingerprint of the plan it showed
    * (MissionCardPlan.fingerprint). The launcher resolves the plan again and launches only if it is the same.
    */
-  | { action: "missions_card_start"; card: string; fingerprint: string }
+  | { action: "missions_card_start"; card: string; fingerprint: string; view: string }
   /**
-   * The Bureau says the card is in view (`visible: true`) or not anymore (`false`). Start works only once the
-   * card has been in view for START_DELAY_MS without interruption, counted by the daemon from this signal.
+   * A view of the Bureau (`view`: an id it draws for each card it shows, 8 to 64 of A-Z a-z 0-9 _ -) says the card
+   * is in view (`visible: true`) or not anymore (`false`). Start, from that same view, works only once the card has
+   * been in view there for START_DELAY_MS without interruption, counted by the daemon from this signal.
    */
-  | { action: "missions_card_seen"; card: string; visible: boolean }
+  | { action: "missions_card_seen"; card: string; view: string; visible: boolean }
   /** The local missions journal (missions.log), newest first; one link's lines when `link` is given. */
   | { action: "missions_journal"; link?: string };
 

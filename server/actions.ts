@@ -41,16 +41,22 @@ export interface ActionDeps {
   /** The missions inbox (server/mission-inbox.ts): the Bureau's card, the journal, revocations. */
   missionsInbox?: {
     refuse: (card: string) => boolean;
-    /** Start on the Bureau's card, with the fingerprint of the plan it showed (MI-7). */
-    start?: (card: string, fingerprint: string) => boolean;
-    /** The Bureau's card is in view, or not anymore: Start counts its wait from this. */
-    seen?: (card: string, visible: boolean) => boolean;
+    /** Start on the Bureau's card, from one of its views, with the fingerprint of the plan it showed (MI-7). */
+    start?: (card: string, fingerprint: string, view: string) => boolean;
+    /** A view of the Bureau has the card in view, or not anymore: Start from that view counts its wait from this. */
+    seen?: (card: string, view: string, visible: boolean) => boolean;
     journal: (link?: string) => MissionJournalEntry[];
     /** A setting changed: a card it concerns closes (`refused revoked`). */
     sync: () => void;
     /** Missions turned on again by the person: the lockout counters start over. */
     reset: (link: string) => void;
   };
+}
+
+/** The id a view of the Bureau draws for a card it shows. */
+function viewId(v: unknown): string {
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw new BadRequest("view must be 8 to 64 of A-Z a-z 0-9 _ -");
+  return v;
 }
 
 /** A link given by id or by address (the `hameau` command takes either). */
@@ -291,7 +297,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       const card = str(body.card, "card");
       const fp = str(body.fingerprint, "fingerprint");
       if (!/^[0-9a-f]{64}$/.test(fp)) throw new BadRequest("fingerprint must be 64 hex characters");
-      const done = d.missionsInbox?.start?.(card, fp) ?? false;
+      const done = d.missionsInbox?.start?.(card, fp, viewId(body.view)) ?? false;
       d.live.schedule(0);
       return { started: done };
     }
@@ -299,7 +305,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       // Only the Bureau sends it (server/action-proofs.ts): the card is on screen, in a page that is visible.
       const card = str(body.card, "card");
       if (typeof body.visible !== "boolean") throw new BadRequest("visible must be a boolean");
-      return { seen: d.missionsInbox?.seen?.(card, body.visible) ?? false };
+      return { seen: d.missionsInbox?.seen?.(card, viewId(body.view), body.visible) ?? false };
     }
     case "missions_card_refuse": {
       // Refuse on the Bureau's card: nothing starts.

@@ -48,6 +48,8 @@ export const STATUS_RETRIES = [20_000, 60_000, 5 * 60_000] as const;
  * waits before enabling its button; this holds it for any other caller of the local API.
  */
 export const START_DELAY_MS = 2_000;
+/** Views of the Bureau followed for one card (a tab, the app's window…): more are ignored. */
+export const MAX_VIEWS = 16;
 /** Invalid requests (invalid, requester, replay) on one link in 24 hours before lockout. Not settable. */
 export const INVALID_LOCKOUT = 3;
 
@@ -88,8 +90,8 @@ interface Active {
   offer?: string;
   /** When this card came up (the daemon's clock). */
   openedAt: number;
-  /** Since when the Bureau says it is in view without interruption (null: not in view). */
-  seenAt: number | null;
+  /** For each view of the Bureau that has it in view: since when, without interruption. */
+  seen: Map<string, number>;
   timer?: NodeJS.Timeout;
 }
 
@@ -393,7 +395,7 @@ export class MissionInbox {
       startable: offer === undefined && !!this.d.launcher && !!plan,
       ...(plan ? { plan } : {}),
     };
-    const a: Active = { card, handoff: h, openedAt: this.now(), seenAt: null, ...(offer ? { offer } : {}) };
+    const a: Active = { card, handoff: h, openedAt: this.now(), seen: new Map(), ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
     a.timer.unref();
     this.active = a;
@@ -434,14 +436,15 @@ export class MissionInbox {
   }
 
   /**
-   * The Bureau says the card is in view, or not anymore. In view again after a gap: the wait starts over.
-   * Returns whether it is this card.
+   * A view of the Bureau has the card in view, or not anymore. Each view counts on its own: one hidden (another
+   * tab) doesn't reset one in view; in view again after a gap, that view's wait starts over. Returns whether it is
+   * this card.
    */
-  seen(cardId: string, visible: boolean): boolean {
+  seen(cardId: string, view: string, visible: boolean): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer) return false;
-    if (!visible) a.seenAt = null;
-    else if (a.seenAt === null) a.seenAt = this.now();
+    if (!visible) a.seen.delete(view);
+    else if (!a.seen.has(view) && a.seen.size < MAX_VIEWS) a.seen.set(view, this.now());
     return true;
   }
 
@@ -450,15 +453,16 @@ export class MissionInbox {
    * after expiry, even by a millisecond, and for any other fingerprint (a card the Bureau showed before it
    * changed). Returns whether the launcher was handed the mission.
    */
-  confirm(cardId: string, fp: string): boolean {
+  confirm(cardId: string, fp: string, view: string): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer || !this.d.launcher || !a.card.plan || a.card.plan.fingerprint !== fp) return false;
     if (this.expired(a.handoff)) {
       this.expire(cardId);
       return false;
     }
-    // Not in view, or not long enough: the card stays (Start again, a moment later).
-    if (a.seenAt === null || this.now() - a.seenAt < START_DELAY_MS) return false;
+    // Not in view in that view, or not long enough: the card stays (Start again, a moment later).
+    const since = a.seen.get(view);
+    if (since === undefined || this.now() - since < START_DELAY_MS) return false;
     this.close();
     const { link, mission } = a.handoff;
     void this.d.launcher
