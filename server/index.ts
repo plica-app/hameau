@@ -129,6 +129,7 @@ const missionLauncher =
     ? new WindowsMissionLauncher(
         nodeLaunchDeps({
           dataDir: hameauHome(),
+          socket: SOCKET_FILE,
           lang: () => storedLang() ?? "fr",
           sessions: missionSessions,
           maxSessions: () => readMachine().limits.sessions,
@@ -148,6 +149,7 @@ missionsInbox = new MissionInbox({
   francois,
   capabilitiesTick: () => void capabilities.tick(),
   changed: () => live.schedule(0),
+  me: (id) => missionsMeFor(id),
 });
 missionsInbox.run();
 onForgetLinks((gone) => {
@@ -186,6 +188,7 @@ const app: App = {
         missionsInbox: {
           refuse: (card) => missionsInbox?.refuse(card) ?? false,
           start: (card, fp) => missionsInbox?.confirm(card, fp) ?? false,
+          seen: (card, visible) => missionsInbox?.seen(card, visible) ?? false,
           journal: (link) => missionsInbox?.journal(link) ?? [],
           sync: () => missionsInbox?.sync(),
           reset: (link) => missionsInbox?.resetCounters(link),

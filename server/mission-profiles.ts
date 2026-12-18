@@ -86,9 +86,12 @@ export function codexProjectKey(folder: string, platform: NodeJS.Platform = proc
   return p;
 }
 
-/** Whether a path can be written as a TOML literal string ('...', no escaping). */
+/**
+ * Whether a path can be written as a TOML literal string ('...', no escaping): no `'`, and no control character
+ * but tab (TOML 1.0: U+0000 to U+0008, U+000A to U+001F and U+007F are not allowed there).
+ */
 export function tomlLiteralOk(s: string): boolean {
-  return !s.includes("'") && !/[\r\n\0]/.test(s);
+  return !s.includes("'") && !/[\u0000-\u0008\u000a-\u001f\u007f]/.test(s);
 }
 
 /** TOML literal string ('...'): no escaping, so a path holding `'` cannot be expressed and is refused. */

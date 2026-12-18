@@ -13,7 +13,8 @@
 // - The session opens in a new visible console (server/windows-launch.ts), argv as a vector, with an
 //   explicit environment. Never the local API's `hire`: its folder and prompt are free, this one's are not.
 //
-// Only the cells MI-6 allows: Windows, Claude Code and Codex, read-only (mission-route.ts, launchSupported).
+// Only the cells allowed: Windows, Claude Code, plan mode (mission-route.ts, launchSupported). Codex's code stays
+// here, refused before it is reached.
 
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -116,8 +117,9 @@ export function missionBrief(ticket: string, lang: Lang): string {
 
 /**
  * Names copied from the service's environment into the session's, when set; nothing else is inherited.
- * The one place to widen it. Windows' own variables, the tools' configuration and login, proxies, and
- * Hameau's own (so the person's hooks reach this daemon).
+ * The one place to widen it. Windows' own variables, the tools' configuration and login, proxies. Not
+ * Hameau's data folder: the launcher sets HAMEAU_SOCKET itself (missionSessionEnv), which is all the
+ * person's hooks need to reach this daemon.
  */
 export const KEPT_ENV: Record<"common" | MissionProvider, readonly string[]> = {
   common: [
@@ -126,7 +128,6 @@ export const KEPT_ENV: Record<"common" | MissionProvider, readonly string[]> = {
     "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
     "PUBLIC", "SystemDrive", "SystemRoot", "TEMP", "TMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "windir",
     "LANG", "LC_ALL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
-    "HAMEAU_HOME", "HAMEAU_SOCKET",
   ],
   claude: ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"],
   codex: ["CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL"],
@@ -146,9 +147,18 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
   return { env, kept: Object.keys(env).filter((k) => !(k in set)).sort() };
 }
 
-/** The environment of a mission's session: the kept names, and HAMEAU_AGENT_ID (mission:<token>). */
-export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, _socket: string): Record<string, string> {
-  return sessionEnv(from, provider, { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` }).env;
+/**
+ * What the launcher sets in a mission's session: HAMEAU_AGENT_ID (mission:<token>) tells the hamlet whose
+ * session it is; HAMEAU_SOCKET, this daemon's own local transport, lets the person's hooks reach it whatever
+ * its data folder. Nothing else of Hameau: its proofs for actions never come from this environment.
+ */
+export function missionSet(token: string, socket: string): Record<string, string> {
+  return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket };
+}
+
+/** The environment of a mission's session, as the launcher builds it. */
+export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, socket: string): Record<string, string> {
+  return sessionEnv(from, provider, missionSet(token, socket)).env;
 }
 
 // --- What the launcher reads and runs --------------------------------------------------------------------
@@ -165,6 +175,8 @@ export interface LaunchDeps {
   env: NodeJS.ProcessEnv;
   /** Hameau's private folder: the empty hooks folder. */
   dataDir: string;
+  /** This daemon's local transport (socket, or the file that holds the pipe's address), for the session's hooks. */
+  socket: string;
   /**
    * Where the missions' worktrees go: outside every repository and outside Hameau's data folder (an
    * uninstall removes that one; the person's work in a worktree must survive it). The launcher's choice.
@@ -330,7 +342,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
 
   // The environment: explicit. HAMEAU_AGENT_ID tells the hamlet this session is a mission's.
   const token = missionSessionToken(h.link.id, h.mission);
-  const set = { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` };
+  const set = missionSet(token, d.socket);
   const { env, kept } = sessionEnv(d.env, h.provider, set);
   const configDir = toolConfigDir(h.provider, d.home, d.env);
   const allowRules = userAllowRules(h.provider, configDir);
@@ -449,7 +461,7 @@ export class WindowsMissionLauncher implements MissionLauncher {
 /** The missions' worktrees: `~/hameau-missions/<KEY>-<8 hex>`. */
 export const worktreesFolder = (home = os.homedir()) => path.join(home, "hameau-missions");
 
-export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => Promise<string | null>; open: LaunchDeps["open"] }): LaunchDeps {
+export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => Promise<string | null>; open: LaunchDeps["open"] }): LaunchDeps {
   const env = process.env;
   const home = os.homedir();
   return {
@@ -457,6 +469,7 @@ export function nodeLaunchDeps(o: { dataDir: string; lang: () => Lang; sessions:
     home,
     env,
     dataDir: o.dataDir,
+    socket: o.socket,
     worktreesDir: worktreesFolder(home),
     lang: o.lang,
     gitExe: () => gitCandidates(env, home).find((p) => isFile(p)) ?? null,

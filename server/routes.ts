@@ -7,7 +7,8 @@
 // - "open": anyone on the loopback (the interface's files, a health check that says nothing, the
 //   code exchange). Must match the gate's isOpenRoute, or the gate would ask for a proof anyway.
 // - "socket": the request came on the Unix socket (0600 in a 0700 folder: this user).
-// - "token": `x-hameau-token` over TCP (a user's own scripts).
+// - "token": `x-hameau-token` over TCP (a user's own scripts). Whatever reads the token file has it: what reads
+//   only, and the harmless actions (server/action-proofs.ts says which action takes which proof).
 // - "session": `x-hameau-session` over TCP (the browser, after `hameau open`).
 
 import type http from "node:http";
@@ -18,6 +19,7 @@ import { declare, forget } from "./declare.ts";
 import { ingestHook } from "./sources/hooks.ts";
 import { serveStatic } from "./static.ts";
 import { agentWith } from "./actions.ts";
+import { actionProofs } from "./action-proofs.ts";
 import { BadRequest, bounded, decodePath, json, one, str } from "./http.ts";
 import type { LocalAuth, Gate } from "./auth.ts";
 import type { EventStreams } from "./sse.ts";
@@ -78,8 +80,8 @@ export interface Route {
 
 const OPEN: Proof[] = ["open"];
 const ANY: Proof[] = ["socket", "token", "session"];
-/** Our own tools (and a user's script with the token): never a browser session. */
-const TOOLS: Proof[] = ["socket", "token"];
+/** Our own tools, over the socket: never a browser session, never the token (it would hand out a session). */
+const TOOLS: Proof[] = ["socket"];
 
 export const HOST = "127.0.0.1";
 
@@ -92,8 +94,8 @@ export const ROUTES: Route[] = [
   { method: ["GET", "HEAD"], path: "/api/health", proof: OPEN, handle: health },
   // Browser: trade a one-time code for a session (7 days, dies with the token).
   { method: ["POST"], path: "/api/session", proof: OPEN, body: { type: "json", limit: 4 * 1024 }, handle: session },
-  // `hameau open`, `npm run open` and the desktop app, over the socket (or a user's script with the
-  // token): a one-time code for the address the browser opens. Never with a browser session.
+  // `hameau open`, `npm run open` and the desktop app, over the socket: a one-time code for the address
+  // the browser opens. Never with a browser session, nor with the token alone.
   { method: ["POST"], path: "/api/open", proof: TOOLS, handle: open },
   { method: ["GET"], path: "/api/events", proof: ANY, handle: ({ app, req, res }) => app.streams.open(req, res, app.live.state) },
   { method: ["GET"], path: "/api/status", proof: ANY, handle: status },
@@ -236,7 +238,11 @@ async function uploaded({ res, m }: RouteContext) {
   return res.end(file.data);
 }
 
-async function action({ app, res, body }: RouteContext) {
+async function action({ app, res, body, verdict }: RouteContext) {
+  // Each action says which proofs it takes (server/action-proofs.ts): the token never starts or steers a session.
+  if (!actionProofs(body!.action).includes(verdict.auth as Proof)) {
+    return json(res, 403, { error: "action réservée au Bureau ou au socket du service : le jeton local ne suffit pas", code: "forbiddenProof" });
+  }
   const result = await app.act(body!);
   app.live.schedule();
   return json(res, 200, { ok: true, result });

@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { request, startDaemon, until, type Daemon } from "./lib.ts";
+import { bureau, request, startDaemon, until, type Daemon } from "./lib.ts";
 import { TEST_CA, startFakeServer, type FakeServer } from "./fake-server.ts";
 
 const OWNER = "u_conformanceOwner01";
@@ -80,7 +80,10 @@ test("turned on, on the machine: the capabilities fit the strict schema and hold
   assert.equal((wrong.json() as { code: string }).code, "missionsConsent");
   const on = await request(d, "POST", "/api/action", { action: "missions_enable", link: srv.url, consent: consent.result.version });
   assert.equal(on.status, 200, on.text);
-  const ws = await request(d, "POST", "/api/action", { action: "missions_workspace", link: "k1Link", path: folder(), prefixes: ["DEMO"], providers: ["claude", "codex"], francois: true });
+  // The folders: from the Bureau only, never over the socket alone.
+  const viaSocket = await request(d, "POST", "/api/action", { action: "missions_workspace", link: "k1Link", path: folder(), prefixes: ["DEMO"], providers: ["claude", "codex"], francois: true });
+  assert.equal(viaSocket.status, 403, viaSocket.text);
+  const ws = await (await bureau(d))("POST", "/api/action", { action: "missions_workspace", link: "k1Link", path: folder(), prefixes: ["DEMO"], providers: ["claude", "codex"], francois: true });
   assert.equal(ws.status, 200, ws.text);
 
   const sent = await until("capabilities announced", () => srv.received.find((r) => r.path === "/v1/capabilities" && r.body.includes('"workspaces":[{')), 20_000);

@@ -352,6 +352,11 @@ export type Action =
    * (MissionCardPlan.fingerprint). The launcher resolves the plan again and launches only if it is the same.
    */
   | { action: "missions_card_start"; card: string; fingerprint: string }
+  /**
+   * The Bureau says the card is in view (`visible: true`) or not anymore (`false`). Start works only once the
+   * card has been in view for START_DELAY_MS without interruption, counted by the daemon from this signal.
+   */
+  | { action: "missions_card_seen"; card: string; visible: boolean }
   /** The local missions journal (missions.log), newest first; one link's lines when `link` is given. */
   | { action: "missions_journal"; link?: string };
 

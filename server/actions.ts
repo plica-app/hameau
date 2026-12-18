@@ -43,6 +43,8 @@ export interface ActionDeps {
     refuse: (card: string) => boolean;
     /** Start on the Bureau's card, with the fingerprint of the plan it showed (MI-7). */
     start?: (card: string, fingerprint: string) => boolean;
+    /** The Bureau's card is in view, or not anymore: Start counts its wait from this. */
+    seen?: (card: string, visible: boolean) => boolean;
     journal: (link?: string) => MissionJournalEntry[];
     /** A setting changed: a card it concerns closes (`refused revoked`). */
     sync: () => void;
@@ -203,6 +205,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
         scheduleRefresh(0);
         d.costsTick(); // folders narrowed: what they no longer cover is withdrawn
         d.capabilitiesTick?.(); // and a missions folder outside them is no longer offered
+        d.missionsInbox?.sync(); // a card whose folder left them closes
         return { scope };
       } catch (e) {
         throw new BadRequest((e as Error).message, ...codeOf(e));
@@ -232,7 +235,8 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       return { lang };
     }
     // Missions (docs/spec/missions.md): local settings only. The daemon listens on this machine only
-    // (loopback, its socket or pipe, with the local token): no server can reach these.
+    // (loopback, its socket or pipe): no server can reach these. None takes the token alone, and Start, the
+    // folders and the limits take the Bureau's session only (server/action-proofs.ts).
     case "missions_consent":
       // The wording to show before turning missions on, and its version (the `hameau` command).
       return { version: MISSIONS_CONSENT_VERSION, text: MISSIONS_CONSENT };
@@ -290,6 +294,12 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       const done = d.missionsInbox?.start?.(card, fp) ?? false;
       d.live.schedule(0);
       return { started: done };
+    }
+    case "missions_card_seen": {
+      // Only the Bureau sends it (server/action-proofs.ts): the card is on screen, in a page that is visible.
+      const card = str(body.card, "card");
+      if (typeof body.visible !== "boolean") throw new BadRequest("visible must be a boolean");
+      return { seen: d.missionsInbox?.seen?.(card, body.visible) ?? false };
     }
     case "missions_card_refuse": {
       // Refuse on the Bureau's card: nothing starts.

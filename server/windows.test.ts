@@ -82,7 +82,7 @@ function ask(sock: string, method: string, pathname: string, body?: unknown): Pr
   });
 }
 
-test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same token and session after a brutal stop", options, async () => {
+test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same token after a brutal stop, a new session needed", options, async () => {
   const s = await setup();
   const first = await start(s.env);
   assert.equal(first.proc.exitCode, null, first.out());
@@ -107,7 +107,7 @@ test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same to
   const second = await start(s.env);
   assert.equal(second.proc.exitCode, null, second.out());
   assert.equal(s.token(), token);
-  assert.equal((await state()).status, 200, "the browser's session is still valid");
+  assert.equal((await state()).status, 401, "the browser's session ended with the daemon: `hameau open` or the app opens a new one");
   assert.notEqual(readAddress(s.sock)!.pipe, address.pipe);
   assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
 

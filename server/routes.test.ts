@@ -14,6 +14,7 @@ process.env.USERPROFILE = tmp; // what Node reads under Windows instead of HOME
 process.env.HAMEAU_TOKEN_FILE = path.join(tmp, "cfg", "token");
 const { ROUTES } = await import("./routes.ts");
 const { createHandler, findRoute } = await import("./router.ts");
+const { ACTION_PROOFS, actionProofs } = await import("./action-proofs.ts");
 const { LocalAuth, isOpenRoute } = await import("./auth.ts");
 const { EventStreams } = await import("./sse.ts");
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -26,7 +27,7 @@ test("the route table: method, path, proof, body type and size limit, in the ord
   assert.deepEqual(rows, [
     ["GET HEAD", "/api/health", "open", "-"],
     ["POST", "/api/session", "open", `json ${4 * KB}`],
-    ["POST", "/api/open", "socket token", "-"],
+    ["POST", "/api/open", "socket", "-"],
     ["GET", "/api/events", "socket token session", "-"],
     ["GET", "/api/status", "socket token session", "-"],
     ["GET", "/api/state", "socket token session", "-"],
@@ -81,13 +82,55 @@ test("the router: a browser session never mints an open code; a route's body typ
     const viaSession = await call("POST", "/api/open", { "x-hameau-session": s });
     assert.equal(viaSession.status, 401);
     assert.equal(viaSession.json.code, "unauthorized");
-    assert.equal((await call("POST", "/api/open", { "x-hameau-token": auth.current() })).status, 200);
+    assert.equal((await call("POST", "/api/open", { "x-hameau-token": auth.current() })).status, 401, "the token alone never opens the Bureau");
     const typed = await call("POST", "/api/action", { "x-hameau-session": s, "content-type": "text/plain" }, "{}");
     assert.equal(typed.status, 415);
     assert.equal(acted, 0, "refused before the action runs");
     assert.equal((await call("POST", "/api/action", { "x-hameau-session": s, "content-type": "application/json" }, "{}")).status, 200);
     assert.equal(acted, 1);
     assert.equal((await call("PUT", "/api/state", { "x-hameau-session": s })).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test("each action's proofs: the token never starts or steers a session, nor touches the missions; Start, folders and limits take the Bureau's session only", async () => {
+  const auth = new LocalAuth(process.env.HAMEAU_TOKEN_FILE!, () => {});
+  const acted: string[] = [];
+  const app = {
+    auth,
+    port: 0,
+    host: {} as never,
+    live: { state: { agents: [] }, schedule: () => {} } as never,
+    streams: new EventStreams(),
+    act: async (b: Record<string, unknown>) => void acted.push(String(b.action)),
+  };
+  const server = http.createServer(createHandler(app as never, { socket: false, ipv6: () => false }));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as net.AddressInfo).port;
+  app.port = port;
+  const post = async (headers: Record<string, string>, action: string) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/action`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ action }) });
+    return { status: res.status, code: ((await res.json()) as { code?: string }).code };
+  };
+  try {
+    const harmless = ["focus", "set_name", "mark_seen", "set_brand", "set_lang", "village_rename", "village_logout"];
+    const bureau = ["missions_card_start", "missions_card_seen", "missions_workspace", "missions_limits"];
+    assert.deepEqual(Object.keys(ACTION_PROOFS).filter((a) => ACTION_PROOFS[a as keyof typeof ACTION_PROOFS].includes("token")).sort(), [...harmless].sort());
+    assert.deepEqual(Object.keys(ACTION_PROOFS).filter((a) => !ACTION_PROOFS[a as keyof typeof ACTION_PROOFS].includes("socket")).sort(), [...bureau].sort());
+    for (const a of Object.keys(ACTION_PROOFS)) assert.ok(ACTION_PROOFS[a as keyof typeof ACTION_PROOFS].includes("session"), `${a}: the Bureau may do it`);
+    const t = { "x-hameau-token": auth.current() };
+    const s = { "x-hameau-session": auth.issueSession() };
+    for (const a of Object.keys(ACTION_PROOFS)) {
+      acted.length = 0;
+      const viaToken = await post(t, a);
+      if (harmless.includes(a)) assert.equal(viaToken.status, 200, a);
+      else assert.deepEqual([viaToken.status, viaToken.code, acted.length], [403, "forbiddenProof", 0], `${a} refused with the token, before it runs`);
+      assert.equal((await post(s, a)).status, 200, `${a} with a session`);
+    }
+    // An action this table doesn't know yet: never with the token.
+    assert.equal((await post(t, "some_future_action")).status, 403);
+    assert.deepEqual(actionProofs("some_future_action"), ["socket", "session"]);
   } finally {
     server.close();
   }

@@ -470,6 +470,26 @@
       "properties": {
         "action": {
           "type": "string",
+          "const": "missions_card_seen"
+        },
+        "card": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "card",
+        "visible"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
           "const": "missions_journal"
         },
         "link": {

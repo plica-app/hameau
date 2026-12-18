@@ -4,8 +4,9 @@
 // after validation. Every text is plain text, never markdown or HTML.
 //
 // Refuse is the default (Enter and Escape refuse). Start (MI-7) shows only with the plan the launcher
-// resolved, works only after the card has been visible for 2 seconds, and only with a pointer click
-// (a click produced by the keyboard is ignored). It sends the plan's fingerprint: the launcher launches
+// resolved, works only after the card has been in view for 2 seconds without interruption (the page
+// visible; counted from the moment it is, here and by the daemon, which this card tells), and only with a
+// pointer click (a click produced by the keyboard is ignored). It sends the plan's fingerprint: the launcher launches
 // only if the plan, resolved again, is the same. With Francois, the card is in Francois: the Bureau
 // shows a line and no button.
 
@@ -24,25 +25,42 @@ function left(ms: number): string {
 /** How long the card must have been visible before Start works (spec, "The card"). */
 export const START_DELAY_MS = 2000;
 
+/** Whether the page is on screen now (another tab, a minimised window: no). */
+const pageVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
+
 export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: string, kind?: "info" | "error") => void }) {
   const [now, setNow] = useState(Date.now());
-  const [shownAt, setShownAt] = useState(Date.now());
+  /** Since when the card is in view without interruption (null: not in view). */
+  const [shownAt, setShownAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const refuseRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+  const plan = card.startable ? card.plan : undefined;
   useEffect(() => {
     refuseRef.current?.focus();
-    setShownAt(Date.now());
   }, [card.id, card.plan?.fingerprint]);
-  const plan = card.startable ? card.plan : undefined;
-  const waitMs = Math.max(0, shownAt + START_DELAY_MS - now);
+  useEffect(() => {
+    // The daemon counts the wait from what the card tells it: in view, or not anymore.
+    const tell = (visible: boolean) => {
+      if (plan) void postAction({ action: "missions_card_seen", card: card.id, visible }).catch(() => {});
+    };
+    const follow = () => {
+      const visible = pageVisible();
+      setShownAt(visible ? Date.now() : null);
+      tell(visible);
+    };
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => document.removeEventListener("visibilitychange", follow);
+  }, [card.id, plan?.fingerprint]);
+  const waitMs = shownAt === null ? START_DELAY_MS : Math.max(0, shownAt + START_DELAY_MS - now);
 
   const start = async (e: React.MouseEvent) => {
     // A pointer click only: Enter or Space on the button produce a click with no pointer (detail 0).
-    if (busy || !plan || e.detail === 0 || Date.now() - shownAt < START_DELAY_MS) return;
+    if (busy || !plan || e.detail === 0 || shownAt === null || Date.now() - shownAt < START_DELAY_MS) return;
     setBusy(true);
     try {
       const r = (await postAction({ action: "missions_card_start", card: card.id, fingerprint: plan.fingerprint })) as { started?: boolean };
@@ -128,7 +146,10 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
         )}
       </dl>
       {card.francois ? (
-        <p className="setup-note">{t("missionCard.inFrancois")}</p>
+        <>
+          <p className="setup-note">{t("missionCard.inFrancois")}</p>
+          {card.provider === "codex" && <p className="setup-note">{t("missionCard.codexTrust")}</p>}
+        </>
       ) : (
         <>
           {plan ? (
@@ -143,6 +164,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
               </li>
               <li>{t("missionCard.gitFilters")}</li>
               {plan.networkOpen && <li>{t("missionCard.network")}</li>}
+              {card.provider === "codex" && <li>{t("missionCard.codexTrust")}</li>}
               <li>{t("missionCard.ticketText")}</li>
             </ul>
           ) : (

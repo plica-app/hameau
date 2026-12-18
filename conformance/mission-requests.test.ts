@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { request, startDaemon, until, type Daemon } from "./lib.ts";
+import { bureau, request, startDaemon, until, type Daemon } from "./lib.ts";
 import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import { TEST_CA, startFakeServer, type FakeServer } from "./fake-server.ts";
 
@@ -33,7 +33,8 @@ const req = (o: Record<string, unknown> = {}) => ({ id: mid(), workspace, ticket
 type MState = { card?: { id: string; ticket: string } | null; links: { id: string; on: boolean; alert: string | null }[] };
 const missions = async () => ((await request(d, "GET", "/api/state")).json() as { missions: MState }).missions;
 const act = async (body: Record<string, unknown>) => {
-  const r = await request(d, "POST", "/api/action", body);
+  // Start, the folders and the limits: the Bureau's session only (server/action-proofs.ts).
+  const r = ["missions_workspace", "missions_limits", "missions_card_start", "missions_card_seen"].includes(String(body.action)) ? await (await bureau(d))("POST", "/api/action", body) : await request(d, "POST", "/api/action", body);
   assert.equal(r.status, 200, r.text);
   return (r.json() as { result: Record<string, unknown> }).result;
 };

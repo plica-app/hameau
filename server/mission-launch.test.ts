@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
+import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
 import { GIT_NEUTRAL_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
@@ -56,6 +57,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     home,
     env: o.env ?? { PATH: "C:\\Windows", SystemRoot: "C:\\Windows", USERPROFILE: home, LOCALAPPDATA: path.win32.join(home, "AppData", "Local"), SECRET_THING: "nope", GROK_FOLDER_TRUST: "0" },
     dataDir,
+    socket: path.join(dataDir, "hameau.sock"),
     worktreesDir: path.join(home, "hameau-missions"),
     lang: () => "fr",
     gitExe: () => git,
@@ -104,26 +106,12 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode,
   assert.equal(r.spec.cwd, r.plan.worktree);
 });
 
-test("Codex × Windows: the exact argv (codex-v1: both folders untrusted in Codex's key form, read-only, on-request)", async () => {
+test("Codex without Francois: unsupported under Windows too, before any git call (its profile stays proved, not launched)", async () => {
   const m = fakeMachine();
-  const r = await resolvePlan(handoff("codex", m.folder), m.d);
-  assert.ok(r.ok);
-  const wt = r.plan.worktree;
-  assert.match(wt, /[\\/]hameau-missions[\\/]DEMO-137-[0-9a-f]{8}$/);
-  const key = (p: string) => path.win32.normalize(p).replace(/^([a-z]):/, (_, x: string) => `${x.toUpperCase()}:`);
-  assert.deepEqual(r.plan.argv, [
-    m.codex,
-    "-c",
-    `projects={ '${key(wt)}' = { trust_level = "untrusted" }, '${key(m.folder)}' = { trust_level = "untrusted" } }`,
-    "--sandbox",
-    "read-only",
-    "--ask-for-approval",
-    "on-request",
-    "Ticket DEMO-137. Commence par lire le ticket et proposer un plan.",
-  ]);
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "codex-v1"]);
-  assert.equal(r.card.networkOpen, true, "the card says the network is not blocked (Codex, Windows)");
-  assert.equal(r.card.mode, "read-only");
+  assert.deepEqual(await resolvePlan(handoff("codex", m.folder), m.d), { ok: false, code: "unsupported" });
+  assert.equal(m.calls.length, 0);
+  assert.equal(launchSupported("codex", "win32"), false);
+  assert.equal(launchSupported("claude", "win32"), true);
 });
 
 test("excluded cells: Grok anywhere, every tool off Windows → unsupported, before any git call", async () => {
@@ -180,11 +168,11 @@ test("the folder must be the main working tree's root: a subfolder or a linked w
   fs.mkdirSync(path.join(m.root, "outer", ".git"), { recursive: true });
   m.state.top = path.join(m.root, "outer"); // the workspace is a subfolder of another repository's work tree
   m.state.common = path.join(m.root, "outer", ".git");
-  assert.deepEqual(await resolvePlan(handoff("codex", m.folder), m.d), { ok: false, code: "folder" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "folder" });
   m.state.top = m.folder; // a linked worktree: its common git folder is another repository's
-  assert.deepEqual(await resolvePlan(handoff("codex", m.folder), m.d), { ok: false, code: "folder" });
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "folder" });
   m.state.common = path.join(m.folder, ".git");
-  assert.ok((await resolvePlan(handoff("codex", m.folder), m.d)).ok);
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok);
 });
 
 test("a missing folder → folder; the cap of sessions of remote origin → busy", async () => {
@@ -196,8 +184,9 @@ test("a missing folder → folder; the cap of sessions of remote origin → busy
 
 // --- The environment ---------------------------------------------------------------------------------------
 
-test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID set, GROK_FOLDER_TRUST removed", async () => {
+test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID and HAMEAU_SOCKET set, GROK_FOLDER_TRUST and Hameau's data folder removed", async () => {
   const m = fakeMachine();
+  m.d.env = { ...m.d.env, HAMEAU_HOME: "C:\\elsewhere\\hameau", HAMEAU_SOCKET: "C:\\elsewhere\\other.sock", HAMEAU_TOKEN_FILE: "C:\\t" };
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.equal(r.spec.env.SECRET_THING, undefined, "an unknown variable of the service is not inherited");
@@ -206,7 +195,10 @@ test("the session's environment is explicit: kept names only, HAMEAU_AGENT_ID se
   assert.equal(r.spec.env.PATH, "C:\\Windows");
   for (const k of Object.keys(GIT_NEUTRAL_ENV)) assert.equal(r.spec.env[k], undefined, "git's own variables are for the launcher's git calls only");
   assert.deepEqual(r.plan.env.removed, ["GROK_FOLDER_TRUST"]);
-  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID"]);
+  assert.deepEqual(Object.keys(r.plan.env.set), ["HAMEAU_AGENT_ID", "HAMEAU_SOCKET"]);
+  assert.equal(r.spec.env.HAMEAU_SOCKET, m.d.socket, "the daemon's own transport, for the person's hooks; not the service's variable");
+  assert.equal(r.spec.env.HAMEAU_HOME, undefined, "Hameau's data folder is not given to the session");
+  assert.equal(r.spec.env.HAMEAU_TOKEN_FILE, undefined);
 });
 
 test("sessionEnv: names matched without case, as Windows does; the tool's own variables only for that tool", async () => {
@@ -276,7 +268,7 @@ test("start: accepted, then the worktree from the commit shown, then the console
 test("start after a change (a branch appeared, HEAD moved, another fingerprint): failed changed, nothing created", async () => {
   for (const change of ["branch", "head", "fingerprint"] as const) {
     const m = fakeMachine();
-    const h = handoff("codex", m.folder);
+    const h = handoff("claude", m.folder);
     const r = await resolvePlan(h, m.d);
     assert.ok(r.ok);
     if (change === "branch") m.state.branchExists = true;

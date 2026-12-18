@@ -394,6 +394,7 @@ test("a status decided long after receipt (finished) is still posted once, not r
   const t = setup({ launcher, statusAnswer: () => answer });
   const r = req();
   await t.list(r);
+  t.inbox.seen(t.inbox.state().card!.id, true);
   t.clock.now += 2_000;
   assert.ok(t.inbox.confirm(t.inbox.state().card!.id, "f".repeat(64)));
   await new Promise((res) => setTimeout(res, 0));
@@ -422,9 +423,16 @@ test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerpr
   const card = t.inbox.state().card!;
   assert.equal(card.startable, true);
   assert.equal(card.plan?.fingerprint, "1".repeat(64));
-  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "within 2 s of the card coming up: refused, whoever calls");
+  t.clock.now += 5_000;
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "never said to be in view: refused, however long it has been up");
+  assert.ok(t.inbox.seen(card.id, true));
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "within 2 s of being in view: refused, whoever calls");
+  t.clock.now += 1_500;
+  assert.ok(t.inbox.seen(card.id, false), "out of view (another tab, the window hidden)");
+  assert.ok(t.inbox.seen(card.id, true));
   t.clock.now += 1_999;
-  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false);
+  assert.equal(t.inbox.confirm(card.id, "1".repeat(64)), false, "the wait started over when it came back in view");
+  assert.equal(t.inbox.seen("another-card", true), false);
   t.clock.now += 1;
   assert.equal(t.inbox.confirm(card.id, "2".repeat(64)), false, "another fingerprint: refused, the card stays");
   assert.ok(t.inbox.state().card);
@@ -465,6 +473,7 @@ test("MI-7: after a restart, a session started here still running sends nothing;
   const a = setup({ dir, launcher });
   const r = req();
   await a.list(r);
+  a.inbox.seen(a.inbox.state().card!.id, true);
   a.clock.now += 2_000;
   assert.ok(a.inbox.confirm(a.inbox.state().card!.id, "f".repeat(64)));
   await new Promise((res) => setTimeout(res, 0));
@@ -481,4 +490,53 @@ test("MI-7: after a restart, a session started here still running sends nothing;
   await b.inbox.tick();
   await b.inbox.flush();
   assert.deepEqual(b.statusOf(r.id), ["finished"]);
+});
+
+test("a card open when a setting changes is checked again: a prefix, a tool, the folder or Francois no longer accepted close it `revoked`", async () => {
+  const changes: [string, (t: ReturnType<typeof setup>) => void][] = [
+    ["prefix removed", (t) => ((t.link.missions as LinkMissions).workspaces[0]!.prefixes = ["OTHER"])],
+    ["tool removed from the folder", (t) => ((t.link.missions as LinkMissions).workspaces[0]!.providers = ["codex"])],
+    ["folder out of the link's folders", (t) => (t.link.scope = { include: [path.join(t.dir, "elsewhere")], exclude: [] })],
+    ["folder moved", (t) => ((t.link.missions as LinkMissions).workspaces[0]!.path = path.join(t.dir, "moved"))],
+    ["tool uninstalled", (t) => (t.deps.tools = () => ({ ...tools, claude: { installed: false, version: null } }) as never)],
+  ];
+  for (const [what, change] of changes) {
+    const t = setup({ launcher: { prepare: async () => ({ ok: true, card: cardPlan() }), start: async () => {} } });
+    const r = req();
+    await t.list(r);
+    assert.ok(t.inbox.state().card, what);
+    t.inbox.sync();
+    assert.ok(t.inbox.state().card, `${what}: nothing changed yet, the card stays`);
+    change(t);
+    t.inbox.sync();
+    await t.inbox.flush();
+    assert.equal(t.inbox.state().card, null, what);
+    assert.deepEqual(t.statusOf(r.id).slice(-1), ["refused:revoked"], what);
+  }
+  // With Francois: the folder no longer allows it.
+  const f = setup();
+  await f.list(req({ francois: true }));
+  assert.ok(f.inbox.state().card?.francois);
+  (f.link.missions as LinkMissions).workspaces[0]!.francois = false;
+  f.inbox.sync();
+  assert.equal(f.inbox.state().card, null);
+  assert.equal(f.cancels.length, 1, "the offer is cancelled in Francois");
+});
+
+test("requests are asked for only while the link's last /v1/me says it serves missions, for the pinned owner", async () => {
+  let me: { missions: boolean; owner: string | null } | null = null;
+  const t = setup();
+  t.deps.me = () => me;
+  const gets = () => t.inits.filter((i) => i.method === "GET").length;
+  await t.inbox.tick();
+  assert.equal(gets(), 0, "no answer from /v1/me (unknown, expired): nothing asked");
+  me = { missions: false, owner: OWNER };
+  await t.inbox.tick();
+  assert.equal(gets(), 0, "the server no longer serves missions");
+  me = { missions: true, owner: "u_someoneElse000000" };
+  await t.inbox.tick();
+  assert.equal(gets(), 0, "another owner than the one pinned");
+  me = { missions: true, owner: OWNER };
+  await t.inbox.tick();
+  assert.equal(gets(), 1);
 });

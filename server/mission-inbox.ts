@@ -29,7 +29,7 @@ import {
   type MissionStatus,
   type MissionStatusBody,
 } from "../shared/protocol.ts";
-import { tildePath } from "../shared/scope.ts";
+import { pathKey, tildePath } from "../shared/scope.ts";
 import { lockLink, missionsOf, missionsOn, missionsUrlOk, readMachine, workspaceInLinkScope, type LocalWorkspace, type MachineMissions } from "./mission-links.ts";
 import type { MissionJournal } from "./mission-journal.ts";
 import { idOf, parseMissionsResponse, readCapped, ticketPrefix, validateMission } from "./mission-request.ts";
@@ -43,8 +43,9 @@ export const POLL_WAITS = { ok: MISSION_LIMITS.pollIntervalMs, response: 5 * 60_
 /** Retries of a status post (spec, POST /v1/missions/{id}/status). */
 export const STATUS_RETRIES = [20_000, 60_000, 5 * 60_000] as const;
 /**
- * Start works only once the card has been up this long (spec, "The card"). The Bureau also waits before
- * enabling its button; this holds it for any other caller of the local API.
+ * Start works only once the card has been in view this long without interruption (spec, "The card"), counted
+ * here from the Bureau's own signal (`missions_card_seen`), not from when the card came up. The Bureau also
+ * waits before enabling its button; this holds it for any other caller of the local API.
  */
 export const START_DELAY_MS = 2_000;
 /** Invalid requests (invalid, requester, replay) on one link in 24 hours before lockout. Not settable. */
@@ -72,6 +73,12 @@ export interface InboxDeps {
   changed?: () => void;
   /** Lock a link out (default: server/mission-links.ts). */
   lock?: (linkId: string) => void;
+  /**
+   * What the link's last /v1/me said about missions (server/account.ts, missionsMeFor). A link is asked for
+   * requests only while that answer says it serves them, with the owner pinned when missions were turned on.
+   * Absent (tests): not checked.
+   */
+  me?: (linkId: string) => { missions: boolean; owner: string | null } | null;
 }
 
 interface Active {
@@ -81,6 +88,8 @@ interface Active {
   offer?: string;
   /** When this card came up (the daemon's clock). */
   openedAt: number;
+  /** Since when the Bureau says it is in view without interruption (null: not in view). */
+  seenAt: number | null;
   timer?: NodeJS.Timeout;
 }
 
@@ -148,12 +157,19 @@ export class MissionInbox {
     const now = this.now();
     const jobs: Promise<unknown>[] = [];
     for (const link of this.d.links()) {
-      if (!missionsOn(link, this.machine()) || this.polling.has(link.id)) continue;
+      if (!missionsOn(link, this.machine()) || this.polling.has(link.id) || !this.meAllows(link)) continue;
       if ((this.nextPoll.get(link.id) ?? 0) > now) continue;
       jobs.push(this.poll(link));
     }
     jobs.push(this.flush());
     await Promise.all(jobs);
+  }
+
+  /** The link's last /v1/me still says it serves missions, for the owner pinned on the link. */
+  private meAllows(link: CloudLink): boolean {
+    if (!this.d.me) return true;
+    const me = this.d.me(link.id);
+    return !!me && me.missions && !!me.owner && me.owner === missionsOf(link).owner;
   }
 
   /** The local journal, newest first (the Bureau's view). */
@@ -377,7 +393,7 @@ export class MissionInbox {
       startable: offer === undefined && !!this.d.launcher && !!plan,
       ...(plan ? { plan } : {}),
     };
-    const a: Active = { card, handoff: h, openedAt: this.now(), ...(offer ? { offer } : {}) };
+    const a: Active = { card, handoff: h, openedAt: this.now(), seenAt: null, ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
     a.timer.unref();
     this.active = a;
@@ -418,6 +434,18 @@ export class MissionInbox {
   }
 
   /**
+   * The Bureau says the card is in view, or not anymore. In view again after a gap: the wait starts over.
+   * Returns whether it is this card.
+   */
+  seen(cardId: string, visible: boolean): boolean {
+    const a = this.active;
+    if (!a || a.card.id !== cardId || a.offer) return false;
+    if (!visible) a.seenAt = null;
+    else if (a.seenAt === null) a.seenAt = this.now();
+    return true;
+  }
+
+  /**
    * Start clicked on the Bureau's card (MI-7), with the fingerprint of the plan that card showed. Refused
    * after expiry, even by a millisecond, and for any other fingerprint (a card the Bureau showed before it
    * changed). Returns whether the launcher was handed the mission.
@@ -425,11 +453,12 @@ export class MissionInbox {
   confirm(cardId: string, fp: string): boolean {
     const a = this.active;
     if (!a || a.card.id !== cardId || a.offer || !this.d.launcher || !a.card.plan || a.card.plan.fingerprint !== fp) return false;
-    if (this.now() - a.openedAt < START_DELAY_MS) return false; // the card stays: Start again, a moment later
     if (this.expired(a.handoff)) {
       this.expire(cardId);
       return false;
     }
+    // Not in view, or not long enough: the card stays (Start again, a moment later).
+    if (a.seenAt === null || this.now() - a.seenAt < START_DELAY_MS) return false;
     this.close();
     const { link, mission } = a.handoff;
     void this.d.launcher
@@ -538,10 +567,23 @@ export class MissionInbox {
       return;
     }
     const ws = missionsOf(link).workspaces.find((w) => w.id === a.handoff.workspace.id);
-    if (missionsOn(link, this.machine()) && ws) return;
+    if (missionsOn(link, this.machine()) && ws && this.stillAccepted(link, ws, a)) return;
     this.close();
     if (a.offer) void this.d.francois.cancel(a.offer).catch(() => {});
     this.advance(link.id, a.handoff.mission, "refused", "revoked");
+  }
+
+  /**
+   * The card's request, checked again against the settings as they are now: the same folder, still inside the
+   * link's folders, its ticket prefix and tool still accepted there, the tool still installed, Francois still
+   * allowed for an offer. Any change closes the card (`refused revoked`): a new request gets a new card.
+   */
+  private stillAccepted(link: CloudLink, ws: LocalWorkspace, a: Active): boolean {
+    const h = a.handoff;
+    if (pathKey(ws.path) !== pathKey(h.workspace.path) || !workspaceInLinkScope(ws.path, link, this.home)) return false;
+    if (!ws.prefixes.includes(ticketPrefix(h.ticket)) || !ws.providers.includes(h.provider)) return false;
+    if (this.d.tools()[h.provider]?.installed !== true) return false;
+    return a.offer ? ws.francois : true;
   }
 
   /** The server refused the link's token: its card closes, nothing more is sent there. */

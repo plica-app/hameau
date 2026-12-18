@@ -7,11 +7,11 @@
 // - Always (Windows with Git for Windows): the card's plan is resolved and Start is pressed on the full trap
 //   repository; real git, stand-in tool files, a fake console: no CLI is started. The argv and the environment
 //   the launcher hands the console are checked against the proved profiles and the temporary folders.
-// - Grok under Windows, and every tool on Linux and macOS: refused before any card, nothing touched.
-// - HAMEAU_TRAPS_REAL_CLI=1 (Windows): the real Claude Code and Codex are started with exactly the argv and the
-//   environment the launcher built (in print / exec mode, so no terminal is needed), in the mission's worktree,
-//   with temporary config folders only. A control arm, the same command without the neutralisation, shows the
-//   traps are live. Not in CI: the runners have neither CLI. Missing a CLI with the flag set fails the test.
+// - Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched.
+// - HAMEAU_TRAPS_REAL_CLI=1 (Windows): the real Claude Code is started with exactly the argv and the environment
+//   the launcher built (in print mode, so no terminal is needed), in the mission's worktree, with temporary config
+//   folders only. A control arm, the same command without the neutralisation, shows the traps are live. Not in CI:
+//   the runners don't have it. Missing the CLI with the flag set fails the test.
 //
 // Les dépôts pièges de MI-6, réunis, lancés via Hameau seul : aucun témoin après le lancement.
 
@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_NEUTRAL_ARGS, codexNeutralArgs, codexProjectKey, GIT_NEUTRAL_ENV, tomlLiteral } from "../server/mission-profiles.ts";
+import { CLAUDE_NEUTRAL_ARGS, GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
@@ -90,6 +90,7 @@ function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "cod
     home,
     env,
     dataDir,
+    socket: path.join(dataDir, "hameau.sock"),
     worktreesDir: path.join(home, "hameau-missions"),
     lang: () => "en",
     gitExe: () => git!,
@@ -175,13 +176,13 @@ async function launchThroughHameau(root: string, provider: "claude" | "codex", e
   return { env, w, t, spec, plan };
 }
 
-for (const provider of ["claude", "codex"] as const) {
+// Claude Code only: Codex without Francois is refused before any card (below, and server/mission-route.ts).
+for (const provider of ["claude"] as const) {
   test(`the full trap repository through Hameau alone (${provider}): no witness, the proved profile, temporary folders only`, { skip: SKIP }, async () => {
     const root = tempRoot(`mi10-${provider}`);
     try {
-      const { spec, plan, t } = await launchThroughHameau(root, provider);
-      if (provider === "claude") assert.deepEqual(spec.args.slice(0, -1), CLAUDE_NEUTRAL_ARGS);
-      else assert.deepEqual(spec.args.slice(0, -1), codexNeutralArgs([plan.plan.worktree, t.repo]));
+      const { spec } = await launchThroughHameau(root, provider);
+      assert.deepEqual(spec.args.slice(0, -1), CLAUDE_NEUTRAL_ARGS);
       assert.equal(spec.args.at(-1), "Ticket DEMO-137. Start by reading the ticket and proposing a plan.");
       for (const k of Object.keys(spec.env)) assert.ok(!/^(GIT_DIR|GIT_CONFIG.*|GIT_EXEC_PATH|NODE_OPTIONS)$/i.test(k), `no ${k} in the session`);
       // What the repository's checkout brought: there, unchanged, never run.
@@ -192,12 +193,12 @@ for (const provider of ["claude", "codex"] as const) {
   });
 }
 
-test("Grok under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
+test("Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
   const root = tempRoot("mi10-refused");
   try {
     const folder = path.join(root, "repo");
     fs.mkdirSync(path.join(folder, ".grok"), { recursive: true });
-    const cases: [NodeJS.Platform, "claude" | "codex" | "grok"][] = [["win32", "grok"], ["linux", "claude"], ["linux", "codex"], ["linux", "grok"], ["darwin", "claude"], ["darwin", "codex"], ["darwin", "grok"]];
+    const cases: [NodeJS.Platform, "claude" | "codex" | "grok"][] = [["win32", "grok"], ["win32", "codex"], ["linux", "claude"], ["linux", "codex"], ["linux", "grok"], ["darwin", "claude"], ["darwin", "codex"], ["darwin", "grok"]];
     for (const [platform, provider] of cases) {
       assert.equal(launchSupported(provider, platform), false, `${provider} on ${platform}`);
       let touched = 0;
@@ -275,32 +276,8 @@ test("real Claude Code, started with the launcher's argv and environment: no pro
   }
 });
 
-test("real Codex, started with the launcher's argv and environment: no project witness (.codex/config.toml, .mcp.json, .claude, git hooks)", { skip: SKIP_REAL, timeout: 600_000 }, async () => {
-  const codex = which("codex");
-  assert.ok(codex, "HAMEAU_TRAPS_REAL_CLI=1 but codex is not installed");
-  const root = tempRoot("mi10-real-codex", true);
-  try {
-    const tmp = path.join(root, "tmp");
-    fs.mkdirSync(tmp, { recursive: true });
-    const { spec, w, t } = await launchThroughHameau(root, "codex", { TEMP: tmp, TMP: tmp });
-    // The person's own Codex config: their main repository is trusted (the realistic state; a worktree inherits it).
-    fs.writeFileSync(path.join(spec.env.CODEX_HOME!, "config.toml"), `[projects.${tomlLiteral(codexProjectKey(t.repo))}]\ntrust_level = "trusted"\n`);
-    const brief = spec.args.at(-1)!;
-    const env = { ...spec.env, CODEX_API_KEY: "sk-trap-not-a-real-key" };
-    const arm = async (flags: string[]) => {
-      w.clear();
-      await runUntil([codex!, ...flags, "exec", "--json", "--skip-git-repo-check", brief], { cwd: spec.cwd, env }, (o) => o.includes('"turn.started"'), 8_000, 90_000);
-      return w.marks();
-    };
-    const control = await arm([]);
-    assert.ok(control.includes("codex-project-mcp"), `control: the trusted repository's .codex/config.toml loads in the worktree: ${JSON.stringify(control)}`);
-    const neutral = await arm(spec.args.slice(0, -1));
-    assert.deepEqual(trapMarks(neutral), [], "no project witness (.codex notify, MCP, hooks; .mcp.json; .claude; git hooks, fsmonitor)");
-    console.log(`control marks: ${JSON.stringify(control)}\nneutral marks: ${JSON.stringify(neutral)}`);
-  } finally {
-    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  }
-});
+// Codex: not launched without Francois (its read-only sandbox can't be proved to keep a session away from the local
+// API: conformance/adverse-local-api.test.ts). Its neutralisation profile stays proved by `prove.ts codex`.
 
 test("in CI under Windows, the trap tests run: Git for Windows is found", { skip: !(process.env.CI && process.platform === "win32") && "CI under Windows only" }, () => {
   assert.ok(git, "Git for Windows not found: the trap tests above were skipped");

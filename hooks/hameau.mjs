@@ -211,7 +211,10 @@ async function missions(args) {
   }
   if (sub === "enable") {
     const ref = server();
-    // A person types the answer: another program (an agent's shell included) can't turn missions on.
+    // A person types the answer here: this command won't do it from a pipe or a script (an agent's shell
+    // included). It is not a proof: the daemon can't tell a person from another program of this account on
+    // the socket. Its own guards: never with the token alone over TCP, and a sandboxed session can't open the
+    // pipe (server/action-proofs.ts).
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Exit(1, "à confirmer dans un terminal, ou dans le Bureau : une autre application ne peut pas accepter les missions à ta place");
     const ans = await act({ action: "missions_consent" });
     const { version, text } = ans.result ?? {};

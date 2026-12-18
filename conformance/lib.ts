@@ -142,6 +142,24 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
   });
 }
 
+/**
+ * A request as the Bureau makes it: over TCP with a session, opened with a one-time code the socket hands out
+ * (what `hameau open` does). Some actions take nothing else (server/action-proofs.ts).
+ */
+export async function bureau(d: Daemon): Promise<(method: string, pathname: string, body?: unknown) => Promise<Answer>> {
+  const opened = await request(d, "POST", "/api/open");
+  if (opened.status !== 200) throw new Error(`POST /api/open : ${opened.status} ${opened.text}`);
+  const { code, url } = opened.json() as { code: string; url: string };
+  const base = new URL(url).origin;
+  const res = await fetch(`${base}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+  const { session } = (await res.json()) as { session: string };
+  return async (method, pathname, body) => {
+    const r = await fetch(base + pathname, { method, headers: { "x-hameau-session": session, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, headers: Object.fromEntries(r.headers) as http.IncomingHttpHeaders, text, json: () => JSON.parse(text) };
+  };
+}
+
 /** The first event of the state stream (GET /api/events), then the stream is closed. */
 export function firstEvent(d: Daemon): Promise<{ event: string; data: unknown; contentType: string }> {
   return new Promise((resolve, reject) => {
