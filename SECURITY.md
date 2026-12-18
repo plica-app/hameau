@@ -43,11 +43,13 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   from the browser's storage. A Claude Code mission session, without a system sandbox, runs such a program only
   through a command you approve or one of your own allow rules, which could already do anything you can; turning on
   again a tool whose sandbox reads your profile and reaches the loopback would need a capability for Start that is
-  never stored, and the socket closed to it. Starting an agent does run code on your machine, and some risks
+  never stored, and the socket closed to it. In a mission session git starts no program its configuration names (the
+  repository's, nor your own filters, credential helpers or signing programs); a repository whose configuration names
+  one that can't be switched off is refused. Starting an agent does run code on your machine, and some risks
   remain by design: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a
   compromised server can propose a plausible launch that you accept; plan mode runs a command once you approve it,
-  or when your own allow rules in `~/.claude` do, with your rights; your git filters (git-lfs…) run when the tool
-  runs git; a session you widen to writing does what you allow. They are listed in the spec's
+  or when your own allow rules in `~/.claude` do, with your rights; a session you widen to writing does what you
+  allow. They are listed in the spec's
   [residual risks](docs/spec/missions.md#residual-risks) and are not vulnerabilities in themselves.
 - **Files Hameau writes** (token, links, declarations): private (`0600`, in a `0700` folder).
 

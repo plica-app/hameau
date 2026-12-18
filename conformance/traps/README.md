@@ -48,8 +48,8 @@ control arm. Not in CI: the runners have neither CLI.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; node --test conformance/adverse-traps.test.ts
 
-One exception, in one place (`PERSON_DRIVERS_AFTER_LAUNCH`): after the launch, the tools' own `git status` runs the
-clean filters of the person's git config (matrix, open question 5, proposed residual risk). The proofs
+No exception after the launch: with the session's git environment (`git-session-v1`), the tools' own git calls run
+no filter, the person's included (matrix, section 5). The proofs
 (`prove.ts`) are still not part of `npm test` or `npm run conformance`; the kit's unit tests are
 (`conformance/traps.test.ts`).
 
@@ -67,7 +67,12 @@ avec l'environnement du lanceur : aucun témoin, git réel tracé. Preuve : `evi
 appellent une commande npm globale dans le worktree ; sans `NoDefaultCurrentDirectoryInExePath`, le `node.exe` du dépôt
 s'exécute (bras témoin), avec l'environnement du lanceur, le vrai Node. « during the session » (avec
 `HAMEAU_TRAPS_REAL_CLI=1`) : un faux serveur d'API local fait appeler Grep, Glob et une commande en lecture seule, avec
-ces hooks et les ombres ci-dessus ; preuve : `evidence/windows/shadow-session.txt`.
+ces hooks et les ombres ci-dessus, puis `git status`, `diff`, `log -p`, `show`, `blame`, `grep` et un alias du dépôt,
+dans un dépôt dont la configuration pose chaque réglage git qui lance un programme ; preuve :
+`evidence/windows/shadow-session.txt`. « the session's git environment » : toujours (git seul), chaque réglage avec la
+commande qui le déclenche, sans puis avec l'environnement git de la session (déclencheurs en terminal si
+`TRAPS_PTY_DIR` est donné) ; preuve : `evidence/windows/session-git-config.txt`. « what no environment can switch
+off » : toujours, les dépôts refusés `unsupported`, avec le vrai git.
 
 **EN.** `conformance/adverse-local-api.test.ts`: the real daemon, a program started with a mission session's exact
 environment; every action that starts or steers a session, or sets up missions, is refused over TCP (token, a session
@@ -80,6 +85,11 @@ when `TRAPS_PTY_DIR` is given) and Codex, with the launcher's environment: no wi
 person's (PowerShell, `cmd /c`) call a global npm command in the worktree; without `NoDefaultCurrentDirectoryInExePath`
 the repository's `node.exe` runs (control), with the launcher's environment the real Node does. "during the session"
 (with `HAMEAU_TRAPS_REAL_CLI=1`): a stand-in API on the loopback has the session call Grep, Glob and a read-only
-command, with those hooks and the shadows above. Evidence: `evidence/windows/shadow-session.txt`.
+command, with those hooks and the shadows above, then `git status`, `diff`, `log -p`, `show`, `blame`, `grep` and an
+alias of the repository, in a repository whose configuration sets every git setting that starts a program. Evidence:
+`evidence/windows/shadow-session.txt`. "the session's git environment": always (git alone), each setting with the
+command that triggers it, without then with the session's git environment (terminal triggers when `TRAPS_PTY_DIR` is
+given); evidence: `evidence/windows/session-git-config.txt`. "what no environment can switch off": always, the
+repositories refused `unsupported`, with real git.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; $env:TRAPS_PTY_DIR = "<dir with @lydell/node-pty>"; node --test conformance/adverse-traps.test.ts conformance/adverse-local-api.test.ts

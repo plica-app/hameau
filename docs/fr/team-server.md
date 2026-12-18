@@ -76,7 +76,7 @@ branche créée (`mission/<CLÉ>`, refusée si elle existe déjà), le dossier d
 dépôt), le programme par son chemin, le dossier de configuration de l'outil (son compte), le mode effectif (lecture
 seule), la commande exacte et le premier message (« Ticket ESP-123. Commence par lire le ticket et proposer un
 plan. » : aucun texte du ticket, l'agent le lit avec tes propres outils). Elle dit aussi que tes règles
-« autoriser » et tes filtres git s'appliquent, et, pour Codex, que le réseau n'est pas bloqué et qu'il faut refuser
+« autoriser » s'appliquent, que git ne lance aucun programme de sa configuration dans la session (pas même tes filtres), et, pour Codex, que le réseau n'est pas bloqué et qu'il faut refuser
 s'il demande de faire confiance au dossier. **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
 2 secondes (compté à nouveau quand elle redevient visible), et seulement depuis le Bureau. Juste avant de lancer, Hameau refait tout le
 calcul : si quoi que ce soit a changé (le commit, une branche apparue, un réglage, le programme mis à jour), rien

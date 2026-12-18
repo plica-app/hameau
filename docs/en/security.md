@@ -119,7 +119,7 @@ Starting an agent runs code on your machine, and this doesn't remove every risk:
 - a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent;
 - a compromised server can propose a plausible launch that you accept;
 - plan mode runs a command once you approve it, or when your own allow rules in `~/.claude` do: it runs with your rights;
-- your git filters (git-lfs…) run when the tool runs git;
+- in the session, git starts no program its configuration names (the repository's, nor your filters, credential helpers or signing programs); a repository whose configuration names one git can't be kept from running is refused;
 - a session you widen to writing does what you allow.
 
 See the spec's [residual risks](../spec/missions.md#residual-risks).

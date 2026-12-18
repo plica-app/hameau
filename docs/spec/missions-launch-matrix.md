@@ -59,8 +59,22 @@ profil et joindre la boucle locale) ; seul Claude Code est lancé sans François
 Le lanceur pose aussi `NoDefaultCurrentDirectoryInExePath=1` (Windows ne cherche plus un nom de programme nu dans le
 dossier courant, le worktree) et `DISABLE_AUTOUPDATER=1` (la version qui tourne reste celle prouvée) dans chaque
 session. Version prouvée de Claude Code avec ces pièges : **2.1.345** (pièges « shadow » et « during the session »).
-Pendant la session, un point reste ouvert (décision en attente) : voir
-[shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt).
+
+**Git pendant la session** (décision d'Antoine, option 1) : les outils de la session et les hooks de la personne
+lancent git eux-mêmes dans le worktree, et git exécutait ce que nomme la configuration du dépôt (fsmonitor, hooks de
+husky). Chaque session reçoit désormais l'environnement git `git-session-v1` : sur la portée « commande » de git
+(`GIT_CONFIG_COUNT`, prioritaire sur `.git/config` et ses inclusions), chaque réglage qui lance un programme est
+coupé ou remis à la valeur par défaut de git ; `GIT_ATTR_SOURCE` vers l'arbre vide, un fichier d'attributs vide et
+`GIT_ATTR_NOSYSTEM` font qu'aucun pilote (filtre, textconv, diff, merge) n'est choisi ; `GIT_PAGER=cat` ; les alias
+du dépôt sont vidés. Ce qu'aucun environnement ne peut couper sans casser une lecture, ou qui dépend d'une condition,
+**refuse le dépôt** (`unsupported`) : `diff.external`, `includeIf`, `remote.<nom>.uploadpack`/`receivepack`, les
+programmes des commandes lancées sur demande, une ligne d'attribut dans `.git/info/attributes`. Inventaire complet et
+preuve : [5](#5-git-without-execution). Prouvé avec git **2.51.2.windows.1** et Claude Code **2.1.345**
+([session-git-config.txt](../../conformance/traps/evidence/windows/session-git-config.txt),
+[shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt)) : `git status`, `diff`, `log -p`,
+`show`, `blame` et `grep` répondent sans erreur et rien ne s'exécute. Conséquence : les filtres git de la personne
+(git-lfs, git-crypt) ne tournent plus non plus dans la session, ni ses aides d'identifiants, son pager ou ses
+programmes de signature.
 
 Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
 Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est
@@ -194,6 +208,7 @@ No Grok session could start without a real login, so these are discoveries (`gro
 | `core.fsmonitor` | local | proved |
 | partial clone → lazy fetch from the remote | local | proved |
 | `.gitmodules` + `submodule.recurse` | repository + local | covered (not populated) |
+| every other setting that starts a program, during the session | local (and what it includes) | proved, setting by setting: [5](#the-sessions-git-environment-git-session-v1) |
 
 ## 2. Neutralisation
 
@@ -208,12 +223,13 @@ No Grok session could start without a real login, so these are discoveries (`gro
 `HAMEAU_AGENT_ID`, `HAMEAU_SOCKET` (the hooks' own transport), `NoDefaultCurrentDirectoryInExePath=1` (Windows' shell
 no longer looks a bare program name up in the current folder, the worktree; never taken from the machine, never
 removed) and `DISABLE_AUTOUPDATER=1` (the tool doesn't replace itself during the session: the version that runs is the
-one proved). Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt):
+one proved), and the session's git environment, `git-session-v1` ([5](#the-sessions-git-environment-git-session-v1)).
+Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt):
 no program of the repository runs at start, print and interactive; [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt):
-during the session, no program or library of the repository runs, one item open, decision pending). Claude Code
-2.1.345 also sets `NoDefaultCurrentDirectoryInExePath` itself for what it starts; the launcher's value holds whatever
-the version. For its own git calls it sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
-`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` (in the plan's `env`).
+during the session, no program or library of the repository runs, and no git setting of the repository either).
+Claude Code 2.1.345 also sets `NoDefaultCurrentDirectoryInExePath` itself for what it starts; the launcher's value
+holds whatever the version. For its own git calls the launcher sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
+`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` (the plan's `env.git`); the session gets them too.
 
 **Hameau's hooks.** `--setting-sources user` keeps `~/.claude/settings.json`, so the observation hooks (the
 `SessionStart`/`PostToolUse`/... entries that run `hameau-hook.mjs`) keep firing; read from the real
@@ -279,14 +295,68 @@ neutralised arm fires nothing, files are checked out verbatim, the submodule sta
 untouched. A partial clone: the control arm fetches lazily, the neutralised arm **fails closed** ("lazy fetching
 disabled") instead.
 
-**After the launch.** The tools run git themselves at start (`git status`...) in the worktree, with the
-repository's configuration. Proved ([session-git.txt](../../conformance/traps/evidence/windows/session-git.txt)), for the
-tools' own git calls at start (a command the session runs later: [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt), one item open):
-no hook and no fsmonitor fire, but **clean filters configured by the person run** when the repository's
-`.gitattributes` select them (Claude: `git-lfs clean`; Codex: also a local driver). They are the person's own
-programs fed with repository content. Invariant 6 says "no filters" at launch: this happens just after, in the
-tool. **Decision for Antoine** (open question 5 below). Setting `GIT_ATTR_SOURCE` for the session might stop it,
-but is **untested** and would likely make a later commit store LFS files raw.
+**After the launch.** The tools run git themselves (`git status`... at start, and whatever read the session runs),
+in the worktree, and so do the person's hooks. Without more, git reads the repository's configuration and runs what
+it names: [session-git.txt](../../conformance/traps/evidence/windows/session-git.txt) (control arms) shows clean
+filters at start, the first `shadow-session.txt` showed fsmonitor and husky's hook on a `git status` the session ran
+without asking. Decided (Antoine, option 1): the session's environment switches it off.
+
+### The session's git environment (`git-session-v1`)
+
+Set by the launcher in every mission session (`server/mission-profiles.ts`, `gitSessionEnv`; in the plan's `env.set`,
+so in the fingerprint), inherited by every git the session's tools and the person's hooks start. Settings are given
+on git's command scope (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`): they win over every
+configuration file, the repository's `.git/config`, `config.worktree` and what they include. Reads keep working:
+`status`, `diff`, `log -p`, `show`, `blame`, `grep` answer without error in the proof.
+
+Inventory of git 2.51's settings that start a program (`git-config(1)`, the CONFIGURATION sections of every command's
+page, `gitattributes(5)`), and what happens to each:
+
+| Setting | Starts a program on | In the session | Proof (control fires → session none) |
+|---|---|---|---|
+| `core.hooksPath`, `.git/hooks/*` | most writes, `status` (`post-index-change`) | `core.hooksPath=<empty folder>` | husky hooks, `status`, `commit`, `fetch`, `push` |
+| `core.fsmonitor` | `status`, `diff`, any index refresh | `false` | `status` |
+| `filter.<d>.clean`/`smudge`/`process`, `diff.<d>.textconv`/`command`, `merge.<d>.driver` | selected by attributes: `status`, `diff`, `log -p`, `show`, `blame`, `cat-file --filters`, `merge-tree` | no attributes read: `GIT_ATTR_SOURCE=<empty tree>`, `attr.tree=<empty tree>`, `core.attributesFile=<empty file>`, `GIT_ATTR_NOSYSTEM=1`; `.git/info/attributes` with a line → **refused** | each, by its command |
+| `merge.default` | picks a merge driver without attributes | `text` (built-in) | `merge-tree` |
+| `core.pager`, `pager.<cmd>` (string) | any paged command, in a terminal | `core.pager=cat` and `GIT_PAGER=cat` (wins over `pager.<cmd>`) | `log`, `diff`, `show` in a terminal |
+| `core.editor`, `sequence.editor` | `commit`, `rebase -i`, `tag -a`… | `:` (none) | `commit`, `rebase -i` |
+| `interactive.diffFilter` | `add -p` in a terminal | empty (none) | `add -p` in a terminal |
+| `core.sshCommand` | ssh transport | `ssh` (git's default, the person's) | `ls-remote ssh://` |
+| `core.gitProxy` | `git://` transport (the first value wins) | `protocol.git.allow=never` | `ls-remote git://` |
+| `protocol.ext.allow` (`ext::<command>` URL) | any transport | `never` | `ls-remote` on an `ext::` remote |
+| `core.alternateRefsCommand` | `fetch`, `push` with alternates | empty (git's own) | `fetch` |
+| `credential.helper`, `credential.<url>.helper` | authentication, `credential fill` | empty: the list is reset | `credential fill` |
+| `core.askPass` | authentication | empty (none; `GIT_TERMINAL_PROMPT=0`) | `credential fill` |
+| `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` | `log`/`show` with `log.showSignature`, signing, `verify-*` | git's defaults (`gpg`, `gpgsm`, `ssh-keygen`: the person's); `log.showSignature=false` | `log -p`, `show` on three signed commits |
+| `gpg.ssh.defaultKeyCommand` | ssh signing without a key | empty (signing fails, nothing runs) | `commit -S` |
+| `alias.*` (`!` runs a shell; `-c` in an alias would win over this environment) | `git <alias>`, and `help.autoCorrect` | the repository's own aliases (local, worktree, included) emptied; `help.autoCorrect=never` | `git <alias>`, a typo of it, an included alias (Claude Code 2.1.345 in plan mode didn't run `git <alias>` without asking either: observed) |
+| `include.path` to a file of the repository | — (configuration) | what it holds is covered like the rest (read with `--includes`) | the included alias and pager |
+| `submodule.recurse` | `grep`, `checkout`… into submodules | `false` | — |
+| lazy fetch of a partial clone | any read of a missing object | `GIT_NO_LAZY_FETCH=1` (and `GIT_LFS_SKIP_SMUDGE=1`, `GIT_OPTIONAL_LOCKS=0`) | git.txt |
+| `diff.external` | `git diff` | **refused** (an empty value breaks `git diff`: proved) | refusal test |
+| `includeIf.<condition>.path` | — (what it pulls in changes with the branch or folder) | **refused** | refusal test |
+| `remote.<name>.uploadpack`, `.receivepack` | local transports | **refused** (read once, the first value wins: a later one is ignored, proved) | refusal test |
+| `gc.recentObjectsHook`, `tar.<fmt>.command`, `trailer.<k>.cmd`/`.command`, `difftool`/`mergetool.<t>.cmd`/`.path`, `guitool.<n>.cmd`, `browser`/`man.<t>.cmd`/`.path`, `instaweb.httpd`/`.browser`, `sendemail.*` programs (`smtpServer`, `sendmailCmd`, `toCmd`, `ccCmd`, `headerCmd`), `imap.tunnel` | commands the session runs only when asked (`gc`, `archive`, `interpret-trailers`, `difftool`, `gui`, `help -w`, `send-email`, `imap-send`) | **refused** when the repository's configuration sets one | refusal test |
+| `remote.<name>.vcs`, `<helper>::` URLs | transport | not the repository's program: `git-remote-<helper>` from git's folder or PATH | — |
+| `uploadpack.packObjectsHook`, `receive.procReceiveRefs` | serving a fetch, a push | ignored in a repository's configuration (git), server side | — |
+| `git-p4.*`, `svn-remote.*`, `lfs.*` | `git p4`, `git svn`, git-lfs | only through their own commands (asked) or the LFS filter (not selected) | — |
+
+"Refused" means the plan is refused `unsupported` before any card, when the key is in the repository's own
+configuration (local or worktree scope, or a file they include): read with
+`git config --list --show-scope --name-only --includes`. The person's own (global, system) settings are not refused:
+they are theirs. The command-scope values beat them too, though: in a mission session the person's credential
+helper, pager, signing programs and git filters (git-lfs, git-crypt) are off as well, even after the person widens
+the session's rights; a push or a fetch that needs credentials fails.
+
+Proved on Windows 11 with git **2.51.2.windows.1** and Claude Code **2.1.345**:
+[session-git-config.txt](../../conformance/traps/evidence/windows/session-git-config.txt) (git alone: every setting
+planted, each trigger with its witness in the control arm, none with the session's environment, the reads answer;
+terminal triggers with a PTY), [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt) (the
+real CLI, its model a stand-in on the loopback, runs the six reads: control arm, witnesses; launcher's environment,
+none, each read answers), [session-git.txt](../../conformance/traps/evidence/windows/session-git.txt) (the tools' own
+git calls at start, Claude Code 2.1.345 and Codex 0.155.1: the person's and the repository's clean filters in the
+control arm, nothing with the environment). The refusals: `conformance/adverse-traps.test.ts` (real git) and
+`server/mission-launch.test.ts`.
 
 ## 6. Interactive session without Francois
 
@@ -368,9 +438,11 @@ the proofs run on the shipped values; launch helper in `server/windows-launch.ts
   that the TUI doesn't offer to trust an explicitly untrusted folder, or that accepting doesn't load `.codex/`.
 - Grok: `unsupported` on Windows.
 - Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`. **Done** (the helper; conhost isn't involved, so only NUL is refused).
-- Plan fields: `neutralisation` = `["git-v1", "claude-code-v1"]` (or `codex-v1`), `argv` as above, `env` = the
-  git variables plus removed `GROK_FOLDER_TRUST`.
-- Card: add "your git filters apply" (R4 class) and, for Codex on Windows, "network is not blocked".
+- Plan fields: `neutralisation` = `["git-v1", "git-session-v1", "claude-code-v1"]` (or `codex-v1`), `argv` as above,
+  `env` = the git variables plus removed `GROK_FOLDER_TRUST`, and the session's git environment in `env.set`.
+- Session's git environment: `git-session-v1` ([5](#the-sessions-git-environment-git-session-v1)); refuse what it
+  can't switch off.
+- Card: for Codex on Windows, "network is not blocked". (The person's git filters no longer run in the session.)
 
 ## What MI-9 must apply (Francois)
 
@@ -388,7 +460,9 @@ reading Francois's current code were reported to Antoine with the spike, not her
   trusted, so the worktree inherits it without the override.
 - Grok: refuse remote origins on Windows; elsewhere, not before a proof, and not in a linked worktree.
 - Git: profile `git-v1`, no fetch, refuse an existing branch.
-- Environment: remove `GROK_FOLDER_TRUST`; the git variables for git calls only.
+- Session's git environment: `git-session-v1`, the same settings and variables, and the same refusals
+  ([5](#the-sessions-git-environment-git-session-v1)).
+- Environment: remove `GROK_FOLDER_TRUST`.
 
 ## Replaying the proofs
 
@@ -426,8 +500,8 @@ Decisions for Antoine:
    sandbox is proved.
 4. **`%` in paths**: moot with MI-7's helper (no console host parses the command line; `%` proved intact). A path
    holding `'` still can't be a Codex key (TOML literal): `unsupported`.
-5. **The person's git filters at session start** (git-lfs, git-crypt, any driver of their config, selected by the
-   repository's `.gitattributes`): proposed to accept as a residual risk of the R4 class and say it on the card.
+5. **The person's git filters at session start**: decided otherwise (option 1, the session's git environment):
+   no attributes are read in the session, so no filter runs, the person's included.
 6. **A native launcher for Windows** (MI-7): default applied, a small helper **compiled on the machine** from its
    source by Windows' own C# compiler (no binary in the repository, Node-only install kept). Without that compiler,
    missions without Francois are `unsupported`. To confirm.

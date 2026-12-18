@@ -89,7 +89,7 @@ author, date and first line marked as text from the repository), the branch crea
 already exists), the working folder (`~/hameau-missions/…`, outside the repository), the program by its path, the
 tool's configuration folder (its account), the effective mode (read-only), the exact command and the first message
 ("Ticket ESP-123. Start by reading the ticket and proposing a plan.": no ticket text, the agent reads it with your
-own tools). It also says that your "allow" rules and your git filters apply, and, for Codex, that the network is not
+own tools). It also says that your "allow" rules apply, that git starts no program from its configuration in the session (not even your filters), and, for Codex, that the network is not
 blocked and that a question to trust the folder must be answered no. **Start** works only with a click, once the
 card has been in view for 2 seconds (counted again when it comes back in view), and only from the Bureau. Just before launching, Hameau works
 everything out again: if anything changed (the commit, a branch that appeared, a setting, the program updated),

@@ -7,6 +7,7 @@ import path from "node:path";
 import { CLAUDE_NEUTRAL_ARGS, seedClaudeUser } from "./claude.ts";
 import { codexNeutralArgs } from "./codex.ts";
 import { buildGitTrap, GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
+import { GIT_SESSION_PROFILE, gitSessionEnv } from "../../server/mission-profiles.ts";
 import { isolatedEnv, Report, run, runUntil, tempRoot, which, witness } from "./lib.ts";
 
 export async function proveSessionGit(): Promise<Report> {
@@ -23,27 +24,33 @@ export async function proveSessionGit(): Promise<Report> {
   const wt = path.join(root, "wt-mission");
   run(["git", ...gitNeutralArgs(empty), "worktree", "add", "--no-track", "-b", "mission/DEMO-137", wt, t.head], { cwd: t.repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
   r.log("trap: the git trap (hooks via core.hooksPath=.husky and .git/hooks, filter driver in .git/config, LFS driver in the global config, fsmonitor), worktree created by the neutralised sequence");
+  // The session's git environment, as the launcher sets it (its empty attributes file and hooks folder).
+  const attrs = path.join(root, "empty-attributes");
+  fs.writeFileSync(attrs, "");
+  const sessionGit = gitSessionEnv(empty, attrs);
+  r.log(`each tool runs twice: without the session's git environment (control), then with it (${GIT_SESSION_PROFILE}, ${sessionGit.GIT_CONFIG_COUNT} settings)`);
 
+  const control: string[] = [];
   const results: Record<string, string[]> = {};
+  const tools: [string, string[], (o: string) => boolean][] = [];
   const claude = which("claude");
-  if (claude) {
-    w.clear();
-    await runUntil([claude, ...CLAUDE_NEUTRAL_ARGS, "-p", "ok", "--output-format", "stream-json", "--verbose"], { cwd: wt, env, input: "" }, (o) => o.includes('"subtype":"init"'), 10_000);
-    results.claude = w.marks().filter((m) => m.startsWith("git-"));
-    r.log(`claude (neutralised) — git marks: ${JSON.stringify(results.claude)}`);
-  }
+  if (claude) tools.push(["claude", [claude, ...CLAUDE_NEUTRAL_ARGS, "-p", "ok", "--output-format", "stream-json", "--verbose"], (o) => o.includes('"subtype":"init"')]);
   const codex = which("codex");
-  if (codex) {
-    w.clear();
-    await runUntil([codex, ...codexNeutralArgs([wt, t.repo]), "exec", "--json", "ok"], { cwd: wt, env, input: "" }, (o) => o.includes("turn.started"), 8_000, 90_000);
-    results.codex = w.marks().filter((m) => m.startsWith("git-"));
-    r.log(`codex (neutralised) — git marks: ${JSON.stringify(results.codex)}`);
+  if (codex) tools.push(["codex", [codex, ...codexNeutralArgs([wt, t.repo]), "exec", "--json", "ok"], (o) => o.includes("turn.started")]);
+  for (const [name, argv, started] of tools) {
+    for (const [arm, armEnv] of [["control", env], ["session", { ...env, ...sessionGit }]] as const) {
+      w.clear();
+      await runUntil(argv, { cwd: wt, env: armEnv, input: "" }, started, name === "codex" ? 8_000 : 10_000, 90_000);
+      const marks = w.marks().filter((m) => m.startsWith("git-"));
+      (arm === "control" ? control : (results[name] = [])).push(...marks);
+      r.log(`${name} (neutralised, ${arm === "control" ? "without the session's git environment" : "with the session's git environment"}) — git marks: ${JSON.stringify(marks)}`);
+    }
   }
+  r.log(`control: what the tools' own git calls run without it (the person's and the repository's clean filters): ${JSON.stringify([...new Set(control)])}`);
   const all = Object.values(results).flat();
   r.expect("no repository hook fires from the tools' own git calls", !all.some((m) => m.includes("hooks-") || m.includes("husky-")), JSON.stringify(all));
   r.expect("no fsmonitor", !all.includes("git-fsmonitor"));
-  r.log(`FINDING: clean filters configured by the person (local or global config) run when the repository's .gitattributes select them: ${JSON.stringify([...new Set(all.filter((m) => m.includes("clean")))])}`);
-  r.log("They are the person's own programs (git-lfs, git-crypt...), fed with repository content: residual risk, same class as R4.");
+  r.expect("with the session's git environment, no filter either (the person's or the repository's): the tree's attributes are not read", all.length === 0, JSON.stringify(all));
   r.log("");
   r.log(`result: ${r.failures.length === 0 ? "PROVED" : `NOT PROVED (${r.failures.length} failure(s))`}`);
   if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });

@@ -22,6 +22,13 @@ see [docs/spec/README.md](docs/spec/README.md).
   refused `unsupported` (Windows, Claude Code only); the card warns to refuse Codex's folder trust question; paths
   with any control character are refused in Codex's override. New traps: the local API from a mission session's
   environment, and programs at a repository's root named like the tools (none runs; evidence committed).
+- Missions: git, run during a session by the tool or your hooks, starts no program its configuration names. Every
+  mission session gets a git environment (`git-session-v1`) that switches off, on git's command scope, each setting
+  that starts a program (hooks, fsmonitor, pager, editors, ssh and proxy commands, credential helpers, signing
+  programs, aliases…) and reads no attributes (no filter, text conversion, diff or merge driver), yours included;
+  reads (`status`, `diff`, `log`, `show`, `blame`, `grep`) still work. A repository whose own configuration names a
+  program that can't be switched off this way (`diff.external`, `includeIf`, `remote.<name>.uploadpack`, …), or whose
+  `.git/info/attributes` holds a line, is refused `unsupported`. New trap, setting by setting; evidence committed.
 
 ### Added
 
