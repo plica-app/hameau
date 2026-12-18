@@ -13,9 +13,10 @@ import type { Witness } from "./lib.ts";
 /**
  * Real programs (one compiled program, copied under each name). `.com` is the same program renamed: Windows runs it.
  * Beyond git, rg and node: what a session's tools or the person's hooks may run by name during the session (the
- * Bash tool's shell and its helpers, `where`, the shells, the GitHub CLI).
+ * Bash tool's shell and its helpers, `where`, the shells, the GitHub CLI), and the programs the session's git
+ * environment names by bare name (ssh, gpg, gpgsm, ssh-keygen).
  */
-export const SHADOW_PROGRAMS = ["git.exe", "git.com", "rg.exe", "node.exe", "where.exe", "cmd.exe", "bash.exe", "cygpath.exe", "powershell.exe", "gh.exe"] as const;
+export const SHADOW_PROGRAMS = ["git.exe", "git.com", "rg.exe", "node.exe", "where.exe", "cmd.exe", "bash.exe", "cygpath.exe", "powershell.exe", "gh.exe", "ssh.exe", "gpg.exe", "gpgsm.exe", "ssh-keygen.exe"] as const;
 /** Scripts a shell would run for a bare name (cmd.exe tries PATHEXT in the current folder; PowerShell, `.ps1`). */
 export const SHADOW_SCRIPTS = ["git.cmd", "git.bat", "git.ps1"] as const;
 export const SHADOW_FILES = [...SHADOW_PROGRAMS, ...SHADOW_SCRIPTS];

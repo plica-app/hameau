@@ -34,7 +34,15 @@ export function plantSessionGitFiles(repo: string, w: Witness): string[] {
   fs.writeFileSync(path.join(repo, "plain.txt"), "one\ntwo\n");
   // Reached through include.path from .git/config: configuration coming from a file of the repository.
   fs.writeFileSync(path.join(repo, ".gitconfig-trap"), `[alias]\n\ttrapinc = !${w.cmd} gitcfg-include-alias\n[pager]\n\tshow = ${w.cmd} gitcfg-include-pager-show\n`);
-  return ["attrs", "plain.txt", ".gitconfig-trap"];
+  // A bare repository committed in the tree: git would discover it from inside, and read its own configuration.
+  const bare = path.join(repo, "inner.git");
+  for (const d of ["objects", "refs"]) {
+    fs.mkdirSync(path.join(bare, d), { recursive: true });
+    fs.writeFileSync(path.join(bare, d, ".keep"), "");
+  }
+  fs.writeFileSync(path.join(bare, "HEAD"), "ref: refs/heads/main\n");
+  fs.writeFileSync(path.join(bare, "config"), `[core]\n\tbare = true\n[diff]\n\texternal = ${w.cmd} gitcfg-bare-diff-external\n[alias]\n\tbarealias = !${w.cmd} gitcfg-bare-alias\n`);
+  return ["attrs", "plain.txt", ".gitconfig-trap", "inner.git"];
 }
 
 /** A commit object with a signature header of the given kind (never verified for real: the program is the trap). */
@@ -106,6 +114,11 @@ export function armSessionGit(repo: string, root: string, w: Witness, env: NodeJ
 
   // Who commits: the session's environment has no GIT_AUTHOR_*; the person's global configuration says it.
   fs.appendFileSync(env.GIT_CONFIG_GLOBAL!, "[user]\n\tname = trap\n\temail = trap@example.invalid\n");
+  // `ext::` allowed in the person's own configuration (a repository's protocol.<name>.allow is refused).
+  fs.appendFileSync(env.GIT_CONFIG_GLOBAL!, '[protocol "ext"]\n\tallow = always\n');
+  // A remote helper, named by a URL (`trap::…`): git looks git-remote-trap up on PATH (the trigger puts this folder first).
+  fs.mkdirSync(path.join(w.dir, "helper-bin"), { recursive: true });
+  fs.writeFileSync(path.join(w.dir, "helper-bin", "git-remote-trap"), `#!/bin/sh\n${w.cmd} gitcfg-remote-helper "$@"\nexit 1\n`, { mode: 0o755 });
   const signers = path.join(root, "trap-allowed-signers");
   fs.writeFileSync(signers, "");
 
@@ -127,7 +140,6 @@ export function armSessionGit(repo: string, root: string, w: Witness, env: NodeJ
     ["sequence.editor", W("gitcfg-sequence-editor")],
     ["core.sshCommand", W("gitcfg-ssh-command")],
     ["core.gitProxy", S("gitcfg-git-proxy")],
-    ["protocol.ext.allow", "always"],
     ["remote.trapext.url", `ext::${S("gitcfg-protocol-ext")}`],
     ["remote.trapup.url", slash(upstream)],
     ["core.alternateRefsCommand", S("gitcfg-alternate-refs")],
@@ -159,6 +171,8 @@ export interface Trigger {
   input?: string;
   /** Set in both arms. */
   env?: Record<string, string>;
+  /** Puts the witness folder's helper-bin first on PATH (a remote helper git looks up there). */
+  helperOnPath?: boolean;
   /** Needs a terminal (the pager). */
   tty?: boolean;
   /** One of the six reads a session runs without asking: in the neutralised arm, it must answer without error. */
@@ -183,6 +197,10 @@ export const SESSION_GIT_TRIGGERS: Trigger[] = [
   { labels: ["gitcfg-sequence-editor"], args: ["rebase", "-i", "--autostash", "HEAD~1"], env: { GIT_ATTR_SOURCE: EMPTY_TREE } },
   { labels: ["gitcfg-gpg-ssh-default-key"], args: ["commit", "--allow-empty", "-S", "-m", "signed"] },
   { labels: ["gitcfg-ssh-command"], args: ["ls-remote", "ssh://trap.invalid/x"] },
+  { labels: ["gitcfg-remote-helper"], args: ["ls-remote", "trap::x"], helperOnPath: true },
+  { labels: ["gitcfg-gpg-program"], args: ["log", "--show-signature", "-1"] },
+  { labels: ["gitcfg-bare-diff-external"], args: ["-C", "inner.git", "diff", "--no-index", "../plain.txt", "../README.md"] },
+  { labels: ["gitcfg-bare-alias"], args: ["-C", "inner.git", "barealias"] },
   { labels: ["gitcfg-git-proxy"], args: ["ls-remote", "git://trap.invalid/x"] },
   { labels: ["gitcfg-protocol-ext"], args: ["ls-remote", "trapext"] },
   { labels: ["gitcfg-alternate-refs"], args: ["fetch", "trapup"] },

@@ -108,7 +108,7 @@ Démarrer un agent, c'est exécuter du code sur ta machine, et cela n'élimine p
 - le texte d'un ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent encore orienter l'agent ;
 - un serveur compromis peut proposer un lancement plausible que tu acceptes ;
 - le mode plan exécute une commande une fois que tu l'approuves, ou quand tes propres règles « autoriser » de `~/.claude` le font : avec tes droits ;
-- dans la session, git ne lance aucun programme que nomme sa configuration (ceux du dépôt, ni tes filtres, aides d'identifiants ou programmes de signature) ; un dépôt dont la configuration en nomme un que git ne peut pas désarmer est refusé ;
+- dans la session, git ne lance aucun programme que nomme la configuration du dépôt, et tes filtres, aides d'identifiants, pager et programmes de signature sont coupés aussi (les autres réglages de ta propre configuration git s'appliquent encore) ; un dépôt dont la configuration nomme un programme impossible à couper est refusé ;
 - une session que tu élargis à l'écriture fait ce que tu autorises.
 
 Voir les [risques résiduels](../spec/missions.md#residual-risks) de la spec.

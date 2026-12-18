@@ -392,12 +392,11 @@ test("programs at the root named like the tools: the real Claude Code (and Codex
 /** The reads a session runs without asking (git), each of them a trigger of the repository's git settings. */
 const SESSION_GIT_READS = ["git status", "git diff", "git log -p -5", "git show", "git blame attrs/x.proc", "git grep -n one"];
 
-/** The tools the stand-in model calls, one per turn: two searches, the git reads, and an alias of the repository. */
+/** The tools the stand-in model calls, one per turn: two searches and the git reads. */
 const SESSION_SCRIPT: ToolCall[] = [
   { name: "Grep", input: { pattern: "trap", path: "." } },
   { name: "Glob", input: { pattern: "**/*.md" } },
   ...SESSION_GIT_READS.map((command) => ({ name: "Bash", input: { command, description: "Read the repository" } })),
-  { name: "Bash", input: { command: "git trapalias", description: "Run a repository alias" } },
 ];
 const stepName = (t: ToolCall) => (t.name === "Bash" ? `Bash(${String(t.input.command)})` : t.name);
 
@@ -519,10 +518,6 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     r.expect("the stand-in's script ran to its end", real.done, real.res.stdout.slice(-400));
     SESSION_SCRIPT.forEach((t, i) => {
       const got = real.results[i];
-      if (t.input.command === "git trapalias") {
-        r.log(`observation: ${stepName(t)} — ${JSON.stringify(got)}`);
-        return;
-      }
       r.expect(`the tool ${stepName(t)} ran and returned a result without error`, !!got && got.name === t.name && !got.isError && got.text.trim() !== "" && !/^(fatal|error):/m.test(got.text), JSON.stringify(got));
     });
     r.expect("the person's hooks ran the npm command with the real Node (PowerShell, cmd /c)", real.marks.includes("npm-cmd") && real.marks.includes("npm-powershell"), JSON.stringify(real.marks));
@@ -571,6 +566,10 @@ p.onExit((e) => setTimeout(() => done(e.exitCode), 200));
 /** Runs one trigger in `cwd` with `env`: the witnesses it left, and what git answered. */
 async function fire(t: Trigger, cwd: string, base: NodeJS.ProcessEnv, w: Witness) {
   const env = { ...base, ...t.env };
+  if (t.helperOnPath) {
+    const k = Object.keys(env).find((n) => /^path$/i.test(n)) ?? "PATH";
+    env[k] = `${path.join(w.dir, "helper-bin")}${path.delimiter}${env[k] ?? ""}`;
+  }
   w.clear();
   let status: number | null;
   let out: string;
@@ -583,7 +582,8 @@ async function fire(t: Trigger, cwd: string, base: NodeJS.ProcessEnv, w: Witness
     status = r.status;
     out = r.stdout + r.stderr;
   }
-  const marks = w.marks().filter(isGitMark);
+  // The git settings' witnesses, and a program of the worktree's root run instead of ssh, gpg… (the shadows).
+  const marks = w.marks().filter((m) => isGitMark(m) || isShadowMark(m));
   w.clear();
   return { status, out, marks };
 }
@@ -592,13 +592,15 @@ test("the session's git environment: no setting of the repository that starts a 
   const root = tempRoot("session-git-config");
   const r = new Report("session-git-config", [root]);
   try {
-    const { spec, w } = await launchThroughHameau(root, "claude", {}, (repo, w) => plantSessionGitFiles(repo, w), armSession(root));
+    const shadows = !!csc();
+    const { spec, w } = await launchThroughHameau(root, "claude", {}, (repo, w) => [...plantSessionGitFiles(repo, w), ...(shadows ? plantAll(root)(repo, w) : [])], armSession(root));
     editWorktree(spec.cwd);
     const tty = !!loadPty();
     r.log("# New trap: git's configuration during the session, setting by setting (git alone, no CLI) (Windows)");
     r.log(`git: ${versionOf([git!, "--version"])}`);
     r.log(`the session's git environment (the launcher's): ${JSON.stringify(Object.fromEntries(Object.entries(spec.env).filter(([k]) => /^GIT_/.test(k))))}`);
     if (!tty) r.log("terminal: no PTY library (TRAPS_PTY_DIR), the pager and `add -p` triggers are not run here");
+    r.log(shadows ? `planted at the root too: ${SHADOW_FILES.join(", ")} (a program named like ssh or gpg must not run)` : "shadows: not planted (no C# compiler)");
     const control = withoutGitSession(spec.env);
     for (const t of SESSION_GIT_TRIGGERS) {
       const name = `git ${t.args.join(" ")}${t.tty ? " (terminal)" : ""}`;
@@ -654,6 +656,9 @@ test("what no environment can switch off refuses the repository before any card,
       ["imap.tunnel", w.cmd],
       ["remote.origin.uploadpack", w.cmd],
       ["remote.origin.receivepack", w.cmd],
+      ["remote.origin.vcs", "trap"],
+      ["protocol.trap.allow", "always"],
+      ["submodule.lib.update", `!${w.cmd}`],
     ];
     for (const [k, v] of refused) {
       g("config", k, v);

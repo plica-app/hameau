@@ -67,8 +67,10 @@ husky). Chaque session reçoit désormais l'environnement git `git-session-v1` :
 coupé ou remis à la valeur par défaut de git ; `GIT_ATTR_SOURCE` vers l'arbre vide, un fichier d'attributs vide et
 `GIT_ATTR_NOSYSTEM` font qu'aucun pilote (filtre, textconv, diff, merge) n'est choisi ; `GIT_PAGER=cat` ; les alias
 du dépôt sont vidés. Ce qu'aucun environnement ne peut couper sans casser une lecture, ou qui dépend d'une condition,
-**refuse le dépôt** (`unsupported`) : `diff.external`, `includeIf`, `remote.<nom>.uploadpack`/`receivepack`, les
-programmes des commandes lancées sur demande, une ligne d'attribut dans `.git/info/attributes`. Inventaire complet et
+**refuse le dépôt** (`unsupported`) : `diff.external`, `includeIf`, `remote.<nom>.uploadpack`/`receivepack`/`vcs`,
+`protocol.<nom>.allow`, les programmes des commandes lancées sur demande, une ligne d'attribut dans
+`.git/info/attributes`. Seuls http, https, ssh et file restent permis comme transports ; un dépôt nu commité dans
+l'arbre n'est pas découvert (`safe.bareRepository=explicit`). Inventaire complet et
 preuve : [5](#5-git-without-execution). Prouvé avec git **2.51.2.windows.1** et Claude Code **2.1.345**
 ([session-git-config.txt](../../conformance/traps/evidence/windows/session-git-config.txt),
 [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt)) : `git status`, `diff`, `log -p`,
@@ -324,27 +326,30 @@ page, `gitattributes(5)`), and what happens to each:
 | `core.sshCommand` | ssh transport | `ssh` (git's default, the person's) | `ls-remote ssh://` |
 | `core.gitProxy` | `git://` transport (the first value wins) | `protocol.git.allow=never` | `ls-remote git://` |
 | `protocol.ext.allow` (`ext::<command>` URL) | any transport | `never` | `ls-remote` on an `ext::` remote |
+| a remote helper named by a URL (`<name>::…`) or `remote.<name>.vcs` (`git-remote-<name>`, a name that may hold a path) | any transport | `protocol.allow=never`, `protocol.{http,https,ssh,file}.allow=always`; the repository's own `remote.<name>.vcs` and `protocol.<name>.allow` **refused** | `ls-remote trap::x` with `git-remote-trap` on PATH |
+| a bare repository committed in the tree (its own `config`, which no listing of the repository sees) | any command run from inside it | `safe.bareRepository=explicit`: not discovered | `diff --no-index`, an alias, from inside it |
+| bare program names (`ssh`, `gpg`, `gpgsm`, `ssh-keygen`) the values above give | transport, signatures | looked up on PATH, never in the worktree | programs of those names at the worktree's root: `ls-remote ssh://`, `log --show-signature` |
 | `core.alternateRefsCommand` | `fetch`, `push` with alternates | empty (git's own) | `fetch` |
 | `credential.helper`, `credential.<url>.helper` | authentication, `credential fill` | empty: the list is reset | `credential fill` |
 | `core.askPass` | authentication | empty (none; `GIT_TERMINAL_PROMPT=0`) | `credential fill` |
 | `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` | `log`/`show` with `log.showSignature`, signing, `verify-*` | git's defaults (`gpg`, `gpgsm`, `ssh-keygen`: the person's); `log.showSignature=false` | `log -p`, `show` on three signed commits |
 | `gpg.ssh.defaultKeyCommand` | ssh signing without a key | empty (signing fails, nothing runs) | `commit -S` |
-| `alias.*` (`!` runs a shell; `-c` in an alias would win over this environment) | `git <alias>`, and `help.autoCorrect` | the repository's own aliases (local, worktree, included) emptied; `help.autoCorrect=never` | `git <alias>`, a typo of it, an included alias (Claude Code 2.1.345 in plan mode didn't run `git <alias>` without asking either: observed) |
+| `alias.*` (`!` runs a shell; `-c` in an alias would win over this environment) | `git <alias>`, and `help.autoCorrect` | the repository's own aliases (local, worktree, included) emptied; `help.autoCorrect=never` | `git <alias>`, a typo of it, an included alias (git alone; not proved with the real CLI) |
 | `include.path` to a file of the repository | — (configuration) | what it holds is covered like the rest (read with `--includes`) | the included alias and pager |
 | `submodule.recurse` | `grep`, `checkout`… into submodules | `false` | — |
 | lazy fetch of a partial clone | any read of a missing object | `GIT_NO_LAZY_FETCH=1` (and `GIT_LFS_SKIP_SMUDGE=1`, `GIT_OPTIONAL_LOCKS=0`) | git.txt |
 | `diff.external` | `git diff` | **refused** (an empty value breaks `git diff`: proved) | refusal test |
 | `includeIf.<condition>.path` | — (what it pulls in changes with the branch or folder) | **refused** | refusal test |
 | `remote.<name>.uploadpack`, `.receivepack` | local transports | **refused** (read once, the first value wins: a later one is ignored, proved) | refusal test |
-| `gc.recentObjectsHook`, `tar.<fmt>.command`, `trailer.<k>.cmd`/`.command`, `difftool`/`mergetool.<t>.cmd`/`.path`, `guitool.<n>.cmd`, `browser`/`man.<t>.cmd`/`.path`, `instaweb.httpd`/`.browser`, `sendemail.*` programs (`smtpServer`, `sendmailCmd`, `toCmd`, `ccCmd`, `headerCmd`), `imap.tunnel` | commands the session runs only when asked (`gc`, `archive`, `interpret-trailers`, `difftool`, `gui`, `help -w`, `send-email`, `imap-send`) | **refused** when the repository's configuration sets one | refusal test |
-| `remote.<name>.vcs`, `<helper>::` URLs | transport | not the repository's program: `git-remote-<helper>` from git's folder or PATH | — |
+| `submodule.<name>.update` (`!<command>`, honoured from `.git/config` only), `gc.recentObjectsHook`, `tar.<fmt>.command`, `trailer.<k>.cmd`/`.command`, `difftool`/`mergetool.<t>.cmd`/`.path`, `guitool.<n>.cmd`, `browser`/`man.<t>.cmd`/`.path`, `instaweb.httpd`/`.browser`, `sendemail.*` programs (`smtpServer`, `sendmailCmd`, `toCmd`, `ccCmd`, `headerCmd`), `imap.tunnel` | commands the session runs only when asked (`submodule update`, `gc`, `archive`, `interpret-trailers`, `difftool`, `gui`, `help -w`, `send-email`, `imap-send`) | **refused** when the repository's configuration sets one | refusal test |
 | `uploadpack.packObjectsHook`, `receive.procReceiveRefs` | serving a fetch, a push | ignored in a repository's configuration (git), server side | — |
 | `git-p4.*`, `svn-remote.*`, `lfs.*` | `git p4`, `git svn`, git-lfs | only through their own commands (asked) or the LFS filter (not selected) | — |
 
 "Refused" means the plan is refused `unsupported` before any card, when the key is in the repository's own
 configuration (local or worktree scope, or a file they include): read with
 `git config --list --show-scope --name-only --includes`. The person's own (global, system) settings are not refused:
-they are theirs. The command-scope values beat them too, though: in a mission session the person's credential
+they are theirs. The refusal goes by the key, not its value: a harmless value (`sendemail.smtpServer` as a host name,
+`submodule.<name>.update=checkout`) refuses too, and the card says only `unsupported`. The command-scope values beat them too, though: in a mission session the person's credential
 helper, pager, signing programs and git filters (git-lfs, git-crypt) are off as well, even after the person widens
 the session's rights; a push or a fetch that needs credentials fails.
 

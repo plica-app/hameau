@@ -216,7 +216,7 @@ test("the session's git environment: the settings that start a program are off, 
   assert.match(get("core.hooksPath")!, /\/missions\/empty-hooks$/);
   assert.match(get("core.attributesFile")!, /\/missions\/empty-attributes$/);
   assert.equal(fs.readFileSync(path.join(m.dataDir, "missions", "empty-attributes"), "utf8"), "");
-  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["merge.default", "text"], ["attr.tree", EMPTY_TREE]]) {
+  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["protocol.http.allow", "always"], ["protocol.ssh.allow", "always"], ["protocol.file.allow", "always"], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["safe.bareRepository", "explicit"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["merge.default", "text"], ["attr.tree", EMPTY_TREE]]) {
     assert.equal(get(k!), v, k);
   }
   assert.equal(r.spec.env.GIT_ATTR_SOURCE, EMPTY_TREE);
@@ -238,7 +238,7 @@ test("the repository's own aliases are emptied in the session's git environment 
 });
 
 test("a repository whose configuration names a program no environment can switch off → unsupported", async () => {
-  for (const key of ["diff.external", "includeif.onbranch:main.path", "includeIf.gitdir:C:/x/.path", "gc.recentobjectshook", "tar.tgz.command", "trailer.sign.cmd", "trailer.sign.command", "difftool.mine.cmd", "mergetool.mine.path", "guitool.run.cmd", "browser.mine.cmd", "man.mine.path", "instaweb.httpd", "sendemail.smtpserver", "sendemail.work.tocmd", "imap.tunnel", "remote.origin.uploadpack", "remote.origin.receivepack"]) {
+  for (const key of ["diff.external", "includeif.onbranch:main.path", "includeIf.gitdir:C:/x/.path", "gc.recentobjectshook", "tar.tgz.command", "trailer.sign.cmd", "trailer.sign.command", "difftool.mine.cmd", "mergetool.mine.path", "guitool.run.cmd", "browser.mine.cmd", "man.mine.path", "instaweb.httpd", "sendemail.smtpserver", "sendemail.work.tocmd", "imap.tunnel", "remote.origin.uploadpack", "remote.origin.receivepack", "remote.hg.vcs", "protocol.trap.allow", "submodule.lib.update"]) {
     const m = fakeMachine();
     m.state.config = { status: 0, stdout: `local\t${key}\n` };
     assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, key);

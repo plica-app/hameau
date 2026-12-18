@@ -59,8 +59,11 @@ export const GIT_SESSION_PROFILE = "git-session-v1";
  * - core.sshCommand, the gpg programs: git's defaults (the person's own programs on PATH, never the repository's);
  *   log.showSignature off; gpg.ssh.defaultKeyCommand, core.askPass, interactive.diffFilter, core.alternateRefsCommand:
  *   none; credential.helper empty resets the list (credential.<url>.helper too);
- * - protocol.ext.allow and protocol.git.allow (core.gitProxy runs only for git://): never; submodule.recurse off;
- *   help.autoCorrect never (it would run a guessed command).
+ * - transports: http, https, ssh and file only (protocol.allow never, so no remote helper named by a URL `<x>::` or
+ *   remote.<name>.vcs runs); protocol.ext.allow and protocol.git.allow (core.gitProxy runs only for git://) never;
+ *   submodule.recurse off; help.autoCorrect never (it would run a guessed command);
+ * - safe.bareRepository=explicit: a bare repository committed in the tree is not discovered, so its own configuration
+ *   (which this environment doesn't see) is never read when a command runs from inside it.
  */
 export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: string): [string, string][] {
   return [
@@ -83,8 +86,14 @@ export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: s
     ["log.showSignature", "false"],
     ["interactive.diffFilter", ""],
     ["core.alternateRefsCommand", ""],
+    ["protocol.allow", "never"],
+    ["protocol.http.allow", "always"],
+    ["protocol.https.allow", "always"],
+    ["protocol.ssh.allow", "always"],
+    ["protocol.file.allow", "always"],
     ["protocol.ext.allow", "never"],
     ["protocol.git.allow", "never"],
+    ["safe.bareRepository", "explicit"],
     ["submodule.recurse", "false"],
     ["help.autoCorrect", "never"],
   ];
@@ -120,6 +129,11 @@ const GIT_REFUSED_LOCAL: readonly RegExp[] = [
   /^imap\.tunnel$/,
   // Read once, the first value wins: one given on the command scope comes last and is ignored (proved).
   /^remote\..+\.(uploadpack|receivepack)$/,
+  // A remote helper's name (git-remote-<name>), and a policy for one more specific than protocol.allow.
+  /^remote\..+\.vcs$/,
+  /^protocol\..+\.allow$/,
+  // `git submodule update` runs `!<command>`: honoured from .git/config only.
+  /^submodule\..+\.update$/,
 ];
 
 /**

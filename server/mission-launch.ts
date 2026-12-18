@@ -166,12 +166,12 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
  * - `git`: the session's git environment (git-session-v1, server/mission-profiles.ts gitSessionEnv): every git the
  *   session's tools or the person's hooks start inherits it, and runs nothing the repository's configuration names.
  */
-export function missionSet(token: string, socket: string, git: Record<string, string> = {}): Record<string, string> {
+export function missionSet(token: string, socket: string, git: Record<string, string>): Record<string, string> {
   return { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}`, HAMEAU_SOCKET: socket, NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1", ...git };
 }
 
 /** The environment of a mission's session, as the launcher builds it. */
-export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, socket: string, git: Record<string, string> = {}): Record<string, string> {
+export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, socket: string, git: Record<string, string>): Record<string, string> {
   return sessionEnv(from, provider, missionSet(token, socket, git)).env;
 }
 

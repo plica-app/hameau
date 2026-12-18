@@ -26,9 +26,11 @@ see [docs/spec/README.md](docs/spec/README.md).
   mission session gets a git environment (`git-session-v1`) that switches off, on git's command scope, each setting
   that starts a program (hooks, fsmonitor, pager, editors, ssh and proxy commands, credential helpers, signing
   programs, aliases…) and reads no attributes (no filter, text conversion, diff or merge driver), yours included;
-  reads (`status`, `diff`, `log`, `show`, `blame`, `grep`) still work. A repository whose own configuration names a
-  program that can't be switched off this way (`diff.external`, `includeIf`, `remote.<name>.uploadpack`, …), or whose
-  `.git/info/attributes` holds a line, is refused `unsupported`. New trap, setting by setting; evidence committed.
+  reads (`status`, `diff`, `log`, `show`, `blame`, `grep`) still work. Transports are limited to http, https, ssh and
+  file (no remote helper), and a bare repository committed in the tree is not discovered. A repository whose own
+  configuration names a program that can't be switched off this way (`diff.external`, `includeIf`,
+  `remote.<name>.uploadpack`, `remote.<name>.vcs`, …), or whose `.git/info/attributes` holds a line, is refused
+  `unsupported`. New trap, setting by setting; evidence committed.
 
 ### Added
 

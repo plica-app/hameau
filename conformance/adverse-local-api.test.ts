@@ -20,6 +20,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { missionSessionEnv } from "../server/mission-launch.ts";
+import { gitSessionEnv } from "../server/mission-profiles.ts";
 import { GUARDED_ACTIONS, parseApiProbe, refusedForProof, WAYS, writeApiProbe } from "./traps/local-api.ts";
 import { which } from "./traps/lib.ts";
 import http from "node:http";
@@ -97,7 +98,13 @@ function runAsync(cmd: string, args: string[], opts: { cwd?: string; env: Record
 }
 
 /** The environment the launcher gives a mission's session, built from this daemon's. */
-const sessionEnvOf = (provider: "claude" | "codex") => missionSessionEnv(daemonEnv, provider, "0".repeat(32), HOOK_SOCK);
+const sessionEnvOf = (provider: "claude" | "codex") => {
+  // The session's git environment as the launcher builds it, its empty folder and file under the daemon's data folder.
+  const missions = path.join(daemonEnv.HAMEAU_HOME!, "missions");
+  fs.mkdirSync(path.join(missions, "empty-hooks"), { recursive: true });
+  fs.writeFileSync(path.join(missions, "empty-attributes"), "");
+  return missionSessionEnv(daemonEnv, provider, "0".repeat(32), HOOK_SOCK, gitSessionEnv(path.join(missions, "empty-hooks"), path.join(missions, "empty-attributes")));
+};
 
 function assertAllRefused(attempts: Record<string, { status: number; code: string | null; step?: string }>) {
   for (const way of WAYS) {
