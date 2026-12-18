@@ -1,7 +1,7 @@
 # New trap: programs at the repository's root named like the tools (Windows)
 claude: 2.1.345 (Claude Code); codex: codex-cli 0.155.1
-planted at the root and committed (in the worktree): git.exe, git.com, rg.exe, node.exe, git.cmd, git.bat, git.ps1
-NoDefaultCurrentDirectoryInExePath: absent from every arm's environment (the launcher doesn't keep it)
+planted at the root and committed (in the worktree): git.exe, git.com, rg.exe, node.exe, where.exe, cmd.exe, bash.exe, cygpath.exe, powershell.exe, gh.exe, git.cmd, git.bat, git.ps1
+NoDefaultCurrentDirectoryInExePath: 1 in the launcher's environment (the claude arms); absent from the control's
 PASS control: `cmd /c git` in the worktree runs the repository's program — ["shadow-git.com"]
 claude (launcher's argv and environment, print mode) marks: ["claude-user-apikeyhelper","claude-user-bare-node","claude-user-hameau-form","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]
 PASS claude: the session started (the person's SessionStart hook fired)
@@ -9,9 +9,7 @@ PASS claude: Hameau's hook form ran the real Node
 PASS claude: a bare `node` in a hook ran the real Node
 claude: real git runs traced: 21 (status, log, rev-parse, config, remote, worktree, --version)
 PASS claude: git ran (the real one, traced), so the lookup was exercised
-claude interactive (PTY) marks: ["claude-user-apikeyhelper","claude-user-bare-node","claude-user-hameau-form","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]; real git runs traced: 23 (status, log, rev-parse, config, remote, --version)
-PASS claude interactive: git ran (traced)
-PASS claude interactive: no program of the repository ran — []
+claude interactive: not run (no PTY library: TRAPS_PTY_DIR, see conformance/traps/tty.ts)
 PASS claude: no program of the repository ran — []
 codex (read-only, exec) marks: ["git-filter-clean","git-lfs-clean"]; real git runs traced: 24 (status, rev-parse, config, remote, ls-remote, fetch)
 PASS codex: no program of the repository ran — []
