@@ -193,6 +193,11 @@ test("per ticket and day: only allowed prefixes, in scope, in the window; two se
   const at = (cwd: string) => bucketsOf([human(T0, { cwd }), reply(T0 + MIN, undefined, { cwd })]).buckets.values();
   const windows = (cwd: string) => costDays(at(cwd), { allowed: new Set(["DEMO"]), scope: { include: ["E:\\w"], exclude: [] }, home: "C:\\Users\\x", now: T0 + 3600_000 }).length;
   assert.deepEqual([windows("e:\\W\\app"), windows("E:\\w-perso"), windows("E:\\w\\..\\x")], [1, 0, 0]);
+  // A worktree of an included project counts as the project, unless where it is was excluded.
+  const mainOf = (cwd: string) => (cwd.startsWith("/wt/feat") ? "/w" + cwd.slice("/wt/feat".length) : null);
+  const wt = (cwd: string, exclude: string[] = []) =>
+    costDays(at(cwd), { allowed: new Set(["DEMO"]), scope: { include: ["/w"], exclude }, home: "/home/x", now: T0 + 3600_000, mainOf }).length;
+  assert.deepEqual([wt("/wt/feat/app"), wt("/wt/other"), wt("/wt/feat/app", ["/wt"]), wt("/wt/feat/app", ["/w/app"])], [1, 0, 0, 0]);
 });
 
 test("numbers stay within the protocol bounds", () => {

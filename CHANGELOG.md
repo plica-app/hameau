@@ -37,6 +37,10 @@ see [docs/spec/README.md](docs/spec/README.md).
 - Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
   and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
   `scopeFolder`, and never published.
+- A village's folders cover the git worktrees of their repositories, wherever they were created: the agents of
+  `git worktree add ../acme-feat` are published with `~/dev/acme`, and so is their consumption per ticket. Only a
+  worktree its repository knows counts; an exclude still applies inside it, and one on where it really is keeps it
+  out.
 
 ### Fixed
 

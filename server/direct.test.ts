@@ -18,7 +18,9 @@ delete process.env.HAMEAU_PIN_SPACE;
 // Never read nor write the real ~/.config/hameau (agents.ts loads the roster).
 process.env.HAMEAU_STATE = path.join(os.tmpdir(), `hameau-roster-${process.pid}.json`);
 process.env.HAMEAU_CONFIG = path.join(os.tmpdir(), `hameau-config-${process.pid}.json`);
-const { branchOf, ticketsOf } = await import("./git.ts");
+const { branchOf, ticketsOf, mainCheckoutOf, inScopeOrWorktree } = await import("./git.ts");
+const { pathKey } = await import("../shared/scope.ts");
+type Agent = import("../shared/protocol.ts").Agent;
 const ticketOf = (cwd: string) => ticketsOf(cwd)[0] ?? null;
 const { ticketKeyOf, ticketKeysOf } = await import("../shared/ticket.ts");
 const { ingestHook, hookSessions, endsWithQuestion, orphanAgents } = await import("./sources/hooks.ts");
@@ -66,6 +68,49 @@ test("branch of a worktree (.git is a file, absolute or relative)", () => {
   const rel = path.join(tmp, "wt-rel");
   write(path.join(rel, ".git"), `gitdir: ${path.relative(rel, path.join(main, ".git", "worktrees", "wt"))}\n`);
   assert.equal(branchOf(rel), "ham-12-wt");
+});
+
+test("a worktree created anywhere counts as its main checkout in a village's scope", () => {
+  const home = path.join(tmp, "home");
+  const main = path.join(home, "dev", "acme");
+  const admin = path.join(main, ".git", "worktrees", "feat");
+  const wt = path.join(tmp, "elsewhere", "acme-feat");
+  write(path.join(main, ".git", "HEAD"), "ref: refs/heads/main\n");
+  write(path.join(admin, "HEAD"), "ref: refs/heads/demo-1-feat\n");
+  write(path.join(admin, "commondir"), "../..\n");
+  // Git writes forward slashes, even under Windows.
+  write(path.join(admin, "gitdir"), path.join(wt, ".git").replaceAll("\\", "/") + "\n");
+  write(path.join(wt, ".git"), `gitdir: ${admin.replaceAll("\\", "/")}\n`);
+  fs.mkdirSync(path.join(wt, "web", "src"), { recursive: true });
+
+  const key = (p: string | null) => (p ? pathKey(p) : p);
+  assert.equal(key(mainCheckoutOf(wt)), key(main));
+  assert.equal(key(mainCheckoutOf(path.join(wt, "web", "src"))), key(path.join(main, "web", "src")));
+  assert.equal(mainCheckoutOf(main), null);
+  assert.equal(mainCheckoutOf(path.join(main, "web")), null);
+  assert.equal(mainCheckoutOf(path.join(tmp, "does", "not", "exist")), null);
+
+  const scope = { include: [main], exclude: [] as string[] };
+  assert.equal(inScopeOrWorktree(wt, scope, home), true);
+  assert.equal(inScopeOrWorktree(path.join(wt, "web"), scope, home), true);
+  assert.equal(inScopeOrWorktree(wt, { include: [path.join(home, "other")], exclude: [] }, home), false);
+  // An exclude inside the project applies inside its worktrees too…
+  assert.equal(inScopeOrWorktree(path.join(wt, "web", "src"), { include: [main], exclude: [path.join(main, "web")] }, home), false);
+  // …and one on where the worktree really is keeps it out.
+  assert.equal(inScopeOrWorktree(wt, { include: [main], exclude: [path.join(tmp, "elsewhere")] }, home), false);
+  // The agents of the worktree are published by the link of the project.
+  const agent = { cwd: path.join(wt, "web") } as Agent;
+  assert.equal(scoped([agent], scope).length, 1);
+
+  // A .git file claiming a repository that doesn't know it: not its worktree.
+  const fake = path.join(tmp, "elsewhere", "fake");
+  write(path.join(fake, ".git"), `gitdir: ${admin}\n`);
+  assert.equal(mainCheckoutOf(fake), null);
+  assert.equal(inScopeOrWorktree(fake, scope, home), false);
+  // A removed worktree: its admin folder is gone, so nothing is published.
+  const gone = path.join(tmp, "elsewhere", "gone");
+  write(path.join(gone, ".git"), `gitdir: ${path.join(main, ".git", "worktrees", "gone")}\n`);
+  assert.equal(inScopeOrWorktree(gone, scope, home), false);
 });
 
 test("detached HEAD and no repository give no branch", () => {

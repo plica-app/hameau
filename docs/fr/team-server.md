@@ -32,7 +32,7 @@ Pour chaque agent des dossiers choisis : son prénom, son statut, s'il est orche
 
 ## Portée par dossiers
 
-Une machine peut être reliée à plusieurs serveurs (celui de ta boîte, le tien…). Chacun ne reçoit que les agents qui travaillent dans **les dossiers que tu lui as donnés** : un dossier couvre ses sous-dossiers, on peut en exclure. Rien n'est publié tant qu'aucun dossier n'est choisi. La règle est dans [`shared/scope.ts`](../../shared/scope.ts), sans dépendance, pour être réutilisée ailleurs.
+Une machine peut être reliée à plusieurs serveurs (celui de ta boîte, le tien…). Chacun ne reçoit que les agents qui travaillent dans **les dossiers que tu lui as donnés** : un dossier couvre ses sous-dossiers, on peut en exclure. Rien n'est publié tant qu'aucun dossier n'est choisi. Un worktree git compte comme son dépôt, où qu'il ait été créé : avec `~/dev/mon-projet`, les agents d'un worktree de ce dépôt ouvert dans `~/worktrees/mon-projet-feat` sont publiés aussi (exclure `~/worktrees` les garde dehors). La règle est dans [`shared/scope.ts`](../../shared/scope.ts), sans dépendance, pour être réutilisée ailleurs.
 
 Sous Windows, écris un dossier `E:\projets`, `E:/projets` ou `~\dev` : la casse ne compte pas. Les dossiers réseau (`\\serveur\…`, `\\wsl$\…`), les chemins avec `..` et `E:dossier` sont refusés, et une session qui y travaille n'est jamais publiée. Comme sur macOS et Linux, les liens ne sont pas suivis : exclus aussi le chemin d'une jonction ou d'un lecteur `subst`.
 

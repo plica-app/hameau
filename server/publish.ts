@@ -14,10 +14,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import type { Agent, DeviceStartResponse, DeviceTokenResponse, PublicActivity, PublicAgent, PublicBuilding, VillageState } from "../shared/protocol.ts";
-import { HOME_SCOPE, describeScope, inScope, normalizeScope, type Scope } from "../shared/scope.ts";
+import { HOME_SCOPE, describeScope, normalizeScope, type Scope } from "../shared/scope.ts";
 import { PUBLISH_LIMITS, PUBLISH_PATH } from "../shared/protocol.ts";
 import { allowedKey } from "../shared/ticket.ts";
 import { CodedError } from "./errors.ts";
+import { inScopeOrWorktree } from "./git.ts";
 import { forgetCached, isRecord, readJsonCached, writeFileAtomic } from "./files.ts";
 import { cleanBuildingName, defaultBuildingName, looksPersonal } from "./building.ts";
 import { checkVillageUrl, safeVerificationUri, villageUrlProblem } from "./village-url.ts";
@@ -102,9 +103,9 @@ function writeLinks(links: CloudLink[]) {
   writeFileAtomic(CLOUD_FILE, JSON.stringify({ v: 2, links } satisfies CloudFile, null, 2) + "\n", { mode: 0o600, force: true });
 }
 
-/** Agents a link may publish: in its scope; their interns follow them. */
+/** Agents a link may publish: in its scope, a worktree counting as its main checkout; their interns follow them. */
 export function scoped(agents: Agent[], scope: Scope): Agent[] {
-  return agents.filter((a) => inScope(a.cwd, scope, HOME));
+  return agents.filter((a) => inScopeOrWorktree(a.cwd, scope, HOME));
 }
 
 /** Coarse activity word from a tool line ("Bash · npm test" -> "test"). */
