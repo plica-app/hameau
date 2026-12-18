@@ -185,8 +185,9 @@ export function infoAttributesActive(text: string): boolean {
  * Folders of the tree shaped like a git directory, from `git ls-tree -r -z --name-only <commit>` (the paths, without
  * case: NTFS ignores it). Opened by name (`--git-dir`, GIT_DIR, GIT_COMMON_DIR), git would read such a folder's own
  * configuration, which the session's environment doesn't see. A folder D (the root too) is one when it holds
- * - HEAD and any of config, config.worktree, commondir, objects/…, refs/… (a git directory, or one sharing another's), or
- * - config and any of objects/…, refs/… (the common part another's commondir names).
+ * - HEAD and any of config, config.worktree, commondir, objects, refs (a git directory, or one sharing another's), or
+ * - config and any of objects, refs (the common part another's commondir names);
+ * objects and refs counted whether they hold tracked paths or are an entry of their own (a gitlink, a link).
  * Returns those folders ("" for the root), and the `config` files of the tree, whose blob must be read too (a
  * `core.bare` that is true makes a folder a repository however little else it holds: bareConfigSaysTrue).
  */
@@ -206,8 +207,9 @@ export function gitDirShapes(paths: string[]): { dirs: string[]; configs: string
     const dir = parts.slice(0, -1).join("/");
     if (["head", "config", "config.worktree", "commondir"].includes(name)) note(dir.toLowerCase(), name);
     if (name === "config") configs.push(p);
-    // Every folder above it that is objects/ or refs/ marks its parent.
-    for (let i = 0; i < low.length - 1; i++) if (low[i] === "objects" || low[i] === "refs") note(low.slice(0, i).join("/"), low[i]!);
+    // Every component that is objects or refs marks its parent: a folder above the path, or the entry itself (a
+    // submodule's gitlink or a link of that name is checked out as a folder, and git takes an empty one).
+    for (let i = 0; i < low.length; i++) if (low[i] === "objects" || low[i] === "refs") note(low.slice(0, i).join("/"), low[i]!);
   }
   const dirs: string[] = [];
   for (const [dir, has] of by) {

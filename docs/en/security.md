@@ -118,7 +118,7 @@ Starting an agent runs code on your machine, and this doesn't remove every risk:
 - a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can still steer the agent;
 - a compromised server can propose a plausible launch that you accept;
 - plan mode runs a command once you approve it, or when your own allow rules in `~/.claude` do: it runs with your rights;
-- in the session, git starts no program the repository's configuration names, and your filters, credential helpers, pager and signing programs are off too (other settings of your own git configuration still apply); a repository whose configuration names a program that can't be switched off, or whose tree holds a folder shaped like a git directory, is refused. The repository is read when the card is built and again at Start, not after: what the session brings in later (a pull, a checkout) is not read again;
+- in the session, git starts no program the repository's configuration names, and your filters, credential helpers, pager and signing programs are off too (other settings of your own git configuration still apply); a repository whose configuration names a program that can't be switched off, or whose tree holds a folder shaped like a git directory, is refused. The repository is read when the card is built and again at Start, not after: what the session brings in later (a pull, a checkout) is not read again, and a command that gives git another configuration (an option, a variable) runs what it names, like any command you approve;
 - a session you widen to writing does what you allow.
 
 See the spec's [residual risks](../spec/missions.md#residual-risks).

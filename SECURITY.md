@@ -47,7 +47,8 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   names, and your own filters, credential helpers, pager and signing programs are off too; a repository whose
   configuration names one that can't be switched off, or whose tree holds a folder shaped like a git directory, is
   refused. The repository is read when the card is built and again at Start; what the session brings in later (a
-  pull, a checkout) is not read again. Starting an agent does run code on your machine, and some risks
+  pull, a checkout) is not read again, and a command that gives git another configuration (an option, a variable)
+  runs what it names, like any command you approve. Starting an agent does run code on your machine, and some risks
   remain by design: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent; a
   compromised server can propose a plausible launch that you accept; plan mode runs a command once you approve it,
   or when your own allow rules in `~/.claude` do, with your rights; a session you widen to writing does what you

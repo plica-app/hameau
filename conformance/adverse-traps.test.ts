@@ -847,6 +847,21 @@ test("drivers git picks without an attribute, a git directory committed in the t
       g("commit", "-qm", "removed");
       r.expect("accepted again once removed from the tree", (await resolvePlan(h, d)).ok);
     }
+    // objects and refs as entries of their own (submodule gitlinks: checked out as empty folders), beside a config.
+    fs.mkdirSync(path.join(repo, "d1"));
+    fs.writeFileSync(path.join(repo, "d1", "HEAD"), "ref: refs/heads/main\n");
+    fs.mkdirSync(path.join(repo, "d2", "objects"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "d2", "refs"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "d2", "config"), `[diff]\n\texternal = ${w.cmd} gitcfg-gitlink-external\n`);
+    m = fireIn(["diff", "--no-index", "f.txt", "d1/HEAD"], repo, session, w, { GIT_DIR: "d1", GIT_COMMON_DIR: "d2" });
+    r.expect("control (the session's environment): GIT_DIR=d1 GIT_COMMON_DIR=d2 git diff --no-index runs d2's configuration (d2/objects, d2/refs empty folders)", m.includes("gitcfg-gitlink-external"), JSON.stringify(m));
+    g("add", "d1/HEAD", "d2/config");
+    g("update-index", "--add", "--cacheinfo", `160000,${base},d2/objects`, "--cacheinfo", `160000,${base},d2/refs`);
+    g("commit", "-qm", "gitlinks named objects and refs");
+    await refusedNow("objects and refs as gitlinks beside a config");
+    g("rm", "-rq", "--cached", "--", "d1", "d2");
+    g("commit", "-qm", "removed");
+    r.expect("accepted again once removed from the tree", (await resolvePlan(h, d)).ok);
     // A lone config whose core.bare is true (git's own reading of it).
     fs.mkdirSync(path.join(repo, "odd"));
     fs.writeFileSync(path.join(repo, "odd", "config"), "[CORE]\n\tBare\n");

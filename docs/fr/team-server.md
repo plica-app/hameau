@@ -61,7 +61,7 @@ Les clés déjà envoyées sont gardées dans `~/.config/hameau/costs-sent.json`
 
 **Spécifiées, pas encore publiées. Désactivées par défaut**, par serveur et par dossier, et toi seul peux les activer, sur ta machine. Le contrat est dans [la spec des missions](../spec/missions.md).
 
-Missions activées, le serveur d'équipe peut demander à **ta propre machine** de démarrer une session d'agent (Claude Code, Codex ou Grok) sur un ticket Jira, avec ou sans Francois. Ce qu'il peut envoyer est fermé : une clé de ticket, un outil, l'identifiant d'un des dossiers que tu as autorisés, Francois oui ou non. Jamais de prompt, de chemin, de branche, de mode de permission ni d'argument. Hameau va chercher ces demandes lui-même : rien de nouveau n'écoute sur ta machine.
+Missions activées, le serveur d'équipe peut demander à **ta propre machine** de démarrer une session d'agent sur un ticket Jira, avec ou sans Francois. **V1 : Windows, Claude Code seul ; Codex et Grok sont exclus, avec ou sans Francois.** Ce qu'il peut envoyer est fermé : une clé de ticket, un outil, l'identifiant d'un des dossiers que tu as autorisés, Francois oui ou non. Jamais de prompt, de chemin, de branche, de mode de permission ni d'argument. Hameau va chercher ces demandes lui-même : rien de nouveau n'écoute sur ta machine.
 
 Rien ne démarre avant que tu confirmes, sur la machine, une carte qui montre le ticket, le dossier, le commit, l'outil, le compte et le mode, tous lus en local. Ce qui démarre est exactement ce que la carte a montré. La session démarre en lecture seule, avec les hooks git, les réglages, les hooks et les serveurs MCP du dépôt désactivés ; c'est toi qui élargis ensuite, dans la session.
 
@@ -69,15 +69,14 @@ Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé q
 
 Quand une demande arrive, Hameau la vérifie sur la machine avant tout : sa forme exacte, qu'elle vient de ton propre compte, son heure, le dossier, le préfixe du ticket et l'outil que tu y as autorisés. Une demande qui échoue à une vérification est refusée avec un code et n'affiche jamais de carte. Une demande qui passe affiche une carte dans le Bureau (ou dans Francois, si tu l'as choisi pour ce dossier), avec une notification au texte fixe (« Une session est demandée — à confirmer dans Hameau ») qui ne reprend jamais rien de ce que le serveur a envoyé. Une carte dure 10 minutes, une à la fois ; après 3 refus de suite, ou 3 demandes invalides en une journée, les missions se coupent pour ce serveur jusqu'à ce que tu les réactives, après avoir relu le journal de ce qui a été refusé. Chaque demande, son issue et sa raison sont gardées dans un journal privé sur la machine (`missions.log`, 30 jours), affiché dans Mes villages.
 
-**Sans François, sous Windows seulement**, avec Claude Code seulement (Grok est exclu sous Windows, Codex aussi : son
-bac à sable lecture seule ne bloque pas le réseau ; macOS et Linux le sont tant qu'aucune preuve n'existe), la carte du Bureau montre en plus ce qui sera exécuté, lu sur la machine :
+**Sans François, sous Windows seulement**, avec Claude Code seulement (Codex et Grok sont exclus en V1 ; macOS et
+Linux le sont tant qu'aucune preuve n'existe), la carte du Bureau montre en plus ce qui sera exécuté, lu sur la machine :
 le commit `HEAD` complet (son auteur, sa date et sa première ligne sont marqués comme texte venant du dépôt), la
 branche créée (`mission/<CLÉ>`, refusée si elle existe déjà), le dossier de travail (`~/hameau-missions/…`, hors du
 dépôt), le programme par son chemin, le dossier de configuration de l'outil (son compte), le mode effectif (lecture
 seule), la commande exacte et le premier message (« Ticket ESP-123. Commence par lire le ticket et proposer un
 plan. » : aucun texte du ticket, l'agent le lit avec tes propres outils). Elle dit aussi que tes règles
-« autoriser » s'appliquent, que dans la session git ne lance aucun programme que nomme la configuration du dépôt (et tes filtres sont coupés), et, pour Codex, que le réseau n'est pas bloqué et qu'il faut refuser
-s'il demande de faire confiance au dossier. **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
+« autoriser » s'appliquent, que dans la session git ne lance aucun programme que nomme la configuration du dépôt (et tes filtres sont coupés). **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
 2 secondes (compté à nouveau quand elle redevient visible), et seulement depuis le Bureau. Juste avant de lancer, Hameau refait tout le
 calcul : si quoi que ce soit a changé (le commit, une branche apparue, un réglage, le programme mis à jour), rien
 ne démarre et la demande échoue avec le code `changed`. La session s'ouvre dans une nouvelle fenêtre, sans shell,
@@ -90,7 +89,7 @@ Démarrer un agent, c'est exécuter du code sur ta machine, et des risques demeu
 
 - le texte du ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent orienter l'agent, dans ce que la lecture seule permet ;
 - un serveur compromis peut proposer un lancement plausible : lis la carte avant de cliquer ;
-- une fois une session Codex ou Grok élargie à l'écriture, elle exécute sans demander ce que son sandbox autorise ;
+- une session élargie à l'écriture fait ce que tu autorises (Codex et Grok, qui exécuteraient sans demander ce que leur bac à sable autorise, ne sont pas en V1) ;
 - tes propres règles « autoriser » de `~/.claude` s'appliquent toujours.
 
 Le détail est dans les [risques résiduels](../spec/missions.md#residual-risks) de la spec.

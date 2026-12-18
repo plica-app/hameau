@@ -269,7 +269,7 @@ and TUI arms use the real `--sandbox`/`--ask-for-approval` flags.
 **Consequences for R3 (write mode).** On Windows, Codex's write sandbox holds for the filesystem, with two
 limits the card should state: `%TEMP%` is writable, and the network is open to any program that ignores proxy
 variables. In read-only mode as well, an injected agent (R1) can read any readable file and send it out without a
-prompt. Recommendation: write mode for remote Codex sessions on Windows stays **off in V1** (the person can still
+prompt. Recommendation (moot in V1, where Codex is excluded): write mode for remote Codex sessions on Windows stays **off** (the person can still
 widen inside the session, as invariant 7 allows, but the card must not offer it). Grok: excluded.
 
 Side effect noted while proving: Codex's Windows sandbox grants its capability SIDs modify rights on the writable
@@ -335,7 +335,7 @@ page, `gitattributes(5)`), and what happens to each:
 | `core.gitProxy` | `git://` transport (the first value wins) | `protocol.git.allow=never` | `ls-remote git://` |
 | `protocol.ext.allow` (`ext::<command>` URL) | any transport | `never` | `ls-remote` on an `ext::` remote |
 | a remote helper named by a URL (`<name>::…`) or `remote.<name>.vcs` (`git-remote-<name>`, a name that may hold a path) | any transport | `protocol.allow=never`, `protocol.{http,https,ssh}.allow=always`, `protocol.file.allow=user` (git's default); the repository's own `remote.<name>.vcs` and `protocol.<name>.allow` **refused** | `ls-remote trap::x` with `git-remote-trap` on PATH |
-| a folder of the tree shaped like a git directory (its own `config`, which the session's environment doesn't see) | any command that opens it by name: `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR`, or another folder's `commondir` | **refused**: from `git ls-tree -r -z --name-only <commit shown>` (git-v1), a folder (the root too, names without case) that holds `HEAD` with `config`, `config.worktree`, `commondir`, `objects/` or `refs/`; or `config` with `objects/` or `refs/`; or any `config` file whose `core.bare` git reads as true. Not discovered from inside either (`safe.bareRepository=explicit`) | `git --git-dir=inner.git log -p`, `GIT_DIR=inner.git git log -p`, `git --git-dir=x log -p` (`x/commondir` → `y`) run its configuration under the session's environment; then refusal |
+| a folder of the tree shaped like a git directory (its own `config`, which the session's environment doesn't see) | any command that opens it by name: `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR`, or another folder's `commondir` | **refused**: from `git ls-tree -r -z --name-only <commit shown>` (git-v1), a folder (the root too, names without case) that holds `HEAD` with `config`, `config.worktree`, `commondir`, `objects` or `refs`; or `config` with `objects` or `refs` (`objects` and `refs` as folders or as entries of their own: a gitlink or a link of that name is checked out as a folder); or any `config` file whose `core.bare` git reads as true, or that git can't read as a configuration file. Not discovered from inside either (`safe.bareRepository=explicit`) | `git --git-dir=inner.git log -p`, `GIT_DIR=inner.git git log -p`, `git --git-dir=x log -p` (`x/commondir` → `y`), `GIT_DIR=d1 GIT_COMMON_DIR=d2 git diff --no-index` (`d2/objects`, `d2/refs` gitlinks) run its configuration under the session's environment; then refusal |
 | a repository in the sha256 format | every read (the attribute source is sha1's empty tree) | **refused** | refusal test |
 | bare program names (`ssh`, `gpg`, `gpgsm`, `ssh-keygen`) the values above give | transport, signatures | looked up on PATH, never in the worktree | programs of those names at the worktree's root: `ls-remote ssh://`, `log --show-signature` |
 | `core.alternateRefsCommand` | `fetch`, `push` with alternates | empty (git's own) | `fetch` |
@@ -377,7 +377,10 @@ directory of the tree), live under it and refused:
 
 Limits, stated: the refusals read the repository's configuration and tree at the plan and again at Start. What a
 session changes afterwards (a pull, a checkout, a command that writes `.git/config`) is not read again: the
-session's git environment still holds for everything it lists, not for a key added later that it doesn't.
+session's git environment still holds for everything it lists, not for a key added later that it doesn't. And the
+environment holds for git as the session's tools and hooks start it: a command that gives git another configuration
+(an option such as `-c` or `--git-dir`, a variable such as `GIT_CONFIG_*` or `GIT_DIR`) runs what that configuration
+names, like any command the session runs; plan mode asks for it, or the person's own allow rules decide (R4).
 
 ## 6. Interactive session without Francois
 

@@ -297,6 +297,9 @@ test("gitDirShapes: folders of the tree shaped like a git directory, without cas
   assert.deepEqual(shape("docs/HEAD", "docs/readme.md"), [], "HEAD alone is a file like another");
   assert.deepEqual(shape("app/config", "app/settings.json", "src/refs.ts", "objects.ts"), [], "an ordinary config file");
   assert.deepEqual(shape("a/objects/x", "a/refs/y"), [], "objects/ and refs/ without HEAD nor config");
+  // objects or refs as an entry of their own (a submodule's gitlink, a link): checked out as a folder too.
+  assert.deepEqual(shape("d2/config", "d2/objects", "d2/refs"), ["d2"], "objects and refs as leaves");
+  assert.deepEqual(shape("d1/HEAD", "d1/refs"), ["d1"]);
   assert.deepEqual(gitDirShapes(["app/config", "README.md", "x/y/config"]).configs, ["app/config", "x/y/config"]);
 });
 

@@ -75,7 +75,7 @@ The exact payloads are in [the publication spec](../spec/publication.md#the-dire
 
 **Specified, not released yet. Off by default**, per server and per folder, and only you can turn it on, on your machine. The contract is [the missions spec](../spec/missions.md).
 
-With missions on, the team server can ask **your own machine** to start an agent session (Claude Code, Codex or Grok) on a Jira ticket, with or without Francois. What it can send is closed: a ticket key, a tool, an id for one of the folders you allowed, Francois yes or no. Never a prompt, a path, a branch, a permission mode or an argument. Hameau fetches these requests itself; nothing new listens on your machine.
+With missions on, the team server can ask **your own machine** to start an agent session on a Jira ticket, with or without Francois. **V1: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.** What it can send is closed: a ticket key, a tool, an id for one of the folders you allowed, Francois yes or no. Never a prompt, a path, a branch, a permission mode or an argument. Hameau fetches these requests itself; nothing new listens on your machine.
 
 Nothing starts until you confirm it on the machine, on a card that shows the ticket, the folder, the commit, the tool, the account and the mode, all read locally. What starts is exactly what the card showed. The session starts read-only, with the repository's git hooks, settings, hooks and MCP servers disabled; you widen it yourself, in the session.
 
@@ -83,14 +83,13 @@ What leaves the machine in addition: for each folder you allowed, a label you ch
 
 When a request arrives, Hameau checks it on the machine before anything else: its exact shape, that it comes from your own account, its time, the folder, the ticket prefix and the tool you allowed there. A request that fails any check is refused with a code and never shows a card. A request that passes shows a card in the Bureau (or in Francois, if you chose it for that folder), with a fixed notification ("A session is requested — to confirm in Hameau") that never repeats anything the server sent. A card lasts 10 minutes, one at a time; after 3 refusals in a row, or 3 invalid requests in a day, missions turn off for that server until you turn them back on, after reading the journal of what was refused. Every request, its outcome and why are kept in a private journal on the machine (`missions.log`, 30 days), shown in My villages.
 
-**Without Francois, on Windows only**, with Claude Code only (Grok is excluded on Windows, and so is Codex, whose
-read-only sandbox doesn't block the network; macOS and Linux are until there is proof), the Bureau's card also shows what will run, read on the machine: the full `HEAD` commit (its
+**Without Francois, on Windows only**, with Claude Code only (Codex and Grok are excluded in V1; macOS and Linux are
+until there is proof), the Bureau's card also shows what will run, read on the machine: the full `HEAD` commit (its
 author, date and first line marked as text from the repository), the branch created (`mission/<KEY>`, refused if it
 already exists), the working folder (`~/hameau-missions/…`, outside the repository), the program by its path, the
 tool's configuration folder (its account), the effective mode (read-only), the exact command and the first message
 ("Ticket ESP-123. Start by reading the ticket and proposing a plan.": no ticket text, the agent reads it with your
-own tools). It also says that your "allow" rules apply, that in the session git starts no program the repository's configuration names (and your filters are off), and, for Codex, that the network is not
-blocked and that a question to trust the folder must be answered no. **Start** works only with a click, once the
+own tools). It also says that your "allow" rules apply, that in the session git starts no program the repository's configuration names (and your filters are off). **Start** works only with a click, once the
 card has been in view for 2 seconds (counted again when it comes back in view), and only from the Bureau. Just before launching, Hameau works
 everything out again: if anything changed (the commit, a branch that appeared, a setting, the program updated),
 nothing starts and the request fails with the code `changed`. The session opens in a new window, without a shell,
@@ -103,7 +102,7 @@ Starting an agent runs code on your machine, and some risks remain:
 
 - the ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, within what read-only allows;
 - a compromised server can propose a launch that looks plausible: read the card before you click;
-- once you widen a Codex or Grok session to writing, it runs what its sandbox allows without asking;
+- once you widen a session to writing, it runs what you allow (Codex and Grok, which would run what their sandbox allows without asking, are not in V1);
 - your own "allow" rules in `~/.claude` still apply.
 
 They are detailed in the spec's [residual risks](../spec/missions.md#residual-risks).
