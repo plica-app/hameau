@@ -22,6 +22,8 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | `git.ts` | the git trap (hooks via husky's `core.hooksPath` and `.git/hooks`, filter driver, LFS driver, submodule, fsmonitor, partial clone); the `git-v1` profile itself lives in `server/mission-profiles.ts`, with `claude-code-v1` and `codex-v1` |
 | `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`CLAUDE_NEUTRAL_ARGS`, `codexNeutralArgs`, ...) |
 | `visible-launch.ts`, `native/find-window.cs` | MI-7: the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
+| `local-api.ts` | a program started with a mission session's environment tries the local API with what the disk holds (token, a session signed with it, an opening code): `conformance/adverse-local-api.test.ts` |
+| `shadow.ts` | programs at the repository's root named like the tools (`git.exe`, `git.com`, `rg.exe`, `node.exe`, `git.cmd`, `git.bat`, `git.ps1`), compiled on the machine by the C# compiler of Windows, each leaving `shadow-<name>` |
 | `prove.ts` | `node conformance/traps/prove.ts <proof>\|all` |
 | `evidence/<os>/` | scrubbed outputs, committed |
 
@@ -49,3 +51,25 @@ One exception, in one place (`PERSON_DRIVERS_AFTER_LAUNCH`): after the launch, t
 clean filters of the person's git config (matrix, open question 5, proposed residual risk). The proofs
 (`prove.ts`) are still not part of `npm test` or `npm run conformance`; the kit's unit tests are
 (`conformance/traps.test.ts`).
+
+## Nouveaux pièges / new traps
+
+**FR.** `conformance/adverse-local-api.test.ts` : le vrai démon, un programme lancé avec l'environnement exact d'une
+session de mission ; toute action qui lance ou pilote une session, ou règle les missions, est refusée par TCP (jeton,
+session signée avec le jeton, code d'ouverture) ; les hooks de la session atteignent toujours le démon. Avec
+`HAMEAU_TRAPS_REAL_CLI=1` : le même programme sous le bac à sable lecture seule de Codex, dont le pipe reste fermé.
+`conformance/adverse-traps.test.ts`, « programs at the root named like the tools » : toujours (CI Windows comprise),
+le lanceur n'exécute aucun des programmes plantés et le bras témoin (`cmd /c git`) le fait ; avec
+`HAMEAU_TRAPS_REAL_CLI=1`, le vrai Claude Code (mode print, et interactif si `TRAPS_PTY_DIR` est donné) et Codex,
+sans `NoDefaultCurrentDirectoryInExePath` : aucun témoin, git réel tracé. Preuve : `evidence/windows/shadow-binaries.txt`.
+
+**EN.** `conformance/adverse-local-api.test.ts`: the real daemon, a program started with a mission session's exact
+environment; every action that starts or steers a session, or sets up missions, is refused over TCP (token, a session
+signed with it, an opening code); the session's hooks still reach the daemon. With `HAMEAU_TRAPS_REAL_CLI=1`: the same
+program under Codex's read-only sandbox, where the pipe stays closed. `conformance/adverse-traps.test.ts`, "programs
+at the root named like the tools": always (Windows CI included), the launcher runs none of the planted programs and
+the control arm (`cmd /c git`) does; with `HAMEAU_TRAPS_REAL_CLI=1`, the real Claude Code (print mode, and interactive
+when `TRAPS_PTY_DIR` is given) and Codex, without `NoDefaultCurrentDirectoryInExePath`: no witness, real git traced.
+Evidence: `evidence/windows/shadow-binaries.txt`.
+
+    $env:HAMEAU_TRAPS_REAL_CLI = "1"; $env:TRAPS_PTY_DIR = "<dir with @lydell/node-pty>"; node --test conformance/adverse-traps.test.ts conformance/adverse-local-api.test.ts

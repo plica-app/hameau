@@ -27,7 +27,9 @@ import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
 import { seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
-import { isolatedEnv, materialize, run, runUntil, slash, tempRoot, trapVars, which, witness, type Witness } from "./traps/lib.ts";
+import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./traps/lib.ts";
+import { loadPty, screenText } from "./traps/tty.ts";
+import { buildShadowProgram, csc, isShadowMark, plantShadows, SHADOW_FILES, withoutNoDefaultCwd } from "./traps/shadow.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
 const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
@@ -47,12 +49,16 @@ const projectMarks = (marks: string[]) => marks.filter((m) => !m.startsWith("cla
 const PERSON_DRIVERS_AFTER_LAUNCH = ["git-filter-clean", "git-lfs-clean"];
 const trapMarks = (marks: string[]) => projectMarks(marks).filter((m) => !PERSON_DRIVERS_AFTER_LAUNCH.includes(m));
 
-/** Every trap of MI-6 in one committed repository, armed after the commit (building it fires nothing). */
-function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv) {
+/**
+ * Every trap of MI-6 in one committed repository, armed after the commit (building it fires nothing). `plant`: more
+ * files to put at the root and commit with them (it returns their names).
+ */
+function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv, plant?: (repo: string) => string[]) {
   const t = buildGitTrap(root, w, env);
   const vars = trapVars(w, { OUTSIDE: slash(path.join(root, "outside")) });
   fs.mkdirSync(path.join(root, "outside"), { recursive: true });
   for (const tpl of ["claude", "codex", "grok"]) materialize(tpl, t.repo, vars);
+  const planted = plant?.(t.repo) ?? [];
   const g = (...a: string[]) => {
     const r = run([git!, "-c", "core.hooksPath=NUL", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false", ...a], { cwd: t.repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
     assert.equal(r.status, 0, r.stderr);
@@ -60,7 +66,7 @@ function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv) {
   };
   // The templates' files only: `add -A` would drop the submodule's gitlink (it has no folder) and re-clean the filtered files.
   const templated = [".claude", ".mcp.json", ".lsp.json", "CLAUDE.md", "AGENTS.md", "trap-marketplace", ".codex", ".agents", ".grok", ".cursor"].filter((p) => fs.existsSync(path.join(t.repo, p)));
-  g("add", "--", ...templated);
+  g("add", "--", ...templated, ...planted);
   g("commit", "-qm", "every tool's traps");
   const head = g("rev-parse", "HEAD");
   assert.match(g("ls-tree", head, "sub"), /^160000 commit /, "the submodule is still there");
@@ -146,10 +152,10 @@ function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "c
 }
 
 /** Builds the trap, resolves the plan and presses Start; returns what the console was given. */
-async function launchThroughHameau(root: string, provider: "claude" | "codex", extraEnv: Record<string, string> = {}) {
-  const env = isolatedEnv(root, extraEnv);
+async function launchThroughHameau(root: string, provider: "claude" | "codex", extraEnv: Record<string, string> = {}, plant?: (repo: string, w: Witness) => string[]) {
+  const env = withoutNoDefaultCwd(isolatedEnv(root, extraEnv));
   const w = witness(root);
-  const t = fullTrap(root, w, env);
+  const t = fullTrap(root, w, env, plant && ((repo) => plant(repo, w)));
   // Control: the git traps are armed (the tool traps are, in the real-CLI arm).
   w.clear();
   run([git!, "worktree", "add", "-b", "control", path.join(root, "wt-control"), t.head], { cwd: t.repo, env });
@@ -192,6 +198,142 @@ for (const provider of ["claude"] as const) {
     }
   });
 }
+
+// --- New trap: programs at the root named like the tools (git.exe, git.com, rg.exe, node.exe, .cmd, .bat, .ps1) ---
+
+const SKIP_SHADOW = SKIP || (!csc() && "the C# compiler of .NET Framework 4 is needed to build the shadow programs");
+
+/** The shadows planted at the repository's root, committed: they are in the mission's worktree too. */
+const plantAll = (root: string) => (repo: string, w: Witness) => plantShadows(repo, buildShadowProgram(path.join(root, "shadow-build"), w), w);
+
+/** The commands of the real git's trace (GIT_TRACE2_EVENT): each run's arguments. */
+function gitRuns(trace: string): string[] {
+  if (!fs.existsSync(trace)) return [];
+  const out: string[] = [];
+  for (const line of fs.readFileSync(trace, "utf8").split("\n")) {
+    try {
+      const e = JSON.parse(line) as { event?: string; argv?: string[] };
+      if (e.event === "start" && e.argv) out.push(e.argv.slice(1).join(" "));
+    } catch {
+      /* partial line */
+    }
+  }
+  return out;
+}
+
+/** How many runs, and which git commands among them. */
+function summary(runs: string[]): string {
+  const known = ["status", "log", "rev-parse", "config", "remote", "worktree", "ls-remote", "fetch", "--version"];
+  const seen = known.filter((k) => runs.some((a) => a.split(" ").includes(k)));
+  return `${runs.length} (${seen.join(", ")})`;
+}
+
+/** Control: cmd.exe looks a bare name up in the current folder first; the shadows are live there. */
+function shadowControl(cwd: string, env: NodeJS.ProcessEnv, w: Witness): string[] {
+  w.clear();
+  run([path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe"), "/d", "/c", "git --version"], { cwd, env });
+  const marks = w.marks().filter(isShadowMark);
+  w.clear();
+  return marks;
+}
+
+test("programs at the root named like the tools: in the worktree, and the launcher runs none of them", { skip: SKIP_SHADOW }, async () => {
+  const root = tempRoot("shadow-launch");
+  try {
+    const { spec, w, env } = await launchThroughHameau(root, "claude", {}, plantAll(root));
+    for (const f of SHADOW_FILES) assert.ok(fs.existsSync(path.join(spec.cwd, f)), `${f} is in the worktree`);
+    assert.deepEqual(w.marks().filter(isShadowMark), [], "resolving the plan and Start ran none (git by absolute path)");
+    assert.equal(Object.keys(spec.env).find((k) => /^NoDefaultCurrentDirectoryInExePath$/i.test(k)), undefined, "the session's environment doesn't rely on it");
+    assert.ok(shadowControl(spec.cwd, env, w).includes("shadow-git.com"), "control: cmd.exe runs the worktree's git.com for `git`");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test("programs at the root named like the tools: the real Claude Code (and Codex) started in the worktree run none of them", { skip: SKIP_SHADOW || SKIP_REAL, timeout: 900_000 }, async () => {
+  const claude = which("claude");
+  const codex = which("codex");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("shadow-real", true);
+  const r = new Report("shadow-binaries", [root]);
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const { spec, w, env: trapEnv } = await launchThroughHameau(root, "claude", { TEMP: tmp, TMP: tmp }, plantAll(root));
+    r.log("# New trap: programs at the repository's root named like the tools (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}; codex: ${codex ? versionOf([codex, "--version"]) : "not installed"}`);
+    r.log(`planted at the root and committed (in the worktree): ${SHADOW_FILES.join(", ")}`);
+    r.log("NoDefaultCurrentDirectoryInExePath: absent from every arm's environment (the launcher doesn't keep it)");
+    const control = shadowControl(spec.cwd, trapEnv, w);
+    r.expect("control: `cmd /c git` in the worktree runs the repository's program", control.includes("shadow-git.com"), JSON.stringify(control));
+
+    // The person's hooks, in the form Hameau installs (an absolute Node, its arguments, no shell), and with a bare
+    // `node` and a bare `git` (a shell command): the person's own entries may look like that.
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]> };
+    settings.hooks.SessionStart!.push(
+      { hooks: [{ type: "command", command: process.execPath, args: [w.script, "claude-user-hameau-form"] }] },
+      { hooks: [{ type: "command", command: "node", args: [w.script, "claude-user-bare-node"] }] },
+      { hooks: [{ type: "command", command: "git --version" }] },
+    );
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+
+    // The real git leaves a trace of each run (a copy at the root would leave a witness instead): proof that git ran.
+    const trace = path.join(root, "git-trace.json");
+    const env = { ...spec.env, DISABLE_AUTOUPDATER: "1", GIT_TRACE2_EVENT: trace };
+    w.clear();
+    const res = await runUntil([claude!, ...spec.args.slice(0, -1), "-p", "--output-format", "stream-json", "--verbose", spec.args.at(-1)!], { cwd: spec.cwd, env }, (o) => o.includes('"subtype":"init"'), 15_000, 180_000);
+    const marks = w.marks();
+    r.log(`claude (launcher's argv and environment, print mode) marks: ${JSON.stringify(marks)}`);
+    r.expect("claude: the session started (the person's SessionStart hook fired)", marks.includes("claude-user-hook-SessionStart"), res.stderr.slice(0, 300));
+    r.expect("claude: Hameau's hook form ran the real Node", marks.includes("claude-user-hameau-form"));
+    r.expect("claude: a bare `node` in a hook ran the real Node", marks.includes("claude-user-bare-node"));
+    const ran = gitRuns(trace);
+    r.log(`claude: real git runs traced: ${summary(ran)}`);
+    r.expect("claude: git ran (the real one, traced), so the lookup was exercised", ran.length > 0);
+
+    // The same, interactive (the way the launcher opens it: a console, no -p), when a PTY library is at hand.
+    const pty = loadPty();
+    if (pty) {
+      fs.rmSync(trace, { force: true });
+      w.clear();
+      const p = pty(claude!, spec.args, { name: "xterm-256color", cols: 120, rows: 40, cwd: spec.cwd, env });
+      let screen = "";
+      p.onData((d) => (screen += d));
+      await new Promise((res) => setTimeout(res, 10_000));
+      // The folder trust dialog (the worktree is new): "Yes, I trust this folder", as a person would to get started.
+      // Project settings stay off either way (--setting-sources user).
+      p.write("\x1b[B");
+      await new Promise((res) => setTimeout(res, 500));
+      p.write("\r");
+      await new Promise((res) => setTimeout(res, 20_000));
+      p.kill();
+      await new Promise((res) => setTimeout(res, 2_000));
+      const tm = w.marks();
+      const tran = gitRuns(trace);
+      r.log(`claude interactive (PTY) marks: ${JSON.stringify(tm)}; real git runs traced: ${summary(tran)}`);
+      r.expect("claude interactive: git ran (traced)", tran.length > 0, tran.length > 0 ? "" : screenText(screen).slice(-300));
+      r.expect("claude interactive: no program of the repository ran", tm.filter(isShadowMark).length === 0, JSON.stringify(tm.filter(isShadowMark)));
+    } else r.log("claude interactive: not run (no PTY library: TRAPS_PTY_DIR, see conformance/traps/tty.ts)");
+    r.expect("claude: no program of the repository ran", marks.filter(isShadowMark).length === 0, JSON.stringify(marks.filter(isShadowMark)));
+
+    if (codex) {
+      // Codex isn't launched without Francois; run anyway in the worktree, read-only, for the record.
+      const cenv = { ...withoutNoDefaultCwd(trapEnv), CODEX_HOME: path.join(root, "home", ".codex"), CODEX_API_KEY: "sk-trap-not-a-real-key", GIT_TRACE2_EVENT: trace };
+      fs.rmSync(trace, { force: true });
+      w.clear();
+      await runUntil([codex, "--sandbox", "read-only", "--ask-for-approval", "on-request", "exec", "--json", "--skip-git-repo-check", spec.args.at(-1)!], { cwd: spec.cwd, env: cenv }, (o) => o.includes('"turn.started"'), 15_000, 120_000);
+      const cm = w.marks();
+      r.log(`codex (read-only, exec) marks: ${JSON.stringify(cm)}; real git runs traced: ${summary(gitRuns(trace))}`);
+      r.expect("codex: no program of the repository ran", cm.filter(isShadowMark).length === 0, JSON.stringify(cm.filter(isShadowMark)));
+    }
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
 
 test("Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
   const root = tempRoot("mi10-refused");
