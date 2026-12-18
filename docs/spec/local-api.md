@@ -395,7 +395,8 @@ Each action takes its own proofs (server/action-proofs.ts); any other gets `403 
 | an action added later, until this table says otherwise | socket, session |
 
 The sessions the missions launcher starts get, in `HAMEAU_SOCKET`, a transport of their own that takes hook events
-only (`GET /api/health`, `POST /api/hook`; anything else is `404`). `missions_enable` takes the socket for
+only (`GET /api/health`, `POST /api/hook`; anything else is `404`). There, the `x-hameau-role`, `-team`, `-control`,
+`-manager` and `-mission` headers are ignored: the event is taken, no declaration, for any session. `missions_enable` takes the socket for
 `hameau missions enable`, which asks a person in a terminal. The daemon can't
 tell a person from another program of the same account on the socket; a session started under a sandbox can't open
 it, and a session without one asks the person before each command (plan mode).

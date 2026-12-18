@@ -167,6 +167,54 @@ test("the transport a mission's session is given takes hook events only: no acti
   }
 });
 
+/** POST /api/hook with the HAMEAU_* declarations' headers, through the given transport options. */
+function hookWith(transport: http.RequestOptions, sessionId: string, decl: Record<string, string>): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    for (const [k, v] of Object.entries(decl)) headers[`x-hameau-${k}`] = v;
+    const req = http.request({ ...transport, method: "POST", path: "/api/hook", headers: { ...(transport.headers as Record<string, string> | undefined), ...headers } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode ?? 0));
+    });
+    req.on("error", reject);
+    req.end(JSON.stringify({ session_id: sessionId, hook_event_name: "Stop" }));
+  });
+}
+
+const declarationsOf = (id: string): unknown => {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(data, "declarations.json"), "utf8")) as Record<string, unknown>)[id];
+  } catch {
+    return undefined;
+  }
+};
+
+test("the transport a mission's session is given takes no declaration, for any session: only the event", { skip: !WINDOWS && "the missions launcher is Windows only" }, async () => {
+  const env = sessionEnvOf("claude");
+  const decl = { control: "piloted", manager: "someone", role: "trap-role", team: "trap-team", mission: "trap-title" };
+  // Control: the same headers on the daemon's ordinary transport (the token, over TCP) are taken.
+  const ordinary = "0000000c-0000-0000-0000-00000000000c";
+  const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+  assert.equal(await hookWith({ host: "127.0.0.1", port, headers: { "x-hameau-token": token } }, ordinary, { role: "ctl-role" }), 200);
+  for (let i = 0; i < 50 && !declarationsOf(ordinary); i++) await new Promise((r) => setTimeout(r, 100));
+  const kept = declarationsOf(ordinary);
+  assert.ok(kept, "control: a declaration through the ordinary transport is kept");
+  // Through the hooks' own transport: the event is taken, no declaration, neither for another session nor its own.
+  const before = await state();
+  for (const id of [ordinary, "0000000d-0000-0000-0000-00000000000d"]) {
+    assert.equal(await hookWith(daemonTransport(env.HAMEAU_SOCKET!, { timeoutMs: 5_000 }), id, decl), 200);
+  }
+  let s = await state();
+  for (let i = 0; i < 50 && s.hooks.lastEventAt === before.hooks.lastEventAt; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    s = await state();
+  }
+  assert.ok(s.hooks.lastEventAt !== before.hooks.lastEventAt, "the events went through");
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(declarationsOf(ordinary), kept, "another session's declarations are unchanged");
+  assert.equal(declarationsOf("0000000d-0000-0000-0000-00000000000d"), undefined, "nothing declared");
+});
+
 async function state(): Promise<{ hooks: { lastEventAt: number | null } }> {
   const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
   return (await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "x-hameau-token": token } })).json()) as { hooks: { lastEventAt: number | null } };

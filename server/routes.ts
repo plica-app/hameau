@@ -116,9 +116,12 @@ export const ROUTES: Route[] = [
 
 /**
  * The routes of the hooks' own local transport, the one a mission's session is given (HAMEAU_SOCKET): its hooks
- * report there, and nothing else answers. No action, no state, no opening code.
+ * report there, and nothing else answers. No action, no state, no opening code. The events only: the HAMEAU_*
+ * declarations' headers are ignored there (a mission's session has none, and must not set another session's).
  */
-export const HOOK_ROUTES: Route[] = ROUTES.filter((r) => r.path === "/api/health" || r.path === "/api/hook");
+export const HOOK_ROUTES: Route[] = ROUTES.filter((r) => r.path === "/api/health" || r.path === "/api/hook").map((r) =>
+  r.path === "/api/hook" ? { ...r, handle: (c: RouteContext) => hook(c, false) } : r,
+);
 
 function health({ app, res }: RouteContext) {
   const body: HealthResponse = { hameau: true, protocol: PROTOCOL_VERSION, version: DAEMON_VERSION, http: app.http !== false };
@@ -181,7 +184,8 @@ async function choices({ app, res, url }: RouteContext) {
   return json(res, 200, parseChoices(await app.host.screen(agent.id)));
 }
 
-function hook({ app, req, res, body }: RouteContext) {
+/** `declarations`: false on the hooks' own transport (HOOK_ROUTES): the event only. */
+function hook({ app, req, res, body }: RouteContext, declarations = true) {
   const h = req.headers;
   // Headers are latin1: decode UTF-8.
   const utf8 = (v: string | string[] | undefined) => (one(v) ? Buffer.from(one(v)!, "latin1").toString("utf8") : undefined);
@@ -195,7 +199,7 @@ function hook({ app, req, res, body }: RouteContext) {
     title: utf8(h["x-hameau-mission"]),
   };
   const declared = Object.fromEntries(Object.entries(env).filter(([, v]) => v));
-  if (typeof body!.session_id === "string" && Object.keys(declared).length) {
+  if (declarations && typeof body!.session_id === "string" && Object.keys(declared).length) {
     try {
       if (declare(body!.session_id, declared)) changed = true;
     } catch {
