@@ -13,7 +13,9 @@ Schemas: [`PublicBuilding`](schema/PublicBuilding.schema.json), [`PublicCosts`](
 - **No default server.** The daemon knows no address. Nothing leaves the machine until the person links it to a
   server whose address they give (`hameau link <url>`, or the Bureau's settings).
 - **The person chooses the folders.** Each link has a scope: only the sessions working in those folders are
-  published there. A machine may be linked to several servers, each with its own scope.
+  published there. A machine may be linked to several servers, each with its own scope. A git worktree counts as
+  the same place in its repository's main checkout, wherever it was created, when that repository knows it
+  (`.git/worktrees/<name>/gitdir` points back at it); an exclude covering where the worktree really is still wins.
 - **Thin by design.** A building carries first names, statuses, coarse activities and context fill. Never a
   mission title, a path, a repository, a branch, a message, a prompt or terminal output. Identifiers are HMACs
   with a secret that never leaves the machine.

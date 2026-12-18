@@ -40,7 +40,7 @@ The Bureau on your machine always shows everything, whatever you publish.
 
 ## Scope: the folders you choose
 
-A machine can be linked to several team servers (your company's, a personal one…). Each one only receives the agents working in **the folders you gave it**. A folder covers its subfolders, and you can exclude some. Nothing is published while no folder is chosen.
+A machine can be linked to several team servers (your company's, a personal one…). Each one only receives the agents working in **the folders you gave it**. A folder covers its subfolders, and you can exclude some. Nothing is published while no folder is chosen. A git worktree counts as its repository, wherever it was created: with `~/dev/my-project`, the agents of a worktree of that repository opened in `~/worktrees/my-project-feat` are published too (excluding `~/worktrees` keeps them out).
 
 Change a link's folders in **Settings → My villages → Folders…**. The rule lives in [`shared/scope.ts`](../../shared/scope.ts), with no dependency, so other tools can reuse it.
 

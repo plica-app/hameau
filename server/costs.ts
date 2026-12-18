@@ -6,7 +6,7 @@
 // Everything stays on this machine except, per village link, a few numbers per ticket and per day
 // (PublicCostDay): the ticket key, the amount in cents, the token total, the active minutes. Only on
 // a link whose "direct" option the developer turned on under its current wording (CloudLink.costs),
-// only for the ticket prefixes the village accepts, only for folders in the link's scope, and only to
+// only for the ticket prefixes the village accepts, only for folders in the link's scope (a worktree counting as its main checkout), and only to
 // a village that says it takes them (/v1/me `costs`). Never per session, never a model name, never a
 // path, a branch name or anything from the conversation.
 //
@@ -29,7 +29,8 @@ import os from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { COST_LIMITS, COSTS_PATH, type PublicCostDay, type PublicCosts } from "../shared/protocol.ts";
-import { inScope, type Scope } from "../shared/scope.ts";
+import { type Scope } from "../shared/scope.ts";
+import { inScopeOrWorktree, mainCheckoutOf } from "./git.ts";
 import { allowedKey, ticketKeysOf } from "../shared/ticket.ts";
 import { costMicros, normalizeModel, tokensOf, totalTokens, type Tokens, type Usage } from "./prices.ts";
 import { writeFileAtomic, isRecord } from "./files.ts";
@@ -209,14 +210,26 @@ export function unionMs(lists: [number, number][][]): number {
  * The numbers one village may receive: per allowed ticket and per day in the window, summed over the
  * buckets in the link's scope. Days with nothing are left out. Most recent days first, at most maxDays.
  */
-export function costDays(buckets: Iterable<Bucket>, o: { allowed: ReadonlySet<string>; scope: Scope; home?: string; now: number }): PublicCostDay[] {
+export function costDays(
+  buckets: Iterable<Bucket>,
+  o: { allowed: ReadonlySet<string>; scope: Scope; home?: string; now: number; mainOf?: (cwd: string) => string | null },
+): PublicCostDay[] {
   const from = firstDay(o.now);
   const to = dayOf(o.now);
   const groups = new Map<string, { ticket: string; day: string; micros: number; unpriced: number; tokens: number; intervals: [number, number][][] }>();
   const keyOf = new Map<string, string | null>();
+  // A worktree counts as its main checkout (server/git.ts); asked once per folder.
+  const mainOf = o.mainOf ?? mainCheckoutOf;
+  const scopeOf = new Map<string, boolean>();
+  const inScopeHere = (cwd: string | null) => {
+    if (!cwd) return false;
+    let v = scopeOf.get(cwd);
+    if (v === undefined) scopeOf.set(cwd, (v = inScopeOrWorktree(cwd, o.scope, o.home ?? HOME, mainOf)));
+    return v;
+  };
   for (const b of buckets) {
     if (b.day < from || b.day > to) continue;
-    if (!b.branch || !inScope(b.cwd, o.scope, o.home ?? HOME)) continue;
+    if (!b.branch || !inScopeHere(b.cwd)) continue;
     let ticket = keyOf.get(b.branch);
     if (ticket === undefined) keyOf.set(b.branch, (ticket = allowedKey(ticketKeysOf(b.branch), o.allowed)));
     if (!ticket) continue;

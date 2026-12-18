@@ -19,6 +19,8 @@
 //   scope, since ignoring it would publish the folder it was meant to protect;
 // - a short name (SECRET~1) next to an exclude may be the excluded folder, so it counts as it.
 // Links, junctions and "subst" drives are not followed, like symbolic links elsewhere.
+// This module reads no file: the daemon also asks, for a git worktree, where it stands in its main
+// checkout (server/git.ts, inScopeOrWorktree).
 
 export interface Scope {
   include: string[];
