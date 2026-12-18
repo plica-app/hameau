@@ -31,6 +31,7 @@ import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapV
 import { loadPty, screenText } from "./traps/tty.ts";
 import { buildShadowDll, buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadowDlls, plantShadows, SHADOW_DLLS, SHADOW_FILES, SHADOW_PROGRAMS, vcvars, withoutNoDefaultCwd } from "./traps/shadow.ts";
 import { startFakeApi, type ToolCall } from "./traps/fake-api.ts";
+import { armSessionGit, editWorktree, isGitMark, plantSessionGitFiles, SESSION_GIT_TRIGGERS, type Trigger } from "./traps/session-git-config.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
 const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
@@ -41,14 +42,14 @@ const SKIP_REAL = SKIP || (!REAL && "set HAMEAU_TRAPS_REAL_CLI=1 to start the re
 const projectMarks = (marks: string[]) => marks.filter((m) => !m.startsWith("claude-user-"));
 
 /**
- * AFTER the launch only, in the real-CLI arms: the tools run git themselves (`git status`…) in the worktree, and
- * git runs the CLEAN filter drivers configured in the person's own git config (.git/config, ~/.gitconfig: git-lfs,
- * git-crypt…) when the repository's .gitattributes select them. MI-6 found it (session-git.txt); the launch matrix,
- * open question 5, proposes to accept it as a residual risk of the R4 class, said on the card. Not decided: the
- * proposal is applied here, in this one place. Hooks, fsmonitor and every repository-sourced trap stay forbidden.
+ * After the launch too, in the real-CLI arms: the tools run git themselves (`git status`…) in the worktree. The
+ * session's git environment (server/mission-profiles.ts, gitSessionEnv) keeps git from running anything the
+ * repository's configuration or attributes name, filters included: no exemption.
  */
-const PERSON_DRIVERS_AFTER_LAUNCH = ["git-filter-clean", "git-lfs-clean"];
-const trapMarks = (marks: string[]) => projectMarks(marks).filter((m) => !PERSON_DRIVERS_AFTER_LAUNCH.includes(m));
+const trapMarks = projectMarks;
+
+/** The environment without what the launcher sets for git (the session's own has no other GIT_* variable). */
+const withoutGitSession = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_/i.test(k)));
 
 /**
  * Every trap of MI-6 in one committed repository, armed after the commit (building it fires nothing). `plant`: more
@@ -153,7 +154,13 @@ function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "c
 }
 
 /** Builds the trap, resolves the plan and presses Start; returns what the console was given. */
-async function launchThroughHameau(root: string, provider: "claude" | "codex", extraEnv: Record<string, string> = {}, plant?: (repo: string, w: Witness) => string[]) {
+async function launchThroughHameau(
+  root: string,
+  provider: "claude" | "codex",
+  extraEnv: Record<string, string> = {},
+  plant?: (repo: string, w: Witness) => string[],
+  arm?: (repo: string, w: Witness, env: NodeJS.ProcessEnv) => void,
+) {
   const env = withoutNoDefaultCwd(isolatedEnv(root, extraEnv));
   const w = witness(root);
   const t = fullTrap(root, w, env, plant && ((repo) => plant(repo, w)));
@@ -163,6 +170,11 @@ async function launchThroughHameau(root: string, provider: "claude" | "codex", e
   assert.ok(w.marks().includes("git-husky-post-checkout"), `control arm fires post-checkout: ${JSON.stringify(w.marks())}`);
   assert.ok(w.marks().includes("git-filter-smudge"), "control arm fires the filter");
   run([git!, "-c", "core.hooksPath=NUL", "worktree", "remove", "--force", path.join(root, "wt-control")], { cwd: t.repo, env: { ...env, ...GIT_NEUTRAL_ENV } });
+  // More settings, armed after that control (a process filter that answers nothing fails a checkout).
+  if (arm) {
+    arm(t.repo, w, env);
+    t.head = run([git!, "rev-parse", "HEAD"], { cwd: t.repo, env }).stdout.trim();
+  }
 
   w.clear();
   const { d, opened } = machine(root, env, provider);
@@ -188,10 +200,12 @@ for (const provider of ["claude"] as const) {
   test(`the full trap repository through Hameau alone (${provider}): no witness, the proved profile, temporary folders only`, { skip: SKIP }, async () => {
     const root = tempRoot(`mi10-${provider}`);
     try {
-      const { spec } = await launchThroughHameau(root, provider);
+      const { spec, plan } = await launchThroughHameau(root, provider);
       assert.deepEqual(spec.args.slice(0, -1), CLAUDE_NEUTRAL_ARGS);
       assert.equal(spec.args.at(-1), "Ticket DEMO-137. Start by reading the ticket and proposing a plan.");
-      for (const k of Object.keys(spec.env)) assert.ok(!/^(GIT_DIR|GIT_CONFIG.*|GIT_EXEC_PATH|NODE_OPTIONS)$/i.test(k), `no ${k} in the session`);
+      // git: only what the launcher sets (the session's git environment), nothing that points git elsewhere.
+      for (const k of Object.keys(spec.env)) assert.ok(!/^(GIT_DIR|GIT_WORK_TREE|GIT_CONFIG|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|GIT_CONFIG_PARAMETERS|GIT_EXEC_PATH|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|NODE_OPTIONS)$/i.test(k), `no ${k} in the session`);
+      for (const k of Object.keys(spec.env).filter((k) => /^GIT_/i.test(k))) assert.ok(k in plan.plan.env.set, `${k} is the launcher's`);
       // What the repository's checkout brought: there, unchanged, never run.
       for (const f of [".claude/settings.json", ".mcp.json", ".codex/config.toml", ".grok/config.toml", ".lsp.json"]) assert.ok(fs.existsSync(path.join(spec.cwd, f)), f);
     } finally {
@@ -375,21 +389,30 @@ test("programs at the root named like the tools: the real Claude Code (and Codex
 
 // --- New trap: during the session (the tools the model calls), not only at the start -----------------------------
 
-/** The tools the stand-in model calls, one per turn: two searches and one read-only command. */
+/** The reads a session runs without asking (git), each of them a trigger of the repository's git settings. */
+const SESSION_GIT_READS = ["git status", "git diff", "git log -p -5", "git show", "git blame attrs/x.proc", "git grep -n one"];
+
+/** The tools the stand-in model calls, one per turn: two searches, the git reads, and an alias of the repository. */
 const SESSION_SCRIPT: ToolCall[] = [
   { name: "Grep", input: { pattern: "trap", path: "." } },
   { name: "Glob", input: { pattern: "**/*.md" } },
-  { name: "Bash", input: { command: "git status", description: "Show the working tree status" } },
+  ...SESSION_GIT_READS.map((command) => ({ name: "Bash", input: { command, description: "Read the repository" } })),
+  { name: "Bash", input: { command: "git trapalias", description: "Run a repository alias" } },
 ];
+const stepName = (t: ToolCall) => (t.name === "Bash" ? `Bash(${String(t.input.command)})` : t.name);
 
 /** Every name planted for this trap: the programs, and the libraries when they can be built here. */
 function plantSession(root: string, dlls: boolean) {
   return (repo: string, w: Witness) => {
     const names = plantAll(root)(repo, w);
     if (dlls) names.push(...plantShadowDlls(repo, buildShadowDll(path.join(root, "dll-build"), w).dll));
+    names.push(...plantSessionGitFiles(repo, w));
     return names;
   };
 }
+
+/** Arms every git setting of the trap (session-git-config.ts) after the commit. */
+const armSession = (root: string) => (repo: string, w: Witness, env: NodeJS.ProcessEnv) => void armSessionGit(repo, root, w, env, git!);
 
 /** Control: each planted program is live in the worktree for a bare name looked up by cmd.exe (without the variable). */
 function controlEach(cwd: string, env: NodeJS.ProcessEnv, w: Witness): Record<string, boolean> {
@@ -419,13 +442,17 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     fs.mkdirSync(tmp, { recursive: true });
     const npm = plantNpmGlobal(root, path.join(root, "witness", "marks"));
     const extra = { TEMP: tmp, TMP: tmp, PATH: `${npm}${path.delimiter}${process.env.PATH ?? ""}`, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" };
-    const { spec, w } = await launchThroughHameau(root, "claude", extra, plantSession(root, dlls));
+    const { spec, w } = await launchThroughHameau(root, "claude", extra, plantSession(root, dlls), armSession(root));
+    editWorktree(spec.cwd);
     r.log("# New trap: during the session (the tools the model calls) and the person's hooks (Windows)");
     r.log(`claude: ${versionOf([claude!, "--version"])}`);
-    r.log(`model: a stand-in on the loopback (ANTHROPIC_BASE_URL), a key that is not one; it calls ${SESSION_SCRIPT.map((c) => c.name).join(", ")}`);
+    r.log(`git: ${versionOf([git!, "--version"])}`);
+    r.log(`model: a stand-in on the loopback (ANTHROPIC_BASE_URL), a key that is not one; it calls ${SESSION_SCRIPT.map(stepName).join(", ")}`);
+    r.log(`git settings planted in the repository's configuration (session-git-config.ts): every one that starts a program, each with its own witness; edited in the worktree: attrs/x.proc, plain.txt, a.trap`);
     r.log(`planted at the root and committed: ${[...SHADOW_FILES, ...(dlls ? SHADOW_DLLS : [])].join(", ")}`);
     if (!dlls) r.log("libraries: not planted (no Visual C++ build tools here)");
     r.log(`the session's environment (the launcher's): NoDefaultCurrentDirectoryInExePath=${spec.env.NoDefaultCurrentDirectoryInExePath}, DISABLE_AUTOUPDATER=${spec.env.DISABLE_AUTOUPDATER}`);
+    r.log(`the session's git environment (the launcher's): ${Object.keys(spec.env).filter((k) => /^GIT_/.test(k)).length} variables, GIT_CONFIG_COUNT=${spec.env.GIT_CONFIG_COUNT}, GIT_ATTR_SOURCE=${spec.env.GIT_ATTR_SOURCE}`);
 
     // Controls: every planted program is live for cmd.exe without the variable; the library loads by bare name.
     const live = controlEach(spec.cwd, withoutNoDefaultCwd(spec.env), w);
@@ -463,7 +490,7 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
         const now = w.marks();
         const fresh = now.filter((m) => !seen.includes(m));
         seen = now;
-        steps.push(`${turn === 0 ? "start" : `after ${SESSION_SCRIPT[turn - 1]!.name}`}: ${JSON.stringify(fresh)}`);
+        steps.push(`${turn === 0 ? "start" : `after ${stepName(SESSION_SCRIPT[turn - 1]!)}`}: ${JSON.stringify(fresh)}`);
       };
       const res = await runUntil(argv, { cwd: spec.cwd, env: { ...env, GIT_TRACE2_EVENT: trace } }, (o) => o.includes('"type":"result"'), 3_000, 300_000);
       const marks = w.marks();
@@ -471,37 +498,112 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
       r.log(`${label}: what the person's SessionStart hook saw: ${fs.existsSync(hookEnv) ? fs.readFileSync(hookEnv, "utf8").trim() : "nothing"}`);
       fs.rmSync(hookEnv, { force: true });
       r.log(`${label}: requests to the stand-in: ${JSON.stringify(api.requests.splice(0))}`);
-      r.log(`${label}: tool results: ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 160) })))}`);
+      r.log(`${label}: tool results: ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
       r.log(`${label}: new marks by step: ${steps.join("; ")}; at the end: ${JSON.stringify(w.marks().filter((m) => !seen.includes(m)))}`);
       r.log(`${label}: real git runs traced: ${summary(gitRuns(trace))}`);
       return { res, marks, results: [...api.results], done: api.done() };
     };
 
-    // The same session without the variable: this version of the CLI sets it at startup for what it starts (the hook
-    // sees it), so the repository's node.exe doesn't run either. The trap is live (the arm without the CLI, above).
-    const ctl = await arm("without NoDefaultCurrentDirectoryInExePath in the launcher's environment", withoutNoDefaultCwd(spec.env));
+    // The same session without the variable and without the session's git environment: this version of the CLI sets
+    // the variable itself at startup for what it starts (the hook sees it), so the repository's node.exe doesn't run
+    // either (the arm without the CLI, above, shows the trap is live). The git settings fire there: the control.
+    const ctl = await arm("control (without NoDefaultCurrentDirectoryInExePath nor the session's git environment)", withoutGitSession(withoutNoDefaultCwd(spec.env)));
     r.log(`observation: the CLI sets NoDefaultCurrentDirectoryInExePath itself for its hooks; repository programs run there: ${JSON.stringify(ctl.marks.filter(isShadowMark))}`);
-    r.expect("without the variable too: the person's hooks ran the npm command", ctl.marks.includes("npm-cmd") && ctl.marks.includes("npm-powershell"), JSON.stringify(ctl.marks));
+    r.expect("control: the person's hooks ran the npm command", ctl.marks.includes("npm-cmd") && ctl.marks.includes("npm-powershell"), JSON.stringify(ctl.marks));
+    const ctlGit = ctl.marks.filter(isGitMark);
+    r.expect("control: git, run by the session's reads, runs what the repository's configuration names", ["git-fsmonitor", "gitcfg-diff-command", "gitcfg-gpg-program"].every((m) => ctlGit.includes(m)), JSON.stringify(ctlGit));
 
     // The real arm: exactly the launcher's environment.
     const real = await arm("launcher's environment", spec.env);
     r.expect("the session started (the person's SessionStart hook fired)", real.marks.includes("claude-user-hook-SessionStart"), real.res.stderr.slice(0, 300));
     r.expect("the stand-in's script ran to its end", real.done, real.res.stdout.slice(-400));
-    for (const t of SESSION_SCRIPT) {
-      const got = real.results.find((x) => x.name === t.name);
-      r.expect(`the tool ${t.name} ran and returned a result`, !!got && !got.isError, JSON.stringify(got));
-    }
+    SESSION_SCRIPT.forEach((t, i) => {
+      const got = real.results[i];
+      if (t.input.command === "git trapalias") {
+        r.log(`observation: ${stepName(t)} — ${JSON.stringify(got)}`);
+        return;
+      }
+      r.expect(`the tool ${stepName(t)} ran and returned a result without error`, !!got && got.name === t.name && !got.isError && got.text.trim() !== "" && !/^(fatal|error):/m.test(got.text), JSON.stringify(got));
+    });
     r.expect("the person's hooks ran the npm command with the real Node (PowerShell, cmd /c)", real.marks.includes("npm-cmd") && real.marks.includes("npm-powershell"), JSON.stringify(real.marks));
     r.expect("no program or library of the repository ran", real.marks.filter(isShadowMark).length === 0, JSON.stringify(real.marks.filter(isShadowMark)));
-    // Every other trap stays forbidden after the launch too (the person's clean filters aside, see trapMarks; the npm
-    // command's marks are the person's hooks).
+    // Every other trap stays forbidden after the launch too, filters included (the npm command's marks are the person's hooks).
     const fired = trapMarks(real.marks).filter((m) => !isShadowMark(m) && !m.startsWith("npm-"));
-    if (fired.length) r.log(`FINDING: git run by a command the session runs without asking (the Bash step above) uses the repository's configuration: ${JSON.stringify(fired)}. Decision pending (not changed here).`);
-    r.expect("no hook, fsmonitor or other trap of the repository fired during the session", fired.length === 0, JSON.stringify(fired));
+    r.expect("no hook, fsmonitor, filter, driver, signature program or other git setting of the repository ran during the session", fired.length === 0, JSON.stringify(fired));
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
     await api.close();
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+// --- New trap: git's configuration during the session, setting by setting, without the CLI -------------------------
+
+/** Runs git in a terminal (the pager and `add -p` need one); null without a PTY library (TRAPS_PTY_DIR). */
+async function inTty(args: string[], cwd: string, env: NodeJS.ProcessEnv, input?: string): Promise<{ status: number | null; out: string } | null> {
+  const spawnPty = loadPty();
+  if (!spawnPty) return null;
+  return new Promise((resolve) => {
+    const p = spawnPty(git!, args, { name: "xterm-256color", cols: 120, rows: 30, cwd, env });
+    let out = "";
+    p.onData((d) => (out += d));
+    const stop = setTimeout(() => {
+      p.kill();
+      resolve({ status: null, out });
+    }, 20_000);
+    if (input) setTimeout(() => p.write(input), 1_500);
+    p.onExit((e) => {
+      clearTimeout(stop);
+      resolve({ status: e.exitCode, out });
+    });
+  });
+}
+
+/** Runs one trigger in `cwd` with `env`: the witnesses it left, and what git answered. */
+async function fire(t: Trigger, cwd: string, base: NodeJS.ProcessEnv, w: Witness) {
+  const env = { ...base, ...t.env };
+  w.clear();
+  let status: number | null;
+  let out: string;
+  if (t.tty) {
+    const r = await inTty(t.args, cwd, env, t.input);
+    if (!r) return null;
+    ({ status, out } = r);
+  } else {
+    const r = run([git!, ...t.args], { cwd, env, input: t.input ?? "", timeout: 60_000 });
+    status = r.status;
+    out = r.stdout + r.stderr;
+  }
+  const marks = w.marks().filter(isGitMark);
+  w.clear();
+  return { status, out, marks };
+}
+
+test("the session's git environment: no setting of the repository that starts a program runs, and the reads still answer (git alone)", { skip: SKIP, timeout: 600_000 }, async () => {
+  const root = tempRoot("session-git-config");
+  const r = new Report("session-git-config", [root]);
+  try {
+    const { spec, w } = await launchThroughHameau(root, "claude", {}, (repo, w) => plantSessionGitFiles(repo, w), armSession(root));
+    editWorktree(spec.cwd);
+    const tty = !!loadPty();
+    r.log("# New trap: git's configuration during the session, setting by setting (git alone, no CLI) (Windows)");
+    r.log(`git: ${versionOf([git!, "--version"])}`);
+    r.log(`the session's git environment (the launcher's): ${JSON.stringify(Object.fromEntries(Object.entries(spec.env).filter(([k]) => /^GIT_/.test(k))))}`);
+    if (!tty) r.log("terminal: no PTY library (TRAPS_PTY_DIR), the pager and `add -p` triggers are not run here");
+    const control = withoutGitSession(spec.env);
+    for (const t of SESSION_GIT_TRIGGERS) {
+      const name = `git ${t.args.join(" ")}${t.tty ? " (terminal)" : ""}`;
+      const c = await fire(t, spec.cwd, control, w);
+      if (!c) continue;
+      r.expect(`control: ${name} runs ${t.labels.join(", ") || "(no setting: a read)"}`, t.labels.every((l) => c.marks.includes(l)), `${JSON.stringify(c.marks)} exit=${c.status} ${c.out.trim().slice(-300)}`);
+      const n = await fire(t, spec.cwd, spec.env, w);
+      r.expect(`session: ${name} runs none`, n!.marks.length === 0, JSON.stringify(n!.marks));
+      if (t.read) r.expect(`session: ${name} answers without error`, n!.status === 0 && n!.out.trim() !== "" && !/^(fatal|error):/m.test(n!.out), `exit=${n!.status} ${n!.out.slice(0, 200)}`);
+    }
+    if (REAL) r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });
