@@ -146,6 +146,11 @@ export function sessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, s
   return { env, kept: Object.keys(env).filter((k) => !(k in set)).sort() };
 }
 
+/** The environment of a mission's session: the kept names, and HAMEAU_AGENT_ID (mission:<token>). */
+export function missionSessionEnv(from: NodeJS.ProcessEnv, provider: MissionProvider, token: string, _socket: string): Record<string, string> {
+  return sessionEnv(from, provider, { HAMEAU_AGENT_ID: `${MISSION_AGENT_PREFIX}${token}` }).env;
+}
+
 // --- What the launcher reads and runs --------------------------------------------------------------------
 
 export interface GitResult {

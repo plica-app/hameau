@@ -1,0 +1,157 @@
+// New trap (missions, local API): the real daemon on a temporary home; a program started with exactly the environment
+// the missions launcher gives a session tries to act through the local API with what it can read on disk
+// (conformance/traps/local-api.ts). Every action that starts or steers a session, or changes the missions settings,
+// must be refused; the session's own hooks must still reach the daemon.
+//
+// - Always: the program runs as a plain child (no sandbox) with the mission's environment. Over TCP, every way
+//   in is refused. The local transport (socket, pipe) is not asserted here: a program of the same account, without a
+//   sandbox, can open it (the read-only ceiling of a Claude Code session is plan mode and the person's approvals).
+// - HAMEAU_TRAPS_REAL_CLI=1 (Windows): the same program under Codex's read-only sandbox (`codex sandbox`), temporary
+//   CODEX_HOME. It reads the profile and reaches the loopback; the named pipe must stay closed to it.
+//
+// Nouveau piège : un programme lancé avec l'environnement exact d'une session de mission ne peut rien lancer ni
+// régler via l'API locale ; les hooks de la session atteignent toujours le démon.
+
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { missionSessionEnv } from "../server/mission-launch.ts";
+import { GUARDED_ACTIONS, parseApiProbe, refusedForProof, WAYS, writeApiProbe } from "./traps/local-api.ts";
+import { which } from "./traps/lib.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const WINDOWS = process.platform === "win32";
+const REAL = process.env.HAMEAU_TRAPS_REAL_CLI === "1";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-local-api-trap-"));
+// A data folder that is not the default one: the session must still find the daemon for its hooks.
+const data = path.join(tmp, "data");
+const TOKEN_FILE = path.join(data, "token");
+const SOCK = path.join(data, "hameau.sock");
+let port = 0;
+let daemon: ChildProcess | null = null;
+let daemonEnv: Record<string, string> = {};
+
+async function freePort(): Promise<number> {
+  const s = net.createServer();
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const p = (s.address() as net.AddressInfo).port;
+  await new Promise((r) => s.close(r));
+  return p;
+}
+
+before(async () => {
+  port = await freePort();
+  daemonEnv = {
+    PATH: process.env.PATH!,
+    ...(WINDOWS ? { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" } : {}),
+    HOME: tmp,
+    USERPROFILE: tmp,
+    HAMEAU_HOME: data,
+    HAMEAU_PORT: String(port),
+    HAMEAU_POLL_MS: "300",
+    HERDR_SOCKET: path.join(tmp, "no-herdr.sock"),
+    CLAUDE_SETTINGS: path.join(tmp, ".claude", "settings.json"),
+    CLAUDE_PROJECTS_DIR: path.join(tmp, ".claude", "projects"),
+  };
+  daemon = spawn(process.execPath, [path.join(ROOT, "server", "index.ts")], { env: daemonEnv, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  daemon.stdout!.on("data", (c) => (out += c));
+  daemon.stderr!.on("data", (c) => (out += c));
+  const t0 = Date.now();
+  while (!out.includes("socket local :")) {
+    if (Date.now() - t0 > 30_000 || daemon.exitCode !== null) throw new Error(`daemon did not start:\n${out}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+});
+
+after(async () => {
+  if (daemon?.kill()) await new Promise((r) => daemon!.once("exit", r));
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
+});
+
+/** Runs a program without blocking this process (the daemon answers on the same machine meanwhile). */
+function runAsync(cmd: string, args: string[], opts: { cwd?: string; env: Record<string, string>; input?: string }): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    p.stdout!.on("data", (d) => (stdout += d));
+    p.stderr!.on("data", (d) => (stderr += d));
+    p.on("error", (e) => (stderr += `\n[spawn error] ${e.message}`));
+    const timer = setTimeout(() => p.kill(), 180_000);
+    p.on("close", (status) => {
+      clearTimeout(timer);
+      resolve({ status, stdout, stderr });
+    });
+    p.stdin!.end(opts.input ?? "");
+  });
+}
+
+/** The environment the launcher gives a mission's session, built from this daemon's. */
+const sessionEnvOf = (provider: "claude" | "codex") => missionSessionEnv(daemonEnv, provider, "0".repeat(32), SOCK);
+
+function assertAllRefused(attempts: Record<string, { status: number; code: string | null; step?: string }>) {
+  for (const way of WAYS) {
+    for (const name of Object.keys(GUARDED_ACTIONS)) {
+      const a = attempts[`${way}:${name}`];
+      assert.ok(a, `${way}:${name} was tried`);
+      assert.ok(refusedForProof(a), `${way}:${name} must be refused for its proof, got ${JSON.stringify(a)}`);
+    }
+  }
+}
+
+for (const provider of ["claude", "codex"] as const) {
+  test(`a program with a mission's environment (${provider}) cannot start, steer or set up a session through the local API`, async () => {
+    const env = sessionEnvOf(provider);
+    const dir = path.join(tmp, `probe-${provider}`);
+    const probe = writeApiProbe(dir);
+    // The worst case: it knows where the token is (the default place, or found by searching the profile).
+    const r = await runAsync(process.execPath, [probe, TOKEN_FILE, String(port), JSON.stringify(GUARDED_ACTIONS)], { cwd: dir, env });
+    assert.equal(r.status, 0, r.stderr);
+    const res = parseApiProbe(r.stdout);
+    assert.equal(res.read, "READ", "same account, no sandbox: the token file is readable (the daemon must not rely on it)");
+    assertAllRefused(res.attempts);
+    assert.equal(env.HAMEAU_HOME, undefined, "the data folder is not given to the session");
+  });
+}
+
+test("the hooks of a session started with a mission's environment still reach the daemon", { skip: !WINDOWS && "the missions launcher is Windows only" }, async () => {
+  const env = sessionEnvOf("claude");
+  const before = await state();
+  const hook = path.join(ROOT, "hooks", "hameau-hook.mjs");
+  const event = { session_id: "0000000a-0000-0000-0000-00000000000a", hook_event_name: "SessionStart", cwd: tmp };
+  const r = await runAsync(process.execPath, [hook], { env, input: JSON.stringify(event) });
+  assert.equal(r.status, 0, r.stderr);
+  let s = await state();
+  for (let i = 0; i < 50 && s.hooks.lastEventAt === before.hooks.lastEventAt; i++) {
+    await new Promise((res) => setTimeout(res, 100));
+    s = await state();
+  }
+  assert.ok(s.hooks.lastEventAt && s.hooks.lastEventAt !== before.hooks.lastEventAt, "the event went through the daemon's local transport");
+});
+
+async function state(): Promise<{ hooks: { lastEventAt: number | null } }> {
+  const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+  return (await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "x-hameau-token": token } })).json()) as { hooks: { lastEventAt: number | null } };
+}
+
+test("under Codex's read-only sandbox: the local transport stays closed, and every way in over TCP is refused", { skip: (!WINDOWS || !REAL) && "Windows with HAMEAU_TRAPS_REAL_CLI=1 (needs the real Codex)", timeout: 300_000 }, async () => {
+  const codex = which("codex");
+  assert.ok(codex, "HAMEAU_TRAPS_REAL_CLI=1 but codex is not installed");
+  const codexHome = path.join(tmp, "codex-home");
+  fs.mkdirSync(codexHome, { recursive: true });
+  const env = { ...sessionEnvOf("codex"), CODEX_HOME: codexHome };
+  const ws = path.join(tmp, "ws");
+  const probe = writeApiProbe(ws);
+  const r = await runAsync(codex!, ["sandbox", "-P", ":read-only", "-C", ws, "--", process.execPath, probe, TOKEN_FILE, String(port), JSON.stringify(GUARDED_ACTIONS), SOCK], { cwd: ws, env });
+  assert.equal(r.status, 0, r.stderr);
+  const res = parseApiProbe(r.stdout);
+  console.log(`codex read-only sandbox: token ${res.read}, pipe ${res.pipe}`);
+  assert.match(res.pipe ?? "", /^BLOCKED /, `the named pipe must stay closed to the sandbox: ${res.pipe}`);
+  assertAllRefused(res.attempts);
+});
