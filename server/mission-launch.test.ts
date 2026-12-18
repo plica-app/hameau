@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { EMPTY_TREE, GIT_NEUTRAL_ENV, REMOVED_ENV } from "./mission-profiles.ts";
+import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, includeTargets, pathInside, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -47,9 +47,24 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
   const codex = path.win32.join(home, "AppData", "Local", "Programs", "OpenAI", "Codex", "bin", "codex.exe");
   const helper = path.join(dataDir, "hameau-launch-000000000000.exe");
   const git = "C:\\Program Files\\Git\\cmd\\git.exe";
-  for (const f of [claude, codex, helper, git]) files.set(f, { size: 100, mtimeMs: 1_000 });
+  const gitCore = "C:\\Program Files\\Git\\mingw64\\bin\\git.exe";
+  for (const f of [claude, codex, helper, git, gitCore]) files.set(f, { size: 100, mtimeMs: 1_000 });
   const calls: string[][] = [];
-  const state: { head: string; branchExists: boolean; top?: string; common?: string; config?: GitResult } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
+  const state: {
+    head: string;
+    branchExists: boolean;
+    top?: string;
+    common?: string;
+    config?: GitResult;
+    /** `git config … --get-regexp include…` (exit 1: none). */
+    includes?: GitResult;
+    worktrees?: string;
+    format?: string;
+    /** `git ls-tree -r -z --name-only`: the tree's paths. */
+    tree?: string[];
+    /** `git config --blob <head>:<path> --type=bool core.bare`, by path (missing: exit 1). */
+    bare?: Record<string, GitResult>;
+  } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
   fs.mkdirSync(path.join(folder, ".git"), { recursive: true });
   const opened: ConsoleSpec[] = [];
   const d: LaunchDeps = {
@@ -66,11 +81,16 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       const sub = args.filter((a) => !a.startsWith("-c") && !a.startsWith("core.") && !a.startsWith("submodule.") && !a.startsWith("protocol.") && !a.startsWith("--attr-source"));
       if (sub[0] === "--version") return { status: 0, stdout: o.gitVersion ?? "git version 2.51.2.windows.1\n" };
       if (sub[0] === "rev-parse" && sub[1] === "--is-inside-work-tree") return { status: 0, stdout: "true\n" };
+      if (sub[0] === "rev-parse" && sub[1] === "--show-object-format") return { status: 0, stdout: `${state.format ?? "sha1"}\n` };
       if (sub[0] === "rev-parse" && sub[1] === "--path-format=absolute") return { status: 0, stdout: `${state.top ?? folder}\n${state.common ?? path.join(folder, ".git")}\n` };
       if (sub[0] === "rev-parse") return { status: 0, stdout: `${state.head}\n` };
       if (sub[0] === "log") return { status: 0, stdout: "Ada\t2026-12-17T10:00:00+01:00\tFirst line\n" };
       if (sub[0] === "show-ref") return { status: state.branchExists ? 0 : 1, stdout: "" };
+      if (sub[0] === "config" && sub.includes("--get-regexp")) return state.includes ?? { status: 1, stdout: "" };
+      if (sub[0] === "config" && sub[1] === "--blob") return state.bare?.[sub[2]!.slice(sub[2]!.indexOf(":") + 1)] ?? { status: 1, stdout: "" };
       if (sub[0] === "config") return state.config ?? { status: 0, stdout: "global\tuser.name\n" };
+      if (sub[0] === "worktree" && sub[1] === "list") return { status: 0, stdout: state.worktrees ?? `worktree ${folder}\0HEAD ${state.head}\0branch refs/heads/main\0\0` };
+      if (sub[0] === "ls-tree") return { status: 0, stdout: (state.tree ?? ["README.md", "src/index.ts"]).map((p) => `${p}\0`).join("") };
       if (sub[0] === "worktree" && sub[1] === "add") {
         fs.mkdirSync(sub.at(-2)!, { recursive: true });
         return { status: 0, stdout: "" };
@@ -90,7 +110,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     sessions: new MissionSessions(null, () => true),
     maxSessions: () => 1,
   };
-  return { d, root, home, dataDir, folder, files, calls, state, opened, claude, codex, helper };
+  return { d, root, home, dataDir, folder, files, calls, state, opened, claude, codex, helper, git, gitCore };
 }
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
@@ -100,7 +120,7 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v1, plan mode,
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v1", "claude-code-v1"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v2", "claude-code-v1"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -216,9 +236,11 @@ test("the session's git environment: the settings that start a program are off, 
   assert.match(get("core.hooksPath")!, /\/missions\/empty-hooks$/);
   assert.match(get("core.attributesFile")!, /\/missions\/empty-attributes$/);
   assert.equal(fs.readFileSync(path.join(m.dataDir, "missions", "empty-attributes"), "utf8"), "");
-  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["protocol.http.allow", "always"], ["protocol.ssh.allow", "always"], ["protocol.file.allow", "always"], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["safe.bareRepository", "explicit"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["merge.default", "text"], ["attr.tree", EMPTY_TREE]]) {
+  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["protocol.http.allow", "always"], ["protocol.ssh.allow", "always"], ["protocol.file.allow", "user"], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["safe.bareRepository", "explicit"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["attr.tree", EMPTY_TREE]]) {
     assert.equal(get(k!), v, k);
   }
+  // Unset on purpose: git then merges a path without attributes with its own text merge, never a driver named `text`.
+  assert.equal(get("merge.default"), undefined, "merge.default is not given");
   assert.equal(r.spec.env.GIT_ATTR_SOURCE, EMPTY_TREE);
   assert.equal(r.spec.env.GIT_ATTR_NOSYSTEM, "1");
   assert.equal(r.spec.env.GIT_PAGER, "cat");
@@ -238,7 +260,9 @@ test("the repository's own aliases are emptied in the session's git environment 
 });
 
 test("a repository whose configuration names a program no environment can switch off → unsupported", async () => {
-  for (const key of ["diff.external", "includeif.onbranch:main.path", "includeIf.gitdir:C:/x/.path", "gc.recentobjectshook", "tar.tgz.command", "trailer.sign.cmd", "trailer.sign.command", "difftool.mine.cmd", "mergetool.mine.path", "guitool.run.cmd", "browser.mine.cmd", "man.mine.path", "instaweb.httpd", "sendemail.smtpserver", "sendemail.work.tocmd", "imap.tunnel", "remote.origin.uploadpack", "remote.origin.receivepack", "remote.hg.vcs", "protocol.trap.allow", "submodule.lib.update"]) {
+  for (const key of ["diff.external", "includeif.onbranch:main.path", "includeIf.gitdir:C:/x/.path", "gc.recentobjectshook", "tar.tgz.command", "trailer.sign.cmd", "trailer.sign.command", "difftool.mine.cmd", "mergetool.mine.path", "guitool.run.cmd", "browser.mine.cmd", "man.mine.path", "instaweb.httpd", "sendemail.smtpserver", "sendemail.work.tocmd", "imap.tunnel", "remote.origin.uploadpack", "remote.origin.receivepack", "remote.hg.vcs", "protocol.trap.allow", "submodule.lib.update",
+    // The drivers git picks without an attribute, and hooks defined in the configuration.
+    "diff.default.textconv", "diff.default.command", "diff.default.binary", "merge.default", "merge.text.driver", "merge.text.recursive", "merge.binary.driver", "merge.union.name", "merge.mine.driver", "hook.pre-commit.command", "hook.lint.event"]) {
     const m = fakeMachine();
     m.state.config = { status: 0, stdout: `local\t${key}\n` };
     assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, key);
@@ -249,6 +273,84 @@ test("a repository whose configuration names a program no environment can switch
   const m = fakeMachine();
   m.state.config = { status: 128, stdout: "" };
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "a configuration git can't read");
+  // The default diff driver's hunk header regex runs nothing: kept.
+  m.state.config = { status: 0, stdout: "local\tdiff.default.xfuncname\n" };
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "diff.default.xfuncname");
+});
+
+test("a sha256 repository → unsupported (the session's attribute source is sha1's empty tree)", async () => {
+  const m = fakeMachine();
+  m.state.format = "sha256";
+  m.state.head = "0123456789abcdef".repeat(4);
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+});
+
+test("gitDirShapes: folders of the tree shaped like a git directory, without case, the root too", () => {
+  const shape = (...p: string[]) => gitDirShapes(p).dirs;
+  assert.deepEqual(shape("vendor/archive.git/HEAD", "vendor/archive.git/objects/ab/cd", "vendor/archive.git/refs/heads/main"), ["vendor/archive.git"]);
+  assert.deepEqual(shape("x/HEAD", "x/commondir"), ["x"], "HEAD and commondir (it shares another's)");
+  assert.deepEqual(shape("x/HEAD", "x/config"), ["x"]);
+  assert.deepEqual(shape("x/HEAD", "x/config.worktree"), ["x"]);
+  assert.deepEqual(shape("y/config", "y/refs/.keep"), ["y"], "config and refs/ (the common part)");
+  assert.deepEqual(shape("y/Config", "y/OBJECTS/info/.keep"), ["y"], "without case");
+  assert.deepEqual(shape("Head", "Refs/x"), [""], "the root");
+  assert.deepEqual(shape("docs/HEAD", "docs/readme.md"), [], "HEAD alone is a file like another");
+  assert.deepEqual(shape("app/config", "app/settings.json", "src/refs.ts", "objects.ts"), [], "an ordinary config file");
+  assert.deepEqual(shape("a/objects/x", "a/refs/y"), [], "objects/ and refs/ without HEAD nor config");
+  assert.deepEqual(gitDirShapes(["app/config", "README.md", "x/y/config"]).configs, ["app/config", "x/y/config"]);
+});
+
+test("a tree that holds a folder shaped like a git directory, or a config whose core.bare is true → unsupported", async () => {
+  const m = fakeMachine();
+  m.state.tree = ["README.md", "vendor/archive.git/HEAD", "vendor/archive.git/config", "vendor/archive.git/objects/info/.keep", "vendor/archive.git/refs/heads/.keep"];
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+  assert.ok(m.calls.some((c) => c.includes("ls-tree") && c.includes("-z") && c.includes(HEAD)), "the tree of the commit shown, listed with -z");
+  // Only a config: git's own reading of its core.bare decides.
+  m.state.tree = ["README.md", "app/config"];
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "core.bare not set");
+  m.state.bare = { "app/config": { status: 0, stdout: "false\n" } };
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "core.bare false");
+  m.state.bare = { "app/config": { status: 0, stdout: "true\n" } };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "core.bare true");
+  m.state.bare = { "app/config": { status: 128, stdout: "" } };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "a config git can't read");
+});
+
+test("includeTargets and pathInside: an include's target, relative to the file that holds it", () => {
+  const folder = "C:\\r";
+  const listing = ["local", "file:.git/config", "include.path\n../shared.gitconfig", "local", "file:.git/../sub/inc.cfg", "include.path\n../inner.cfg", "global", "file:C:/u/.gitconfig", "include.path\nx.cfg", ""].join("\0");
+  assert.deepEqual(includeTargets(listing, folder).map((p) => p.replace(/\\/g, "/").toLowerCase()), ["c:/r/shared.gitconfig", "c:/r/inner.cfg"]);
+  assert.ok(pathInside("C:\\R\\shared.gitconfig", "c:/r", "win32"));
+  assert.ok(!pathInside("C:\\rx\\a", "C:\\r", "win32"));
+  assert.ok(pathInside("C:\\r", "C:\\r\\", "win32"));
+});
+
+test("an include of the repository's configuration that points into a working tree → unsupported; into .git or elsewhere: kept", async () => {
+  const m = fakeMachine();
+  const listing = (origin: string, value: string) => ({ status: 0, stdout: ["local", origin, `include.path\n${value}`, ""].join("\0") });
+  m.state.includes = listing("file:.git/config", "../shared.gitconfig");
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "the working tree's root (absent: still refused)");
+  m.state.includes = listing("file:.git/config", path.join(m.home, "hameau-missions", "x.cfg"));
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "the missions' worktrees");
+  const other = path.join(m.root, "other-wt");
+  m.state.worktrees = `worktree ${m.folder}\0\0worktree ${other}\0\0`;
+  m.state.includes = listing("file:.git/config", path.join(other, "a.cfg"));
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "another worktree of the repository");
+  m.state.includes = listing("file:.git/config", "extra.cfg");
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "in the git folder");
+  m.state.includes = listing("file:.git/config", path.join(m.home, ".gitconfig-work"));
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "the person's own file");
+  m.state.includes = { status: 128, stdout: "" };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "unreadable");
+});
+
+test("git for Windows: its core program, beside the launcher, is in the plan; missing → unsupported", async () => {
+  const m = fakeMachine();
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  assert.ok(r.plan.files.some((f) => f.path === m.gitCore), "mingw64\\bin\\git.exe pinned");
+  m.files.delete(m.gitCore);
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
 });
 
 test(".git/info/attributes with an attribute line → unsupported (read whatever GIT_ATTR_SOURCE says); comments only → fine", async () => {

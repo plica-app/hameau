@@ -32,11 +32,14 @@ import {
   GIT_NEUTRAL_ENV,
   GIT_PROFILE,
   GIT_SESSION_PROFILE,
+  gitDirShapes,
   gitLocalConfig,
   gitNeutralArgs,
   gitSessionEnv,
+  includeTargets,
   infoAttributesActive,
   gitVersionOk,
+  pathInside,
   missionBranch,
   REMOVED_ENV,
   tomlLiteralOk,
@@ -231,6 +234,17 @@ export function gitCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
   return [...new Set(roots.filter((r): r is string => !!r).map((r) => path.win32.join(r, "Git", "cmd", "git.exe")))];
 }
 
+/**
+ * Git for Windows' `<Git>\cmd\git.exe` is a launcher: it runs `<Git>\<arch>\bin\git.exe`. That core program is in the
+ * plan beside it (its file in the fingerprint), so swapping either is `changed`. null: not that layout (refused).
+ */
+export function gitCore(launcher: string, stat: (p: string) => FileId | null): string | null {
+  const dir = path.win32.dirname(launcher);
+  if (path.win32.basename(dir).toLowerCase() !== "cmd") return null;
+  const root = path.win32.dirname(dir);
+  return ["mingw64", "clangarm64", "mingw32"].map((a) => path.win32.join(root, a, "bin", "git.exe")).find((p) => !!stat(p)) ?? null;
+}
+
 /** The tool's configuration folder in use, as the tool would pick it from this environment. */
 export function toolConfigDir(provider: MissionProvider, home: string, env: NodeJS.ProcessEnv): string {
   if (provider === "claude") return env.CLAUDE_CONFIG_DIR && path.isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : path.join(home, ".claude");
@@ -286,7 +300,9 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const helper = await d.helper();
   const gitExe = d.gitExe();
   if (!helper || !gitExe) return { ok: false, code: "unsupported" };
-  const files = [exe, helper, gitExe].map((p) => d.stat(p));
+  const core = d.platform === "win32" ? gitCore(gitExe, d.stat) : null;
+  if (d.platform === "win32" && !core) return { ok: false, code: "unsupported" };
+  const files = [exe, helper, gitExe, ...(core ? [core] : [])].map((p) => d.stat(p));
   if (files.some((f) => !f)) return { ok: false, code: "unsupported" };
 
   // The cap on sessions of remote origin.
@@ -334,9 +350,35 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   } catch {
     return { ok: false, code: "unsupported" };
   }
+  // Includes that point into a working tree of the repository: what they hold changes with a checkout or a pull during
+  // the session, after this reading. Refused (the target need not exist yet). Into the git folder, or elsewhere: kept.
+  const incl = await git(["config", "--type=path", "--show-origin", "--show-scope", "--includes", "-z", "--get-regexp", "^include(if\\..*)?\\.path$"]);
+  if (incl.status !== 0 && incl.status !== 1) return { ok: false, code: "unsupported" };
+  const trees = await git(["worktree", "list", "--porcelain", "-z"]);
+  if (trees.status !== 0) return { ok: false, code: "unsupported" };
+  const roots = [realFolder, d.worktreesDir, ...trees.stdout.split("\0").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length))];
+  for (const target of includeTargets(incl.stdout, folder)) {
+    const forms = [target, d.realpath(target)].filter((p): p is string => !!p);
+    const inTree = forms.some((t) => roots.some((r) => pathInside(t, r, d.platform)) && !pathInside(t, common, d.platform));
+    if (inTree) return { ok: false, code: "unsupported" };
+  }
+  // The session reads attributes from sha1's empty tree: a repository of another hash would fail every git call.
+  const format = await git(["rev-parse", "--show-object-format"]);
+  if (format.status !== 0 || format.stdout.trim() !== "sha1") return { ok: false, code: "unsupported" };
   const headOut = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const head = headOut.stdout.trim();
-  if (headOut.status !== 0 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, code: "head" };
+  if (headOut.status !== 0 || !/^[0-9a-f]{40}$/.test(head)) return { ok: false, code: "head" };
+  // A folder of the tree shaped like a git directory: opened by name, git would read its own configuration
+  // (mission-profiles.ts, gitDirShapes). Refused, and so is a `config` of the tree whose core.bare is true.
+  const tree = await git(["ls-tree", "-r", "-z", "--name-only", head]);
+  if (tree.status !== 0) return { ok: false, code: "unsupported" };
+  const shapes = gitDirShapes(tree.stdout.split("\0"));
+  if (shapes.dirs.length) return { ok: false, code: "unsupported" };
+  for (const c of shapes.configs) {
+    const bare = await git(["config", "--blob", `${head}:${c}`, "--type=bool", "core.bare"]);
+    if (bare.status === 1) continue;
+    if (bare.status !== 0 || bare.stdout.trim() !== "false") return { ok: false, code: "unsupported" };
+  }
   const info = await git(["log", "-1", "--no-show-signature", "--format=%an%x09%aI%x09%s", head]);
   const [author = "", date = "", ...subject] = info.status === 0 ? info.stdout.replace(/\r?\n$/, "").split("\t") : [];
 
@@ -506,7 +548,7 @@ export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () =>
     gitExe: () => gitCandidates(env, home).find((p) => isFile(p)) ?? null,
     git: (exe, args, cwd) =>
       new Promise((resolve) =>
-        execFile(exe, args, { cwd, env: { ...gitEnv(env), ...GIT_NEUTRAL_ENV }, encoding: "utf8", windowsHide: true, timeout: 60_000, shell: false, maxBuffer: 1024 * 1024 }, (e, stdout) => {
+        execFile(exe, args, { cwd, env: { ...gitEnv(env), ...GIT_NEUTRAL_ENV }, encoding: "utf8", windowsHide: true, timeout: 60_000, shell: false, maxBuffer: 64 * 1024 * 1024 }, (e, stdout) => {
           const code = e ? (typeof (e as { code?: unknown }).code === "number" ? ((e as { code: number }).code) : null) : 0;
           resolve({ status: code, stdout: String(stdout ?? "") });
         }),

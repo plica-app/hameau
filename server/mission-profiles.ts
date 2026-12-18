@@ -45,7 +45,7 @@ export const GIT_NEUTRAL_ENV: Readonly<Record<string, string>> = {
  * repository's configuration names, without keeping git from reading (status, diff, log, show, blame, grep).
  * The inventory, setting by setting: docs/spec/missions-launch-matrix.md §5. Proved by conformance/adverse-traps.test.ts.
  */
-export const GIT_SESSION_PROFILE = "git-session-v1";
+export const GIT_SESSION_PROFILE = "git-session-v2";
 
 /**
  * Settings given on git's command scope (GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n): they win over
@@ -53,17 +53,22 @@ export const GIT_SESSION_PROFILE = "git-session-v1";
  * an empty value is used only where git takes it as "none" (proved, the trap's `answers without error`).
  * - core.hooksPath: an empty folder (no hook, from .git/hooks or husky's folder);
  * - core.attributesFile, attr.tree (with GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM): no attributes from the tree, a file the
- *   configuration names or the system, so no filter, textconv, diff or merge driver is ever selected;
- * - merge.default: the built-in text merge (it picks a driver without attributes);
+ *   configuration names or the system, so no filter, textconv or merge driver is selected by an attribute. Two drivers
+ *   are picked without one: the diff driver `default` (every path) and the merge driver merge.default names; the
+ *   repository may set neither (GIT_REFUSED_LOCAL). merge.default is deliberately NOT given here: unset, git merges a
+ *   path without attributes with its own text merge and never looks a driver up by name, while `merge.default=text`
+ *   would make a configured driver named `text` run (proved: conformance/adverse-traps.test.ts);
  * - core.pager (with GIT_PAGER, which also wins over pager.<cmd>), core.editor, sequence.editor: none;
  * - core.sshCommand, the gpg programs: git's defaults (the person's own programs on PATH, never the repository's);
  *   log.showSignature off; gpg.ssh.defaultKeyCommand, core.askPass, interactive.diffFilter, core.alternateRefsCommand:
  *   none; credential.helper empty resets the list (credential.<url>.helper too);
- * - transports: http, https, ssh and file only (protocol.allow never, so no remote helper named by a URL `<x>::` or
- *   remote.<name>.vcs runs); protocol.ext.allow and protocol.git.allow (core.gitProxy runs only for git://) never;
+ * - transports: http, https and ssh, and file when the person asks for it (git's own default, `user`); protocol.allow
+ *   never, so no remote helper named by a URL `<x>::` or remote.<name>.vcs runs; protocol.ext.allow and
+ *   protocol.git.allow (core.gitProxy runs only for git://) never;
  *   submodule.recurse off; help.autoCorrect never (it would run a guessed command);
- * - safe.bareRepository=explicit: a bare repository committed in the tree is not discovered, so its own configuration
- *   (which this environment doesn't see) is never read when a command runs from inside it.
+ * - safe.bareRepository=explicit: a bare repository committed in the tree is not discovered from inside it. Named
+ *   explicitly (`--git-dir`, GIT_DIR), it would still be opened with its own configuration, which this environment
+ *   doesn't see: so a tree that holds a folder shaped like one is refused at the plan (bareRepositoryDirs).
  */
 export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: string): [string, string][] {
   return [
@@ -71,7 +76,6 @@ export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: s
     ["core.fsmonitor", "false"],
     ["core.attributesFile", slash(emptyAttributesFile)],
     ["attr.tree", EMPTY_TREE],
-    ["merge.default", "text"],
     ["core.pager", "cat"],
     ["core.editor", ":"],
     ["sequence.editor", ":"],
@@ -90,7 +94,7 @@ export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: s
     ["protocol.http.allow", "always"],
     ["protocol.https.allow", "always"],
     ["protocol.ssh.allow", "always"],
-    ["protocol.file.allow", "always"],
+    ["protocol.file.allow", "user"],
     ["protocol.ext.allow", "never"],
     ["protocol.git.allow", "never"],
     ["safe.bareRepository", "explicit"],
@@ -114,9 +118,16 @@ export const GIT_SESSION_VARS: Readonly<Record<string, string>> = {
  * conditional includes (what they pull in changes with the branch or the folder), the programs a transport starts
  * locally (remote.<name>.uploadpack, .receivepack: the first value wins, a later one is ignored), and the programs of
  * commands a session runs only when asked (gc, archive, trailers, diff and merge tools, git gui, help viewers, send-email, imap).
+ * Also the drivers git picks without an attribute: the diff driver `default` (all of it but its hunk header regex), and
+ * every merge driver and merge.default (a driver named like a built-in one would replace it); and hooks defined in the
+ * configuration (`hook.<name>.*`), which a later git runs whatever core.hooksPath says.
  */
 const GIT_REFUSED_LOCAL: readonly RegExp[] = [
   /^diff\.external$/,
+  /^diff\.default\.(?!xfuncname$)/,
+  /^merge\.default$/,
+  /^merge\..+\.[^.]+$/,
+  /^hook\./,
   /^includeif\./,
   /^gc\.recentobjectshook$/,
   /^tar\..+\.command$/,
@@ -168,6 +179,74 @@ export function gitLocalConfig(listing: string): { refused: string[]; settings: 
 /** Whether `.git/info/attributes` holds an attribute line (it is read whatever GIT_ATTR_SOURCE says): refused then. */
 export function infoAttributesActive(text: string): boolean {
   return text.split(/\r?\n/).some((l) => l.trim() !== "" && !l.trim().startsWith("#"));
+}
+
+/**
+ * Folders of the tree shaped like a git directory, from `git ls-tree -r -z --name-only <commit>` (the paths, without
+ * case: NTFS ignores it). Opened by name (`--git-dir`, GIT_DIR, GIT_COMMON_DIR), git would read such a folder's own
+ * configuration, which the session's environment doesn't see. A folder D (the root too) is one when it holds
+ * - HEAD and any of config, config.worktree, commondir, objects/…, refs/… (a git directory, or one sharing another's), or
+ * - config and any of objects/…, refs/… (the common part another's commondir names).
+ * Returns those folders ("" for the root), and the `config` files of the tree, whose blob must be read too (a
+ * `core.bare` that is true makes a folder a repository however little else it holds: bareConfigSaysTrue).
+ */
+export function gitDirShapes(paths: string[]): { dirs: string[]; configs: string[] } {
+  const by = new Map<string, Set<string>>();
+  const note = (dir: string, what: string) => {
+    if (!by.has(dir)) by.set(dir, new Set());
+    by.get(dir)!.add(what);
+  };
+  const configs: string[] = [];
+  for (const p of paths) {
+    if (!p) continue;
+    const parts = p.split("/");
+    const low = parts.map((x) => x.toLowerCase());
+    // The file itself, in its folder.
+    const name = low.at(-1)!;
+    const dir = parts.slice(0, -1).join("/");
+    if (["head", "config", "config.worktree", "commondir"].includes(name)) note(dir.toLowerCase(), name);
+    if (name === "config") configs.push(p);
+    // Every folder above it that is objects/ or refs/ marks its parent.
+    for (let i = 0; i < low.length - 1; i++) if (low[i] === "objects" || low[i] === "refs") note(low.slice(0, i).join("/"), low[i]!);
+  }
+  const dirs: string[] = [];
+  for (const [dir, has] of by) {
+    const store = has.has("objects") || has.has("refs");
+    if ((has.has("head") && (store || has.has("config") || has.has("config.worktree") || has.has("commondir"))) || (has.has("config") && store)) dirs.push(dir);
+  }
+  return { dirs: dirs.sort(), configs };
+}
+
+/**
+ * Reads `git config --type=path --show-origin --show-scope --includes -z --get-regexp '^include(if\..*)?\.path$'` run in
+ * `folder`: each repository-scope (local, worktree) include's target, as an absolute path. git expands `~/` and
+ * `%(prefix)/`; a relative one is relative to the folder of the file that holds it (its origin, relative to `folder`).
+ */
+export function includeTargets(listing: string, folder: string): string[] {
+  const out: string[] = [];
+  const f = listing.split("\0");
+  for (let i = 0; i + 2 < f.length; i += 3) {
+    const [scope, origin, entry] = [f[i]!, f[i + 1]!, f[i + 2]!];
+    if (scope !== "local" && scope !== "worktree") continue;
+    const nl = entry.indexOf("\n");
+    const value = nl < 0 ? "" : entry.slice(nl + 1);
+    if (!value || !origin.startsWith("file:")) continue;
+    const from = path.resolve(folder, origin.slice("file:".length));
+    out.push(path.resolve(path.dirname(from), value));
+  }
+  return out;
+}
+
+/** Whether `p` is `root` or inside it (Windows: without case, either separator). Lexical: `p` need not exist. */
+export function pathInside(p: string, root: string, platform: NodeJS.Platform = process.platform): boolean {
+  const norm = (x: string) => {
+    const n = platform === "win32" ? path.win32.normalize(x).replace(/\\+$/, "").toLowerCase() : path.posix.normalize(x).replace(/\/+$/, "");
+    return n;
+  };
+  const a = norm(p);
+  const b = norm(root);
+  const sep = platform === "win32" ? "\\" : "/";
+  return a === b || a.startsWith(b + sep);
 }
 
 /** The session's git environment: the settings, then the repository-named ones, then the variables. */
