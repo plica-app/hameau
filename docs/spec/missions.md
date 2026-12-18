@@ -366,6 +366,9 @@ only when `/v1/me` says `missions: 1`. **Full replacement**: the server forgets 
   deletes what it had. A lockout ([below](#local-caps-and-lockout)) sends it too.
 - Only the owner of the device sees these on the server, never the organisations the device is shared with (MI-1).
 - `francois: true` means the person allows it **and** Francois answers with mission support at that moment.
+- `providers` lists only the tools a request would really launch: installed, and launched by Hameau on this platform
+  (V1: Claude Code under Windows), or by Francois for a workspace announced with it (today: Claude Code). A
+  workspace left with none is not sent.
 - Answers: as `POST /v1/costs` in publication (`2xx` done, `429` `Retry-After`, `404`/`405` wait an hour, other wait
   10 minutes).
 

@@ -85,6 +85,7 @@ function harness(o: { me?: Record<string, { missions: boolean; owner: string | n
         return new Response(null, { status: o.status?.(s) ?? 204, headers: o.headers });
       }) as typeof fetch,
       now: () => now,
+      platform: "win32",
     },
     0,
   );
@@ -124,8 +125,9 @@ test("the body of /v1/capabilities holds no path, folder name, version or accoun
   assert.ok(validate(body), JSON.stringify(validate.errors));
   assert.deepEqual(body, {
     v: 1,
-    // "Front" only accepts grok, which is not installed: not offered at all (minItems 1).
-    workspaces: [{ id: ml.workspaceId("secret-A", api), label: "Workspace 1", prefixes: ["DEMO", "OPS"], providers: ["claude", "codex"], francois: false }],
+    // "Front" only accepts grok, which is not installed: not offered at all (minItems 1). Codex is installed but not
+    // launched (without Francois, nor by Francois today): not offered either.
+    workspaces: [{ id: ml.workspaceId("secret-A", api), label: "Workspace 1", prefixes: ["DEMO", "OPS"], providers: ["claude"], francois: false }],
   });
   for (const secret of [tmp, work, api, web, "Client-Secret-Corp", "payments-api", os.homedir(), os.userInfo().username, "2.1.345", "0.155.1", "0.106.1", "\\", "/"]) {
     assert.ok(!s!.body.includes(secret), `the body must not contain ${secret}`);
@@ -136,8 +138,23 @@ test("Francois is announced only when it takes missions (MI-5); the person's no 
   freshLinks();
   ml.setWorkspace("A", { path: api, prefixes: ["DEMO"], providers: ["claude"], francois: true });
   ml.setWorkspace("A", { path: web, prefixes: ["WEB"], providers: ["claude"], francois: false });
-  assert.deepEqual(capabilitiesFor(linkOf("A"), TOOLS).workspaces.map((w) => w.francois), [false, false]);
-  assert.deepEqual(capabilitiesFor(linkOf("A"), TOOLS, { francois: () => true }).workspaces.map((w) => w.francois), [true, false]);
+  assert.deepEqual(capabilitiesFor(linkOf("A"), TOOLS, { platform: "win32" }).workspaces.map((w) => w.francois), [false, false]);
+  assert.deepEqual(capabilitiesFor(linkOf("A"), TOOLS, { platform: "win32", francois: () => true }).workspaces.map((w) => w.francois), [true, false]);
+});
+
+test("a tool is offered only when it would really be launched: installed, and launched by Hameau or by Francois", () => {
+  freshLinks();
+  ml.setWorkspace("A", { path: api, prefixes: ["DEMO"], providers: ["claude", "codex"], francois: false });
+  ml.setWorkspace("A", { path: web, prefixes: ["WEB"], providers: ["codex", "grok"], francois: true });
+  const all = { ...TOOLS, grok: { installed: true, version: "1.0.106" } };
+  const of = (platform: NodeJS.Platform, francois: boolean) => capabilitiesFor(linkOf("A"), all, { platform, francois: () => francois }).workspaces.map((w) => [w.label, w.providers, w.francois]);
+  // Windows: Claude Code only; the workspace that only takes Codex and Grok is not offered.
+  assert.deepEqual(of("win32", false), [["Workspace 1", ["claude"], false]]);
+  // Francois answering: it launches Claude Code only, Codex and Grok stay out.
+  assert.deepEqual(of("win32", true), [["Workspace 1", ["claude"], false]]);
+  // Elsewhere, without Francois: nothing is launched, nothing is offered.
+  assert.deepEqual(of("linux", false), []);
+  assert.deepEqual(of("darwin", false), []);
 });
 
 test("a workspace outside the link's folders after they were narrowed is no longer offered", () => {

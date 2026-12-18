@@ -15,6 +15,7 @@ import { CAPABILITIES_PATH, CAPABILITY_LIMITS, type MissionProvider, type Public
 import { missionsOf, missionsOn, missionsUrlOk, readMachine, setAnnounced, checkOwner, workspaceInLinkScope, type MissionsMe } from "./mission-links.ts";
 import type { ToolsFound } from "./mission-tools.ts";
 import { onForgetLinks, readLinks, type CloudLink } from "./publish.ts";
+import { launchSupported } from "./mission-route.ts";
 
 /**
  * Francois takes missions right now (open question 9: announce `true` only when it does). The daemon
@@ -25,17 +26,32 @@ export function francoisAnswers(): boolean {
   return false;
 }
 
+/** The tools Francois launches for a mission today (it refuses the others): Claude Code only. */
+export const FRANCOIS_LAUNCHES: readonly MissionProvider[] = ["claude"];
+
+/**
+ * A tool is offered only when a request for it would really be launched: installed, and launched by Hameau on this
+ * platform (server/mission-route.ts, launchSupported) or, for a workspace announced with Francois, by Francois.
+ * Anything else would only be refused `unsupported`, and use up one of the server's requests.
+ */
+export function offered(p: MissionProvider, tools: ToolsFound, viaFrancois: boolean, platform: NodeJS.Platform): boolean {
+  if (tools[p]?.installed !== true) return false;
+  return viaFrancois ? FRANCOIS_LAUNCHES.includes(p) : launchSupported(p, platform);
+}
+
 /** The body for one link, or null when missions are not to be announced there (then `[]` if announced). */
-export function capabilitiesFor(link: CloudLink, tools: ToolsFound, opts: { home?: string; francois?: () => boolean } = {}): PublicCapabilities {
+export function capabilitiesFor(link: CloudLink, tools: ToolsFound, opts: { home?: string; francois?: () => boolean; platform?: NodeJS.Platform } = {}): PublicCapabilities {
   const home = opts.home ?? os.homedir();
+  const platform = opts.platform ?? process.platform;
   const francois = (opts.francois ?? francoisAnswers)();
   const workspaces: PublicCapabilityWorkspace[] = [];
   for (const w of missionsOf(link).workspaces) {
     // The link's folders may have been narrowed since: a workspace outside them is not offered.
     if (!workspaceInLinkScope(w.path, link, home)) continue;
-    const providers = w.providers.filter((p: MissionProvider) => tools[p]?.installed === true);
+    const viaFrancois = w.francois && francois;
+    const providers = w.providers.filter((p: MissionProvider) => offered(p, tools, viaFrancois, platform));
     if (!providers.length) continue; // minItems 1: one bad item would get the whole body refused
-    workspaces.push({ id: w.id, label: w.label, prefixes: [...w.prefixes], providers, francois: w.francois && francois });
+    workspaces.push({ id: w.id, label: w.label, prefixes: [...w.prefixes], providers, francois: viaFrancois });
     if (workspaces.length >= CAPABILITY_LIMITS.maxWorkspaces) break;
   }
   return { v: 1, workspaces };
@@ -55,6 +71,7 @@ export interface CapabilityDeps {
   now?: () => number;
   home?: string;
   francois?: () => boolean;
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -105,7 +122,7 @@ export function startCapabilityPublisher(d: CapabilityDeps, every = 60_000) {
         const on = announces(link, me);
         const m = missionsOf(link);
         if (!on && !m.announced) continue; // nothing to say, nothing was said
-        const body: PublicCapabilities = on ? capabilitiesFor(link, d.tools(), { home: d.home, francois: d.francois }) : { v: 1, workspaces: [] };
+        const body: PublicCapabilities = on ? capabilitiesFor(link, d.tools(), { home: d.home, francois: d.francois, platform: d.platform }) : { v: 1, workspaces: [] };
         const key = JSON.stringify(body);
         const s = st.get(link.id) ?? { lastKey: "", lastSent: 0, backoffUntil: 0 };
         st.set(link.id, s);
