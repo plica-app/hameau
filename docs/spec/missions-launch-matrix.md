@@ -59,6 +59,8 @@ profil et joindre la boucle locale) ; seul Claude Code est lancé sans François
 Le lanceur pose aussi `NoDefaultCurrentDirectoryInExePath=1` (Windows ne cherche plus un nom de programme nu dans le
 dossier courant, le worktree) et `DISABLE_AUTOUPDATER=1` (la version qui tourne reste celle prouvée) dans chaque
 session. Version prouvée de Claude Code avec ces pièges : **2.1.345** (pièges « shadow » et « during the session »).
+Pendant la session, un point reste ouvert (décision en attente) : voir
+[shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt).
 
 Décision d'Antoine : **sans François, Claude Code et Codex en lecture seule restent en V1 sous Windows** (MI-7),
 Grok est exclu sous Windows, macOS et Linux sont exclus tant qu'aucune preuve n'existe. La neutralisation est
@@ -206,9 +208,11 @@ No Grok session could start without a real login, so these are discoveries (`gro
 `HAMEAU_AGENT_ID`, `HAMEAU_SOCKET` (the hooks' own transport), `NoDefaultCurrentDirectoryInExePath=1` (Windows' shell
 no longer looks a bare program name up in the current folder, the worktree; never taken from the machine, never
 removed) and `DISABLE_AUTOUPDATER=1` (the tool doesn't replace itself during the session: the version that runs is the
-one proved). Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt),
-[shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt)); Claude Code 2.1.345 also sets
-`NoDefaultCurrentDirectoryInExePath` itself for what it starts, the launcher's value holds whatever the version. For its own git calls it sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
+one proved). Proved version: Claude Code **2.1.345** ([shadow-binaries.txt](../../conformance/traps/evidence/windows/shadow-binaries.txt):
+no program of the repository runs at start, print and interactive; [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt):
+during the session, no program or library of the repository runs, one item open, decision pending). Claude Code
+2.1.345 also sets `NoDefaultCurrentDirectoryInExePath` itself for what it starts; the launcher's value holds whatever
+the version. For its own git calls it sets `GIT_LFS_SKIP_SMUDGE=1`, `GIT_NO_LAZY_FETCH=1`,
 `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` (in the plan's `env`).
 
 **Hameau's hooks.** `--setting-sources user` keeps `~/.claude/settings.json`, so the observation hooks (the
@@ -276,7 +280,8 @@ untouched. A partial clone: the control arm fetches lazily, the neutralised arm 
 disabled") instead.
 
 **After the launch.** The tools run git themselves at start (`git status`...) in the worktree, with the
-repository's configuration. Proved ([session-git.txt](../../conformance/traps/evidence/windows/session-git.txt)):
+repository's configuration. Proved ([session-git.txt](../../conformance/traps/evidence/windows/session-git.txt)), for the
+tools' own git calls at start (a command the session runs later: [shadow-session.txt](../../conformance/traps/evidence/windows/shadow-session.txt), one item open):
 no hook and no fsmonitor fire, but **clean filters configured by the person run** when the repository's
 `.gitattributes` select them (Claude: `git-lfs clean`; Codex: also a local driver). They are the person's own
 programs fed with repository content. Invariant 6 says "no filters" at launch: this happens just after, in the
