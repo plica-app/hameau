@@ -128,7 +128,9 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { ...daemonTransport(d.socket), method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
+      // 5 s for the pipe's mutual proof (the hook's 500 ms is too short for a daemon just restarted while the rest of
+      // the suite runs alongside: seen as "le démon ne répond pas" before any change of this branch).
+      { ...daemonTransport(d.socket, { timeoutMs: 5_000 }), method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
       (res) => {
         let text = "";
         res.setEncoding("utf8");
