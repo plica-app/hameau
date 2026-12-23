@@ -48,7 +48,7 @@ control arm. Not in CI: the runners have neither CLI.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; node --test conformance/adverse-traps.test.ts
 
-No exception after the launch: with the session's git environment (`git-session-v2`), the tools' own git calls run
+No exception after the launch: with the session's git environment (`git-session-v3`), the tools' own git calls run
 no filter, the person's included (matrix, section 5). The proofs
 (`prove.ts`) are still not part of `npm test` or `npm run conformance`; the kit's unit tests are
 (`conformance/traps.test.ts`).
@@ -93,3 +93,20 @@ given); evidence: `evidence/windows/session-git-config.txt`. "what no environmen
 repositories refused `unsupported`, with real git.
 
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; $env:TRAPS_PTY_DIR = "<dir with @lydell/node-pty>"; node --test conformance/adverse-traps.test.ts conformance/adverse-local-api.test.ts
+
+**FR.** « every command of the session asks the person » (avec `HAMEAU_TRAPS_REAL_CLI=1`) : la vraie CLI avec l'argv
+du lanceur, un faux serveur d'API qui répond « autoriser » au classifieur de permissions, des règles « autoriser » et
+un hook qui autorise chez la personne ; bras témoin sans `--settings` ; chaque commande (sous-agent compris) demande,
+rien ne part sur refus ou sans réponse ; en terminal si `TRAPS_PTY_DIR` est donné. Preuve :
+`evidence/windows/every-command-asks.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
+courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
+sauté avec un message sinon), casse non ASCII, fichiers `gitdir:`, `git archive`, `core.unsetEnvVars`, transport
+file ; preuve : `evidence/windows/git-dir-joined.txt`.
+
+**EN.** "every command of the session asks the person" (with `HAMEAU_TRAPS_REAL_CLI=1`): the real CLI with the
+launcher's argv, a stand-in API that answers the permission classifier "allow", allow rules and an allowing hook in the
+person's settings; a control arm without `--settings`; every command (a subagent's too) asks, nothing runs when refused
+or unanswered; in a terminal when `TRAPS_PTY_DIR` is given. Evidence: `evidence/windows/every-command-asks.txt`.
+"paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
+`HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
+`gitdir:` files, `git archive`, `core.unsetEnvVars`, the file transport; evidence: `evidence/windows/git-dir-joined.txt`.

@@ -33,7 +33,8 @@ nouveau n'écoute. Elle ne renvoie que des statuts codés, jamais une sortie, un
 Ce qui reste possible, et qu'on assume (détail en [Risques résiduels](#residual-risks)) : le texte d'un ticket et les
 fichiers `CLAUDE.md` / `AGENTS.md` du dépôt peuvent orienter l'agent (R1) ; un serveur compromis peut proposer des
 lancements plausibles qu'un humain accepte (R2) ; en mode écriture, Codex et Grok exécutent ce que leur sandbox
-autorise (R3) ; les règles « autoriser » de ton propre `~/.claude` s'appliquent (R4).
+autorise (R3) ; sans François, chaque commande de Claude Code te demande ton accord, même si une de tes règles
+« autoriser » de `~/.claude` l'autoriserait, et une commande que tu approuves s'exécute avec tes droits (R4).
 
 Le reste du document est en anglais, comme les autres specs du protocole : modèle de menace, invariants, protocole
 HTTP, contrat Hameau ↔ Francois, carte de confirmation et empreinte, questions ouvertes.
@@ -171,8 +172,14 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
 - **R3, write mode.** Once the person widens a Codex or Grok session to writing, the tool runs without asking the
   commands its sandbox allows. MI-6 must prove, OS by OS, that the sandbox is really enforced; otherwise write mode
   stays forbidden for remote sessions on that OS.
-- **R4, the person's own rules apply.** The "allow" rules in the person's own `~/.claude` (and the equivalents of
-  the other tools) still apply in a remote session. The card says so.
+- **R4, the person's own rules, and the commands they approve.** Without Francois, every Claude Code tool that runs
+  a command asks the person each time, whatever their own allow rules or hooks say (a rule the launcher gives on the
+  command line: [matrix](missions-launch-matrix.md#every-command-asks-claude-code-v2)); their allow rules for the other
+  tools still apply. A command the person approves runs with their rights and can do anything they can, a command
+  that gives git another configuration included: the session's git environment is a second barrier, not a promise
+  about approved commands. A tool a later version of the CLI adds, or a managed policy that keeps only its own
+  permission rules, is not covered until proved. With Francois, and for the other tools, the person's own rules
+  apply. The card says so.
 
 ## Versions and negotiation
 
@@ -573,7 +580,7 @@ It shows, from local data only:
 | Tool, account, model | Resolved locally |
 | Effective mode | Read-only (`plan`, or the tool's read-only sandbox) |
 | What is disabled | Repository hooks, settings, MCP servers; "`CLAUDE.md` / `AGENTS.md` will be read" (R1) |
-| Your own rules | "Your allow rules in `~/.claude` apply" (R4), with the tool's equivalent |
+| Your own rules | Without Francois: "Every command will ask you in the session, even if one of your rules allows it", and "Your allow rules in `~/.claude` apply" for the other tools (R4); with the tool's equivalent otherwise |
 | Ticket text | Without Francois: none, the template holds the key only. With Francois: the text Francois read, in a block titled "Untrusted data from Jira", with its author and last-modified date |
 | Time | Local time of receipt, and the time left before expiry |
 

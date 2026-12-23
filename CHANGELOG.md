@@ -38,6 +38,19 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
+- Missions: every command of a session started without Francois asks you first (`claude-code-v2`). The launcher gives
+  Claude Code, on the command line (`--settings`, in the card's argv and the fingerprint), an "ask" rule for each of
+  its tools that runs a command (Bash, PowerShell, Monitor, EnterWorktree, ExitWorktree); it wins over your own allow
+  rules, a hook that allows and the permission classifier, and holds for subagents. The card says so. Read, Grep and
+  Glob still run without asking; your hooks still fire. A command you approve runs with your rights. New trap with the
+  real CLI; evidence committed.
+- Missions: the session's git environment is now `git-session-v3`, the second barrier. The worktree's folders are
+  checked again on the disk once extracted, in the names the file system keeps (short 8.3 names, case): a folder
+  shaped like a git directory there and the session is not started, the worktree removed. Also refused
+  `unsupported`: a file or link of the tree that starts with `gitdir:`, and `core.unsetEnvVars` in the repository's
+  configuration. Every filter any configuration defines is emptied in the session (`git archive` reads the archived
+  tree's attributes), and the file transport is off (`protocol.file.allow=never`). An include target that doesn't
+  exist yet is placed through the real path of its parent.
 
 ### Added
 

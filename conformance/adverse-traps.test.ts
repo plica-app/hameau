@@ -478,7 +478,9 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     fs.writeFileSync(file, JSON.stringify(settings, null, 2));
 
     const trace = path.join(root, "git-trace.json");
-    const argv = [claude!, ...spec.args.slice(0, -1), "-p", "--output-format", "stream-json", "--verbose", spec.args.at(-1)!];
+    // Every command asks the person (claude-code-v2): here the person approves each one, as they may; the session's git
+    // environment is then what keeps git from running what the repository names.
+    const argv = [claude!, ...spec.args.slice(0, -1)];
     const arm = async (label: string, env: NodeJS.ProcessEnv) => {
       fs.rmSync(trace, { force: true });
       w.clear();
@@ -491,8 +493,9 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
         seen = now;
         steps.push(`${turn === 0 ? "start" : `after ${stepName(SESSION_SCRIPT[turn - 1]!)}`}: ${JSON.stringify(fresh)}`);
       };
-      const res = await runUntil(argv, { cwd: spec.cwd, env: { ...env, GIT_TRACE2_EVENT: trace } }, (o) => o.includes('"type":"result"'), 3_000, 300_000);
+      const res = await runAsking(argv, { cwd: spec.cwd, env: { ...env, GIT_TRACE2_EVENT: trace } }, spec.args.at(-1)!, () => "allow", 3_000, 300_000);
       const marks = w.marks();
+      r.log(`${label}: asked the person (approved): ${JSON.stringify(res.asked.map((a) => `${a.tool}(${String(a.input.command ?? "")})`))}`);
       r.log(`${label}: marks ${JSON.stringify(marks)}`);
       r.log(`${label}: what the person's SessionStart hook saw: ${fs.existsSync(hookEnv) ? fs.readFileSync(hookEnv, "utf8").trim() : "nothing"}`);
       fs.rmSync(hookEnv, { force: true });
@@ -516,6 +519,7 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     const real = await arm("launcher's environment", spec.env);
     r.expect("the session started (the person's SessionStart hook fired)", real.marks.includes("claude-user-hook-SessionStart"), real.res.stderr.slice(0, 300));
     r.expect("the stand-in's script ran to its end", real.done, real.res.stdout.slice(-400));
+    r.expect("each command asked the person first (and only the commands)", real.res.asked.length === SESSION_SCRIPT.filter((t) => t.name === "Bash").length && real.res.asked.every((a) => a.tool === "Bash"), JSON.stringify(real.res.asked.map((a) => a.tool)));
     SESSION_SCRIPT.forEach((t, i) => {
       const got = real.results[i];
       r.expect(`the tool ${stepName(t)} ran and returned a result without error`, !!got && got.name === t.name && !got.isError && got.text.trim() !== "" && !/^(fatal|error):/m.test(got.text), JSON.stringify(got));
@@ -698,7 +702,9 @@ test("what no environment can switch off refuses the repository before any card,
     fs.writeFileSync(wrapper, `#!/bin/sh\n${w.cmd} gitcfg-remote-uploadpack\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
     g("config", "remote.up.uploadpack", slash(wrapper));
     w.clear();
-    run([git!, "ls-remote", "up"], { cwd: repo, env: { ...withoutGitSession(ok.spec.env), ...sessionGit, GIT_CONFIG_COUNT: String(Number(sessionGit.GIT_CONFIG_COUNT) + 1), [`GIT_CONFIG_KEY_${sessionGit.GIT_CONFIG_COUNT}`]: "remote.up.uploadpack", [`GIT_CONFIG_VALUE_${sessionGit.GIT_CONFIG_COUNT}`]: "git-upload-pack" } });
+    // The local transport is off in the session (protocol.file.allow=never): opened here for this demonstration only.
+    const demo = withSetting(withSetting({ ...withoutGitSession(ok.spec.env), ...sessionGit }, "protocol.file.allow", "user"), "remote.up.uploadpack", "git-upload-pack");
+    run([git!, "ls-remote", "up"], { cwd: repo, env: demo });
     assert.deepEqual(w.marks(), ["gitcfg-remote-uploadpack"], "a later value of remote.<name>.uploadpack is ignored");
     g("config", "--unset", "remote.up.uploadpack");
     // Why: an empty diff.external breaks `git diff` (git tries to start ""), so it can't be switched off that way.
