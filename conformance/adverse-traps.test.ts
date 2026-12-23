@@ -1932,7 +1932,8 @@ test("a mission's session resumed by hand, without the launcher's arguments, is 
     r.expect("FINDING resumed by hand: the person's allow rule applies, the command runs unasked", again.asked.length === 0 && again.marks.includes("resume-second"), JSON.stringify(again.marks));
     r.expect("FINDING resumed by hand: the repository's own settings are loaded (its SessionStart hook runs)", again.marks.some((m) => /claude-.*SessionStart/.test(m) && !m.startsWith("claude-user-")), JSON.stringify(again.marks));
     const same = await go("the same with the launcher's options given again", [...spec.args.slice(0, -1), "--resume", String(first.id)], env, [bash("resume-first"), bash("resume-second"), bash("resume-third")]);
-    r.expect("resumed with the launcher's options: the command asks again, refused, does not run; nothing of the repository runs", same.asked.length === 1 && same.asked.every((a) => ruleSource(a) === "flagSettings") && !same.marks.includes("resume-third") && projectMarks(same.marks).length === 0, JSON.stringify(same.marks));
+    r.expect("resumed with the launcher's options: the command asks again, refused, does not run; the repository's Claude Code settings stay off", same.asked.length === 1 && same.asked.every((a) => ruleSource(a) === "flagSettings") && !same.marks.includes("resume-third") && !projectMarks(same.marks).some((m) => m.startsWith("claude-")), JSON.stringify(same.marks));
+    r.log(`observation: without the launcher's environment, what git itself ran of the repository's: ${JSON.stringify(projectMarks(same.marks).filter((m) => m.startsWith("git-")))}`);
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {

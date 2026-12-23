@@ -350,7 +350,8 @@ No fix kept. Rules that would follow the conversation must live in a file Claude
 global settings (they would apply to every session, and Hameau doesn't change them for this), or the worktree's
 `.claude/` (written in the repository's tree, and loading it loads the repository's settings with it). Not saving the
 conversation would take it away from the person and from Hameau, and wouldn't stop a plain `claude`. The same options
-given again with `--resume` do bring the rules back (proved), not the session's git environment.
+given again with `--resume` do bring the rules back (proved), not the session's git environment: git may then run what the
+repository's configuration names (a filter did, in the proof).
 
 **Env.** The launcher builds the session's environment explicitly: the kept names of the service's environment
 (`server/mission-launch.ts`, `KEPT_ENV`), minus `GROK_FOLDER_TRUST`, plus what it sets itself (`missionSet`):
