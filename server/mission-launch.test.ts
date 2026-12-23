@@ -134,14 +134,14 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v2, plan mode, every command asks, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v3, plan mode, every command and every file edit asks, the worktree tools refused, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
-  const ask = '{"permissions":{"ask":["Bash","PowerShell","Monitor","EnterWorktree","ExitWorktree"]}}';
+  const ask = '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","Skill","Agent","Task","Workflow","SendMessage"],"deny":["EnterWorktree","ExitWorktree"]}}';
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--settings", ask, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v2"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v3"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));

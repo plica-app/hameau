@@ -360,32 +360,43 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v2 --------------------------------------------------------------------------------------
+// --- claude-code-v3 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v2";
+export const CLAUDE_PROFILE = "claude-code-v3";
 
 /**
- * Claude Code's tools that run a command or a program (inventory of the version proved,
- * docs/spec/missions-launch-matrix.md "Every command asks"): the shell tools, a background monitor's command, and
- * the worktree tools (they run git themselves). Whole tools, never a pattern like `Bash(git *)`: a pattern is
- * matched against the command's text, which `cmd /c`, a variable, a path or a script gets around.
- * Subagents (Task, Workflow) and a skill's `` !`cmd` `` go through the same rules (proved).
+ * Claude Code's tools that ask the person each time (inventory of the version proved,
+ * docs/spec/missions-launch-matrix.md "Every command and every file edit asks"): the tools that run a command or a
+ * program (the shell tools, a background monitor's command), the tools that write a file (in plan mode, Claude Code
+ * hands a write to a file it holds sensitive, the worktree's own `.git` among them, to its permission classifier,
+ * which may let it through without the person), and the tools that start more work from inside the session
+ * (subagents, workflows, skills, messages to another session; their own tools go through the same rules, proved for
+ * a subagent's commands and edits). Whole tools, never a pattern like `Bash(git *)` or `Edit(.git)`: a pattern is
+ * matched against the command's text or a path, which `cmd /c`, a variable, another spelling of the path or a script
+ * gets around.
  */
-export const CLAUDE_COMMAND_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "EnterWorktree", "ExitWorktree"];
+export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "Skill", "Agent", "Task", "Workflow", "SendMessage"];
+
+/**
+ * Claude Code's tools refused outright, without a question: the worktree tools run git themselves and move the
+ * session into a worktree no check of the launcher has seen; a mission stays in the worktree the card shows.
+ */
+export const CLAUDE_DENY_TOOLS: readonly string[] = ["EnterWorktree", "ExitWorktree"];
 
 /**
  * The session's own settings, given by the launcher on the command line (`--settings`, never a file the repository
- * or anyone could change after the card): every tool of CLAUDE_COMMAND_TOOLS asks the person each time. Proved on the
- * real CLI: an `ask` rule from the command line wins over the person's own `allow` rules, over a hook that answers
- * `allow`, and over the permission classifier, in plan mode and in the modes a person can switch to; the answer is
- * asked in the session's own terminal; without an answer or on a refusal, nothing runs.
+ * or anyone could change after the card): every tool of CLAUDE_ASK_TOOLS asks the person each time, every tool of
+ * CLAUDE_DENY_TOOLS is refused. Proved on the real CLI: an `ask` rule from the command line wins over the person's own
+ * `allow` rules, over a hook that answers `allow`, and over the permission classifier, in plan mode and in the modes
+ * a person can switch to (`default`, `acceptEdits`); the answer is asked in the session's own terminal; without an
+ * answer or on a refusal, nothing runs and no file is written.
  */
-export const CLAUDE_SESSION_SETTINGS = JSON.stringify({ permissions: { ask: CLAUDE_COMMAND_TOOLS } });
+export const CLAUDE_SESSION_SETTINGS = JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: CLAUDE_DENY_TOOLS } });
 
 /**
  * Project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents,
  * commands), `.mcp.json` off; the person's own settings and hooks kept (Hameau's observation hooks live there).
- * Plan mode: the read-only ceiling. Every command asks (CLAUDE_SESSION_SETTINGS). Never --safe-mode, --bare,
+ * Plan mode: the read-only ceiling. Every command and every file edit asks (CLAUDE_SESSION_SETTINGS). Never --safe-mode, --bare,
  * --restricted or disableAllHooks.
  */
 export const CLAUDE_NEUTRAL_ARGS: string[] = ["--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--settings", CLAUDE_SESSION_SETTINGS];

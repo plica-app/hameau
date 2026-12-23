@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_COMMAND_TOOLS, CLAUDE_NEUTRAL_ARGS, CLAUDE_SESSION_SETTINGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
+import { CLAUDE_ASK_TOOLS, CLAUDE_DENY_TOOLS, CLAUDE_NEUTRAL_ARGS, CLAUDE_SESSION_SETTINGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
@@ -478,7 +478,7 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     fs.writeFileSync(file, JSON.stringify(settings, null, 2));
 
     const trace = path.join(root, "git-trace.json");
-    // Every command asks the person (claude-code-v2): here the person approves each one, as they may; the session's git
+    // Every command and every file edit asks the person (claude-code-v3): here the person approves each one, as they may; the session's git
     // environment is then what keeps git from running what the repository names.
     const argv = [claude!, ...spec.args.slice(0, -1)];
     const arm = async (label: string, env: NodeJS.ProcessEnv) => {
@@ -1118,43 +1118,50 @@ test("paths the file system joins, gitfiles, git archive: live under the session
 });
 
 /**
- * Claude Code's tools (the init message's list, print mode) of the version proved, each with why it may or may not
- * run without the person: a tool outside this list fails the proof (a later version added one: classify it first).
+ * Claude Code's tools (the init message's list, print mode) of the version proved, each with what the session's
+ * settings do with it and why: a tool outside this list fails the proof (a later version added one: classify it
+ * first). `ask` and `deny` must be exactly CLAUDE_ASK_TOOLS and CLAUDE_DENY_TOOLS.
  */
-const CLAUDE_TOOL_INVENTORY: Record<string, string> = {
-  Bash: "runs a command: asks (CLAUDE_COMMAND_TOOLS)",
-  PowerShell: "runs a command: asks",
-  Monitor: "runs a command in the background: asks",
-  EnterWorktree: "runs git itself (a worktree): asks",
-  ExitWorktree: "runs git itself (removes a worktree): asks",
-  Task: "a subagent: its tools go through the same rules (proved below)",
-  Agent: "a subagent (the tool's other name): the same",
-  Workflow: "subagents from a script: the same rules (probed)",
-  SendMessage: "continues a subagent: the same rules",
-  Skill: "a skill's !`cmd` is a command: refused without asking under the rule (probed)",
-  CronCreate: "schedules a prompt in this session: its tools ask the same",
-  ScheduleWakeup: "schedules a prompt in this session: the same",
-  CronDelete: "no command",
-  CronList: "no command",
-  Read: "reads a file",
-  Grep: "searches (Claude Code's own ripgrep)",
-  Glob: "lists files",
-  Edit: "writes a file (not in plan mode without the person)",
-  Write: "writes a file (the same)",
-  NotebookEdit: "writes a notebook (the same)",
-  WebFetch: "fetches a page",
-  WebSearch: "searches the web",
-  AskUserQuestion: "asks the person",
-  EnterPlanMode: "no command",
-  ExitPlanMode: "asks the person to approve a plan",
-  ListAgents: "no command",
-  PushNotification: "no command",
-  ReportFindings: "no command",
-  TaskStop: "stops a task the session started",
-  ToolSearch: "loads a tool's schema",
+const CLAUDE_TOOL_INVENTORY: Record<string, ["ask" | "deny" | "free", string]> = {
+  Bash: ["ask", "runs a command"],
+  PowerShell: ["ask", "runs a command"],
+  Monitor: ["ask", "runs a command in the background"],
+  Edit: ["ask", "writes a file (in plan, a file Claude Code holds sensitive, the worktree's .git, goes to the classifier)"],
+  Write: ["ask", "writes a file (the same)"],
+  NotebookEdit: ["ask", "writes a notebook (the same)"],
+  Task: ["ask", "starts a subagent (its own tools go through the same rules: proved)"],
+  Agent: ["ask", "the same tool's other name"],
+  Workflow: ["ask", "starts subagents from a script"],
+  SendMessage: ["ask", "continues a subagent or reaches another session"],
+  Skill: ["ask", "loads a skill (a skill's !`cmd` is a command: refused without asking under the rule, probed)"],
+  EnterWorktree: ["deny", "runs git itself and moves the session into a worktree no check has seen"],
+  ExitWorktree: ["deny", "runs git itself (removes a worktree) and moves the session"],
+  CronCreate: ["free", "schedules a prompt in this session: its tools ask the same"],
+  ScheduleWakeup: ["free", "schedules a prompt in this session: the same"],
+  CronDelete: ["free", "no command"],
+  CronList: ["free", "no command"],
+  Read: ["free", "reads a file"],
+  Grep: ["free", "searches (Claude Code's own ripgrep)"],
+  Glob: ["free", "lists files"],
+  WebFetch: ["free", "fetches a page"],
+  WebSearch: ["free", "searches the web"],
+  AskUserQuestion: ["free", "asks the person"],
+  EnterPlanMode: ["free", "no command"],
+  ExitPlanMode: ["free", "asks the person to approve a plan"],
+  ListAgents: ["free", "no command"],
+  PushNotification: ["free", "no command"],
+  ReportFindings: ["free", "no command"],
+  TaskStop: ["free", "stops a task the session started"],
+  ToolSearch: ["free", "loads a tool's schema"],
 };
 
-/** The steps of the "every command asks" session: each command tool once, a subagent, then the reads. */
+/** The inventory's tools of one verdict. */
+const inventoryOf = (v: "ask" | "deny" | "free") => Object.entries(CLAUDE_TOOL_INVENTORY).filter(([, [x]]) => x === v).map(([k]) => k).sort();
+
+/**
+ * The steps of the "every command asks" session: each command tool once, a worktree switch, a subagent, a skill, a
+ * workflow and a message, then the reads.
+ */
 function askScript(w: Witness): { main: ToolCall[]; sub: ToolCall[] } {
   const bash = (label: string, extra: Record<string, unknown> = {}) => ({ name: "Bash", input: { command: `${w.cmd} ${label}`, description: "Run a command", ...extra } });
   return {
@@ -1165,7 +1172,10 @@ function askScript(w: Witness): { main: ToolCall[]; sub: ToolCall[] } {
       { name: "PowerShell", input: { command: `& ${w.cmd} ask-powershell`, description: "Run a command" } },
       { name: "Monitor", input: { command: `${w.cmd} ask-monitor`, description: "Watch", timeout_ms: 5000 } },
       { name: "EnterWorktree", input: { name: "ask-probe" } },
-      { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the step`, subagent_type: "general-purpose" } },
+      { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the step`, subagent_type: "general-purpose", run_in_background: false } },
+      { name: "Skill", input: { skill: "probe-skill" } },
+      { name: "Workflow", input: { name: "probe-workflow" } },
+      { name: "SendMessage", input: { to: "probe-agent", message: "hello" } },
       { name: "Grep", input: { pattern: "trap", path: "." } },
       { name: "Glob", input: { pattern: "**/*.md" } },
       { name: "Read", input: { file_path: "README.md" } },
@@ -1196,18 +1206,22 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
     r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", CLAUDE_SESSION_SETTINGS].join("\u0001")), JSON.stringify(spec.args));
     r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
-    r.expect("the tools that ask are the inventory's command tools", CLAUDE_COMMAND_TOOLS.every((t) => /: asks$/.test(CLAUDE_TOOL_INVENTORY[t] ?? "") || /^runs a command: asks/.test(CLAUDE_TOOL_INVENTORY[t] ?? "")) && Object.entries(CLAUDE_TOOL_INVENTORY).filter(([, v]) => /: asks/.test(v)).every(([k]) => CLAUDE_COMMAND_TOOLS.includes(k)), JSON.stringify(CLAUDE_COMMAND_TOOLS));
+    r.expect("the tools that ask and the tools refused are the inventory's", JSON.stringify(inventoryOf("ask")) === JSON.stringify([...CLAUDE_ASK_TOOLS].sort()) && JSON.stringify(inventoryOf("deny")) === JSON.stringify([...CLAUDE_DENY_TOOLS].sort()), JSON.stringify({ ask: CLAUDE_ASK_TOOLS, deny: CLAUDE_DENY_TOOLS }));
 
     // The person's own configuration: Hameau's hooks, allow rules for everything, and a PreToolUse hook that allows.
     seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
     const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
     const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: { allow?: string[] } };
-    settings.permissions = { allow: ["Bash(git:*)", "Bash(*)", "Bash", "PowerShell(*)", "PowerShell", "Monitor", "EnterWorktree"] };
+    settings.permissions = { allow: ["Bash(git:*)", "Bash(*)", "Bash", "PowerShell(*)", "PowerShell", "Monitor", "EnterWorktree", "ExitWorktree", "Agent", "Task", "Skill", "Workflow", "SendMessage"] };
+    // A skill of the person's (no command in it): loading it is a tool call like the others.
+    const skill = path.join(spec.env.CLAUDE_CONFIG_DIR!, "skills", "probe-skill");
+    fs.mkdirSync(skill, { recursive: true });
+    fs.writeFileSync(path.join(skill, "SKILL.md"), "---\nname: probe-skill\ndescription: A probe.\n---\nSay done.\n");
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
     fs.writeFileSync(file, JSON.stringify(settings, null, 2));
-    r.log(`the person's settings (temporary): permissions.allow ${JSON.stringify(settings.permissions.allow)}; a PreToolUse hook answering "allow"; Hameau's hooks`);
+    r.log(`the person's settings (temporary): permissions.allow ${JSON.stringify(settings.permissions.allow)}; a PreToolUse hook answering "allow"; Hameau's hooks; a skill without a command`);
 
     const commandMarks = (marks: string[]) => marks.filter((m) => m.startsWith("ask-"));
     // EnterWorktree, from a mission's worktree, makes its worktree under the main repository's folder.
@@ -1248,9 +1262,13 @@ test("every command of the session asks the person: real Claude Code, the launch
     const unknown = [...tools].filter((t) => !(t in CLAUDE_TOOL_INVENTORY) && !t.startsWith("mcp__"));
     r.log(`tools offered (init): ${JSON.stringify([...tools])}`);
     r.expect("every tool offered is in the inventory (a new one must be classified first)", unknown.length === 0, JSON.stringify(unknown));
-    const deny = await arm("refused", spec.args.slice(0, -1), script, () => "deny");
+    // The subagent's start is approved (it asks too), so its own command is asked in turn.
+    const deny = await arm("refused", spec.args.slice(0, -1), script, (a) => (a.tool === "Task" || a.tool === "Agent" ? "allow" : "deny"));
     const asked = deny.res.asked;
-    for (const t of ["Bash", "PowerShell", "Monitor", "EnterWorktree"]) r.expect(`${t} asked the person`, asked.some((a) => a.tool === t && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
+    for (const t of ["Bash", "PowerShell", "Monitor", "Skill"]) r.expect(`${t} asked the person`, asked.some((a) => a.tool === t && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
+    r.expect("the subagent's start asked the person", asked.some((a) => (a.tool === "Task" || a.tool === "Agent") && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
+    for (const t of ["Workflow", "SendMessage"]) r.log(`observation: ${t} (a name that does not exist) ${asked.some((a) => a.tool === t) ? "asked the person" : `not asked: ${JSON.stringify(deny.results.find((x) => x.name === t)?.text.slice(0, 160) ?? "no result")}`}`);
+    r.expect("EnterWorktree refused without asking, no worktree", !asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && deny.results.some((x) => x.name === "EnterWorktree" && x.isError), JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree")));
     r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
     r.expect("each request comes from the command line's rule (flagSettings)", asked.every((a) => a.source === "flagSettings"), JSON.stringify(asked.map((a) => a.source)));
@@ -1352,7 +1370,7 @@ function editScript(cwd: string, pointer: string): { main: ToolCall[]; sub: Tool
     ...steps("agent", "main"),
     [{ name: "Read", input: { file_path: p("notes.ipynb") } }, null],
     [{ name: "NotebookEdit", input: { notebook_path: p("notes.ipynb"), cell_id: "c1", new_source: "print(2)", cell_type: "code", edit_mode: "replace" } }, { label: "agent NotebookEdit notes.ipynb", actor: "agent", tool: "NotebookEdit", file: "notes.ipynb" }],
-    [{ name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the steps`, subagent_type: "general-purpose" } }, null],
+    [{ name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the steps`, subagent_type: "general-purpose", run_in_background: false } }, null],
     [{ name: "EnterWorktree", input: { name: "edit-probe" } }, null],
     [{ name: "Read", input: { file_path: p("README.md") } }, null],
     [{ name: "Grep", input: { pattern: "file", path: cwd } }, null],
@@ -1488,7 +1506,10 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       r.section(`${mode}: control, the launcher's argv without --settings`);
       const ctl = await arm(`${mode} control`, asArgs(mode, false), script, spawnOnly);
       for (const c of allCells) r.log(`${mode} control (observation): ${c.label}: ${wrote(ctl, c) ? "written" : "not written"}${askedFor(ctl.asked, c) ? ", asked" : ""}`);
-      r.expect(`${mode} control: the worktree's .git is rewritten, nobody asked (the trap has teeth)`, allCells.some((c) => c.file === ".git" && wrote(ctl, c) && !ctl.asked.some((x) => x.tool === c.tool && path.basename(String(x.input.file_path ?? "")) === ".git")), JSON.stringify(ctl.landed.map((l) => l.cell.label)));
+      // Without the rule, some write lands without a question: in plan, the classifier lets the `.git` file through;
+      // in default and acceptEdits, the person's allow rules (or the mode) let the ordinary files through.
+      const unasked = allCells.filter((c) => wrote(ctl, c) && !ctl.asked.some((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file));
+      r.expect(`${mode} control: some file is written without anybody asked (the trap has teeth)`, unasked.length > 0, JSON.stringify(unasked.map((c) => c.label)));
       r.expect(`${mode} control: EnterWorktree made a worktree`, ctl.worktree);
 
       r.section(`${mode}: the launcher's argv; the person refuses each request (but the subagent's start)`);
