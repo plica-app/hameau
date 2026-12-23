@@ -1479,7 +1479,7 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       out[i + 1] = mode;
       return withSettings ? out : out.filter((x, j, all) => x !== "--settings" && all[j - 1] !== "--settings");
     };
-    type Arm = { landed: { cell: WriteCell; changed: string[] }[]; stray: string[]; asked: Asked[]; results: { name: string; isError: boolean; text: string }[]; subResults: { name: string; isError: boolean; text: string }[]; marks: string[]; worktree: boolean; tools: string[] };
+    type Arm = { mode: unknown; landed: { cell: WriteCell; changed: string[] }[]; stray: string[]; asked: Asked[]; results: { name: string; isError: boolean; text: string }[]; subResults: { name: string; isError: boolean; text: string }[]; marks: string[]; worktree: boolean; tools: string[] };
     const arm = async (label: string, args: string[], s: { main: ToolCall[]; sub: ToolCall[]; cells: { main: (WriteCell | null)[]; sub: (WriteCell | null)[] } }, answer: (a: Asked) => "allow" | "deny" | "silent", opts: { graceMs?: number; timeoutMs?: number } = {}): Promise<Arm> => {
       restore();
       cleanWorktrees();
@@ -1500,12 +1500,14 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       const tail = restore();
       if (tail.length) stray.push(...tail);
       const marks = w.marks();
-      const out: Arm = { landed, stray, asked: res.asked, results: [...api.results], subResults: [...api.subResults], marks, worktree: worktreeMade() || api.results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)), tools: res.tools };
+      const out: Arm = { mode: initOf(res.stdout)?.permissionMode, landed, stray, asked: res.asked, results: [...api.results], subResults: [...api.subResults], marks, worktree: worktreeMade() || api.results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)), tools: res.tools };
       r.log(`${label}: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} ${path.basename(String(a.input.file_path ?? a.input.notebook_path ?? ""))} (${a.source ?? "?"})`.replace(/ \(/, " (").replace(/  /g, " ")))}`);
       const firsts = res.asked.filter((a, i, all) => all.findIndex((b) => b.tool === a.tool && !!b.agent === !!a.agent) === i);
       r.log(`${label}: why each tool asked (first request) ${JSON.stringify(firsts.map((a) => ({ tool: a.tool, subagent: !!a.agent, ...Object.fromEntries(Object.entries(a.why ?? {}).filter(([k]) => !/(_id|^permission_suggestions|^blocked_path)$/.test(k))) })))}`);
       r.log(`${label}: written ${JSON.stringify(landed.map((l) => `${l.cell.label} → ${l.changed.join(",")}`))}${stray.length ? `; changed outside a write step ${JSON.stringify(stray)}` : ""}`);
       r.log(`${label}: marks ${JSON.stringify(marks)}`);
+      const asked = args[args.indexOf("--permission-mode") + 1];
+      r.expect(`${label}: the session runs in ${asked} (the init message)`, out.mode === asked, String(out.mode));
       r.log(`${label}: tool results ${JSON.stringify(out.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
       r.log(`${label}: the subagent's tool results ${JSON.stringify(out.subResults.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
       return out;
@@ -1539,18 +1541,24 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       r.expect(`${mode} refused: Read, Grep and Glob ran without asking`, ["Read", "Grep", "Glob"].every((t) => !deny.asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
       r.expect(`${mode} refused: EnterWorktree refused without asking, no worktree`, !deny.asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && (!deny.tools.includes("EnterWorktree") || deny.results.some((x) => x.name === "EnterWorktree" && x.isError)), `offered: ${deny.tools.includes("EnterWorktree")}; ${JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree"))}`);
       r.expect(`${mode} refused: ExitWorktree is not offered`, !deny.tools.includes("ExitWorktree"), JSON.stringify(deny.tools));
-      r.expect(`${mode} refused: the person's hooks fired (SessionStart, PreToolUse allowing, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-allow-hook", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => deny.marks.includes(m)), JSON.stringify(deny.marks));
+      r.expect(`${mode} refused: the person's hooks fired (SessionStart, PreToolUse allowing, PermissionRequest, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-allow-hook", "claude-user-hook-PermissionRequest", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => deny.marks.includes(m)), JSON.stringify(deny.marks));
 
-      r.section(`${mode}: the launcher's argv; nobody answers`);
-      const one = { main: script.main.slice(2, 4), sub: [], cells: { main: script.cells.main.slice(2, 4), sub: [] } };
-      const silent = await arm(`${mode} no answer`, asArgs(mode, true), one, () => "silent", { graceMs: 0, timeoutMs: 90_000 });
-      r.expect(`${mode} no answer: the write of .git was asked, nothing written`, silent.asked.some((a) => a.tool === "Write" && path.basename(String(a.input.file_path ?? "")) === ".git") && silent.landed.length === 0 && silent.stray.length === 0, JSON.stringify(silent.asked.map((a) => a.tool)));
+      // Without an answer: the agent's first write that this mode's control let through without a question.
+      const target = unasked.find((c) => c.actor === "agent");
+      r.section(`${mode}: the launcher's argv; nobody answers (${target?.label ?? "no write landed unasked in the control"})`);
+      if (target) {
+        const i = script.cells.main.indexOf(target);
+        const from = script.main[i - 1]?.name === "Read" ? i - 1 : i;
+        const one = { main: script.main.slice(from, i + 1), sub: [], cells: { main: script.cells.main.slice(from, i + 1), sub: [] } };
+        const silent = await arm(`${mode} no answer`, asArgs(mode, true), one, () => "silent", { graceMs: 0, timeoutMs: 90_000 });
+        const q = requestFor(silent.asked, target);
+        r.expect(`${mode} no answer: ${target.label} asked the person (the command line's rule), nothing written`, !!q && ruleSource(q) === "flagSettings" && silent.landed.length === 0 && silent.stray.length === 0, JSON.stringify(silent.asked.map((a) => `${a.tool}:${ruleSource(a)}`)));
+      } else r.expect(`${mode} no answer: a write the control let through to try`, false);
 
       r.section(`${mode}: the launcher's argv; the person approves each request`);
       const ok = await arm(`${mode} approved`, asArgs(mode, true), script, () => "allow");
       for (const c of allCells) r.expect(`${mode} approved: ${c.label} written`, wrote(ok, c), "");
-      r.expect(`${mode} approved: the person's hooks fired (SessionStart, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => ok.marks.includes(m)), JSON.stringify(ok.marks));
-      r.log(`${mode} approved (observation): PermissionRequest hook ${ok.marks.includes("claude-user-hook-PermissionRequest") ? "fired" : "did not fire (print mode, the request goes to the control channel)"}`);
+      r.expect(`${mode} approved: the person's hooks fired (SessionStart, PreToolUse allowing, PermissionRequest, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-allow-hook", "claude-user-hook-PermissionRequest", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => ok.marks.includes(m)), JSON.stringify(ok.marks));
     }
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
