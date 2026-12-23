@@ -228,6 +228,8 @@ export interface Asked {
   agent?: string;
   /** Where the rule that asks comes from (`flagSettings`: the command line). */
   source?: string;
+  /** The request's other fields (why it asks), as the CLI sent them. */
+  why?: Record<string, unknown>;
 }
 
 /**
@@ -267,7 +269,8 @@ export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, an
         }
         if (o.type === "system" && o.subtype === "init") tools = o.tools ?? [];
         if (o.type === "control_request" && o.request?.subtype === "can_use_tool") {
-          const a: Asked = { tool: o.request.tool_name ?? "?", input: o.request.input ?? {}, agent: o.request.agent_id, source: o.request.decision_reason_rule_source };
+          const { tool_name: _t, input: _i, ...why } = o.request as Record<string, unknown>;
+          const a: Asked = { tool: o.request.tool_name ?? "?", input: o.request.input ?? {}, agent: o.request.agent_id, source: o.request.decision_reason_rule_source, why };
           asked.push(a);
           const how = answer(a);
           const response = how === "allow" ? { behavior: "allow", updatedInput: a.input } : { behavior: "deny", message: "Refused by the person." };

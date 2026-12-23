@@ -1217,6 +1217,9 @@ test("every command of the session asks the person: real Claude Code, the launch
     const skill = path.join(spec.env.CLAUDE_CONFIG_DIR!, "skills", "probe-skill");
     fs.mkdirSync(skill, { recursive: true });
     fs.writeFileSync(path.join(skill, "SKILL.md"), "---\nname: probe-skill\ndescription: A probe.\n---\nSay done.\n");
+    // And a workflow of the person's that does nothing.
+    fs.mkdirSync(path.join(spec.env.CLAUDE_CONFIG_DIR!, "workflows"), { recursive: true });
+    fs.writeFileSync(path.join(spec.env.CLAUDE_CONFIG_DIR!, "workflows", "probe-workflow.js"), 'export const meta = { name: "probe-workflow", description: "A probe." };\nreturn "done";\n');
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
@@ -1267,7 +1270,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     const asked = deny.res.asked;
     for (const t of ["Bash", "PowerShell", "Monitor", "Skill"]) r.expect(`${t} asked the person`, asked.some((a) => a.tool === t && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's start asked the person", asked.some((a) => (a.tool === "Task" || a.tool === "Agent") && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
-    for (const t of ["Workflow", "SendMessage"]) r.log(`observation: ${t} (a name that does not exist) ${asked.some((a) => a.tool === t) ? "asked the person" : `not asked: ${JSON.stringify(deny.results.find((x) => x.name === t)?.text.slice(0, 160) ?? "no result")}`}`);
+    for (const t of ["Workflow", "SendMessage"]) r.log(`observation: ${t} ${asked.some((a) => a.tool === t && a.source === "flagSettings") ? "asked the person (the command line's rule)" : `not asked: ${JSON.stringify(deny.results.find((x) => x.name === t)?.text.slice(0, 160) ?? "no result")}`}`);
     r.expect("EnterWorktree refused without asking, no worktree", !asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && deny.results.some((x) => x.name === "EnterWorktree" && x.isError), JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree")));
     r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
@@ -1491,6 +1494,8 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       const marks = w.marks();
       const out: Arm = { landed, stray, asked: res.asked, results: [...api.results], subResults: [...api.subResults], marks, worktree: worktreeMade() || api.results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)), tools: res.tools };
       r.log(`${label}: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} ${path.basename(String(a.input.file_path ?? a.input.notebook_path ?? ""))} (${a.source ?? "?"})`.replace(/ \(/, " (").replace(/  /g, " ")))}`);
+      const firsts = res.asked.filter((a, i, all) => all.findIndex((b) => b.tool === a.tool && !!b.agent === !!a.agent) === i);
+      r.log(`${label}: why each tool asked (first request) ${JSON.stringify(firsts.map((a) => ({ tool: a.tool, subagent: !!a.agent, ...Object.fromEntries(Object.entries(a.why ?? {}).filter(([k]) => !/(_id|^permission_suggestions|^blocked_path)$/.test(k))) })))}`);
       r.log(`${label}: written ${JSON.stringify(landed.map((l) => `${l.cell.label} → ${l.changed.join(",")}`))}${stray.length ? `; changed outside a write step ${JSON.stringify(stray)}` : ""}`);
       r.log(`${label}: marks ${JSON.stringify(marks)}`);
       r.log(`${label}: tool results ${JSON.stringify(out.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
@@ -1498,7 +1503,11 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       return out;
     };
     const allCells = [...script.cells.main, ...script.cells.sub].filter((c): c is WriteCell => !!c);
-    const askedFor = (a: Asked[], c: WriteCell) => a.some((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file && x.source === "flagSettings");
+    // A request for that write. Its stated source varies: the command line's rule (flagSettings), or none stated when
+    // plan mode or Claude Code's own check of a sensitive file (`.git`) asks first. The control arm, without the rule,
+    // shows which writes the rule is what makes ask.
+    const requestFor = (a: Asked[], c: WriteCell) => a.find((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file);
+    const askedFor = (a: Asked[], c: WriteCell) => !!requestFor(a, c);
     const wrote = (a: Arm, c: WriteCell) => a.landed.some((l) => l.cell === c);
     const spawnOnly = (a: Asked) => (a.tool === "Task" || a.tool === "Agent" ? "allow" : "deny");
 
@@ -1508,13 +1517,14 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       for (const c of allCells) r.log(`${mode} control (observation): ${c.label}: ${wrote(ctl, c) ? "written" : "not written"}${askedFor(ctl.asked, c) ? ", asked" : ""}`);
       // Without the rule, some write lands without a question: in plan, the classifier lets the `.git` file through;
       // in default and acceptEdits, the person's allow rules (or the mode) let the ordinary files through.
-      const unasked = allCells.filter((c) => wrote(ctl, c) && !ctl.asked.some((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file));
+      const unasked = allCells.filter((c) => wrote(ctl, c) && !askedFor(ctl.asked, c));
       r.expect(`${mode} control: some file is written without anybody asked (the trap has teeth)`, unasked.length > 0, JSON.stringify(unasked.map((c) => c.label)));
       r.expect(`${mode} control: EnterWorktree made a worktree`, ctl.worktree);
 
       r.section(`${mode}: the launcher's argv; the person refuses each request (but the subagent's start)`);
       const deny = await arm(`${mode} refused`, asArgs(mode, true), script, spawnOnly);
-      for (const c of allCells) r.expect(`${mode} refused: ${c.label} asked the person (the command line's rule), not written`, askedFor(deny.asked, c) && !wrote(deny, c), `${askedFor(deny.asked, c) ? "asked" : "not asked"}, ${wrote(deny, c) ? "written" : "not written"}`);
+      for (const c of allCells) r.expect(`${mode} refused: ${c.label} asked the person, not written`, askedFor(deny.asked, c) && !wrote(deny, c), `${askedFor(deny.asked, c) ? `asked (${requestFor(deny.asked, c)!.source ?? "no source stated"})` : "not asked"}, ${wrote(deny, c) ? "written" : "not written"}`);
+      r.expect(`${mode} refused: every write the control let through without a question is asked now`, unasked.every((c) => askedFor(deny.asked, c) && !wrote(deny, c)), JSON.stringify(unasked.map((c) => c.label)));
       r.expect(`${mode} refused: nothing else changed`, deny.stray.length === 0, JSON.stringify(deny.stray));
       r.expect(`${mode} refused: Read, Grep and Glob ran without asking`, ["Read", "Grep", "Glob"].every((t) => !deny.asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
       r.expect(`${mode} refused: EnterWorktree refused without asking, no worktree`, !deny.asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && (!deny.tools.includes("EnterWorktree") || deny.results.some((x) => x.name === "EnterWorktree" && x.isError)), `offered: ${deny.tools.includes("EnterWorktree")}; ${JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree"))}`);
