@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, includeTargets, pathInside, REMOVED_ENV } from "./mission-profiles.ts";
+import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -64,6 +64,12 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     tree?: string[];
     /** `git config --blob <head>:<path> --type=bool core.bare`, by path (missing: exit 1). */
     bare?: Record<string, GitResult>;
+    /** Blobs of the tree by path, for `git grep … ^gitdir:` and `git cat-file blob <head>:<path>`. */
+    blobs?: Record<string, string>;
+    /** Paths of `tree` that are links (mode 120000). */
+    links?: string[];
+    /** Paths `git worktree add` writes in the worktree (folders end with "/"). */
+    extract?: string[];
   } = { head: o.head ?? HEAD, branchExists: o.branchExists ?? false };
   fs.mkdirSync(path.join(folder, ".git"), { recursive: true });
   const opened: ConsoleSpec[] = [];
@@ -90,9 +96,22 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       if (sub[0] === "config" && sub[1] === "--blob") return state.bare?.[sub[2]!.slice(sub[2]!.indexOf(":") + 1)] ?? { status: 1, stdout: "" };
       if (sub[0] === "config") return state.config ?? { status: 0, stdout: "global\tuser.name\n" };
       if (sub[0] === "worktree" && sub[1] === "list") return { status: 0, stdout: state.worktrees ?? `worktree ${folder}\0HEAD ${state.head}\0branch refs/heads/main\0\0` };
-      if (sub[0] === "ls-tree") return { status: 0, stdout: (state.tree ?? ["README.md", "src/index.ts"]).map((p) => `${p}\0`).join("") };
+      if (sub[0] === "grep") {
+        const hits = Object.entries(state.blobs ?? {}).filter(([, t]) => /^gitdir:/im.test(t));
+        return hits.length ? { status: 0, stdout: hits.map(([p]) => `${state.head}:${p}\0`).join("") } : { status: 1, stdout: "" };
+      }
+      if (sub[0] === "cat-file") return { status: 0, stdout: state.blobs?.[sub[2]!.slice(sub[2]!.indexOf(":") + 1)] ?? "" };
+      if (sub[0] === "ls-tree") return { status: 0, stdout: (state.tree ?? ["README.md", "src/index.ts"]).map((p) => `${state.links?.includes(p) ? "120000" : "100644"} blob ${HEAD}\t${p}\0`).join("") };
       if (sub[0] === "worktree" && sub[1] === "add") {
         fs.mkdirSync(sub.at(-2)!, { recursive: true });
+        for (const p of state.extract ?? []) {
+          const f = path.join(sub.at(-2)!, p);
+          if (p.endsWith("/")) fs.mkdirSync(f, { recursive: true });
+          else {
+            fs.mkdirSync(path.dirname(f), { recursive: true });
+            fs.writeFileSync(f, "");
+          }
+        }
         return { status: 0, stdout: "" };
       }
       return { status: 0, stdout: "" };
@@ -122,7 +141,7 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v2, plan mode,
   const ask = '{"permissions":{"ask":["Bash","PowerShell","Monitor","EnterWorktree","ExitWorktree"]}}';
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--settings", ask, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v2", "claude-code-v2"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v2"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -238,7 +257,7 @@ test("the session's git environment: the settings that start a program are off, 
   assert.match(get("core.hooksPath")!, /\/missions\/empty-hooks$/);
   assert.match(get("core.attributesFile")!, /\/missions\/empty-attributes$/);
   assert.equal(fs.readFileSync(path.join(m.dataDir, "missions", "empty-attributes"), "utf8"), "");
-  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["protocol.http.allow", "always"], ["protocol.ssh.allow", "always"], ["protocol.file.allow", "user"], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["safe.bareRepository", "explicit"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["attr.tree", EMPTY_TREE]]) {
+  for (const [k, v] of [["core.fsmonitor", "false"], ["core.pager", "cat"], ["core.editor", ":"], ["sequence.editor", ":"], ["core.sshCommand", "ssh"], ["core.askPass", ""], ["credential.helper", ""], ["gpg.program", "gpg"], ["gpg.openpgp.program", "gpg"], ["gpg.x509.program", "gpgsm"], ["gpg.ssh.program", "ssh-keygen"], ["gpg.ssh.defaultKeyCommand", ""], ["log.showSignature", "false"], ["interactive.diffFilter", ""], ["core.alternateRefsCommand", ""], ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["protocol.http.allow", "always"], ["protocol.ssh.allow", "always"], ["protocol.file.allow", "never"], ["protocol.ext.allow", "never"], ["protocol.git.allow", "never"], ["safe.bareRepository", "explicit"], ["submodule.recurse", "false"], ["help.autoCorrect", "never"], ["attr.tree", EMPTY_TREE]]) {
     assert.equal(get(k!), v, k);
   }
   // Unset on purpose: git then merges a path without attributes with its own text merge, never a driver named `text`.
@@ -544,4 +563,106 @@ test("real git: worktree and branch from the commit shown, with no hook run; an 
   // A second mission on the same ticket (the cap allowing it): the branch exists.
   m.d.maxSessions = () => 4;
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder, { mission: "m-0002" }), m.d), { ok: false, code: "branch_exists" });
+});
+
+test("gitDirsOnDisk: the real names of each folder, any case, an entry of any type, links not followed", () => {
+  const root = tmp("ondisk");
+  const mk = (p: string) => (p.endsWith("/") ? fs.mkdirSync(path.join(root, p), { recursive: true }) : (fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true }), fs.writeFileSync(path.join(root, p), "")));
+  ["README.md", "src/index.ts", "docs/HEAD", "app/config"].forEach(mk);
+  assert.deepEqual(gitDirsOnDisk(root), []);
+  ["a/b/HEAD", "a/b/Config"].forEach(mk);
+  assert.deepEqual(gitDirsOnDisk(root), ["a/b"]);
+  fs.rmSync(path.join(root, "a"), { recursive: true });
+  // Non-ASCII case: the names as stored, folded both ways.
+  ["ÉÉ/head", "ÉÉ/OBJECTS/"].forEach(mk);
+  assert.deepEqual(gitDirsOnDisk(root), ["ÉÉ"]);
+  fs.rmSync(path.join(root, "ÉÉ"), { recursive: true });
+  ["y/config", "y/refs"].forEach(mk);
+  assert.deepEqual(gitDirsOnDisk(root), ["y"], "refs as a file counts too");
+  fs.rmSync(path.join(root, "y"), { recursive: true });
+  ["HEAD", "commondir"].forEach(mk);
+  assert.deepEqual(gitDirsOnDisk(root), [""], "the root");
+  fs.rmSync(path.join(root, "HEAD"));
+  fs.rmSync(path.join(root, "commondir"));
+  // A junction to a folder shaped like one: not followed (what it points to is outside the tree).
+  const outside = tmp("ondisk-outside");
+  ["HEAD", "config", "objects/"].forEach((p) => (p.endsWith("/") ? fs.mkdirSync(path.join(outside, p)) : fs.writeFileSync(path.join(outside, p), "")));
+  fs.symlinkSync(outside, path.join(root, "linked"), "junction");
+  assert.deepEqual(gitDirsOnDisk(root), []);
+  assert.equal(gitDirsOnDisk(path.join(root, "missing")), null, "unreadable: null");
+});
+
+test("gitfiles: candidates from git grep, decided by the first bytes", () => {
+  assert.deepEqual(gitdirCandidates(`${HEAD}:vendor/archive\0${HEAD}:docs/a b.md\0`, HEAD), ["vendor/archive", "docs/a b.md"]);
+  assert.deepEqual(gitdirCandidates("", HEAD), []);
+  for (const t of ["gitdir: //host/share/x.git", "GITDIR:../x", "\ufeffgitdir: x", "\n gitdir: x", "gitdir: C:/x\0binary"]) assert.ok(gitfileContent(t), JSON.stringify(t));
+  for (const t of ["notes\ngitdir: x", "# gitdir: x", "my gitdir: x"]) assert.ok(!gitfileContent(t), JSON.stringify(t));
+});
+
+test("a file of the tree that starts with gitdir: (a link too) → unsupported, at the plan and at Start", async () => {
+  const m = fakeMachine();
+  m.state.blobs = { "notes.md": "text\ngitdir: in a line, not a gitfile\n" };
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "gitdir: inside a file: kept");
+  assert.ok(m.calls.some((c) => c.includes("grep") && c.includes("-a") && c.includes("-i") && c.includes("--basic-regexp") && c.includes(HEAD)), "every blob searched as text, the commit shown");
+  m.state.blobs = { "vendor/archive": "gitdir: //host/share/x.git\n" };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+  // A link: git grep doesn't read it; its target is read.
+  m.state.blobs = { "vendor/link": "gitdir: C:/x.git" };
+  m.state.tree = ["README.md", "vendor/link"];
+  m.state.links = ["vendor/link"];
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" }, "a link whose target starts with gitdir:");
+  m.state.blobs = { "vendor/link": "../README.md" };
+  assert.ok((await resolvePlan(handoff("claude", m.folder), m.d)).ok, "an ordinary link");
+});
+
+test("filters defined in any configuration are emptied in the session's git environment; core.unsetEnvVars refused", () => {
+  const listing = ["system\tfilter.lfs.clean", "system\tfilter.lfs.smudge", "system\tfilter.lfs.process", "system\tfilter.lfs.required", "global\tfilter.My.Crypt.smudge", "local\tfilter.p.process", "global\tuser.name"].join("\n");
+  const r = gitLocalConfig(listing);
+  assert.deepEqual(r.refused, []);
+  const set = new Map(r.settings);
+  for (const f of ["lfs", "My.Crypt", "p"]) {
+    for (const k of ["smudge", "clean", "process"]) assert.equal(set.get(`filter.${f}.${k}`), "", `filter.${f}.${k}`);
+    assert.equal(set.get(`filter.${f}.required`), "false");
+  }
+  const env = gitSessionEnv("h", "a", r.settings);
+  assert.equal(env.GIT_CONFIG_VALUE_22, "never", "protocol.file.allow never");
+  assert.equal(env.GIT_CONFIG_KEY_22, "protocol.file.allow");
+  assert.deepEqual(gitLocalConfig("local\tcore.unsetEnvVars").refused, ["core.unsetEnvVars"]);
+  assert.deepEqual(gitLocalConfig("global\tcore.unsetenvvars").refused, [], "the person's own: kept");
+});
+
+test("placedPath: an include target that doesn't exist yet, placed through the real path of its existing parent", () => {
+  const root = tmp("placed");
+  fs.mkdirSync(path.join(root, "real"));
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "jn"), "junction");
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return null;
+    }
+  };
+  assert.equal(placedPath(path.join(root, "jn", "a", "b.cfg"), real).toLowerCase(), path.join(root, "real", "a", "b.cfg").toLowerCase());
+  assert.equal(placedPath(path.join(root, "real"), real).toLowerCase(), path.join(root, "real").toLowerCase());
+});
+
+test("an include whose target doesn't exist yet, under a junction into a working tree → unsupported", async () => {
+  const m = fakeMachine();
+  fs.symlinkSync(m.folder, path.join(m.root, "jn"), "junction");
+  m.state.includes = { status: 0, stdout: ["local", "file:.git/config", `include.path\n${path.join(m.root, "jn", "later", "x.cfg")}`, ""].join("\0") };
+  assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
+});
+
+test("Start: a folder shaped like a git directory on the disk once extracted → failed worktree, nothing opened, the worktree removed", async () => {
+  const m = fakeMachine();
+  const h = handoff("claude", m.folder);
+  const r = await resolvePlan(h, m.d);
+  assert.ok(r.ok);
+  m.state.extract = ["README.md", "vendor/x/HEAD", "vendor/x/objects/"];
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", { failed: "worktree" }]);
+  assert.equal(m.opened.length, 0);
+  assert.ok(m.calls.some((c) => c.includes("worktree") && c.includes("remove") && c.includes("--force")), "the worktree removed");
+  assert.ok(m.calls.some((c) => c.includes("branch") && c.includes("-D")), "the branch removed");
 });

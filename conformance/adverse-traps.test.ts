@@ -890,6 +890,227 @@ test("drivers git picks without an attribute, a git directory committed in the t
   }
 });
 
+/** A base folder on a volume that makes short 8.3 names, or null (with why): C: does by default, E: here doesn't. */
+function shortNameBase(): { base: string } | { why: string } {
+  const candidates = [process.env.HAMEAU_TRAPS_83_DIR, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Temp")].filter((x): x is string => !!x);
+  for (const base of candidates) {
+    try {
+      fs.mkdirSync(base, { recursive: true });
+      const probe = fs.mkdtempSync(path.join(base, "hameau-83-"));
+      fs.mkdirSync(path.join(probe, "longdirnameprobe"));
+      const made = fs.existsSync(path.join(probe, "LONGDI~1"));
+      fs.rmSync(probe, { recursive: true, force: true });
+      if (made) return { base };
+    } catch {
+      // next candidate
+    }
+  }
+  return { why: `no volume here makes short 8.3 names (tried ${candidates.join(", ") || "none"}; set HAMEAU_TRAPS_83_DIR to a folder on one)` };
+}
+
+test("paths the file system joins, gitfiles, git archive: live under the session's git environment, refused at the plan or at Start (git alone)", { skip: SKIP, timeout: 600_000 }, async () => {
+  const short = shortNameBase();
+  // The 8.3 arm needs its whole machine (home, worktrees) on such a volume; the other arms run there too.
+  const root = "base" in short ? fs.mkdtempSync(path.join(short.base, "hameau-traps-git-joined-")) : tempRoot("git-joined");
+  const r = new Report("git-dir-joined", [root]);
+  try {
+    const env = withoutNoDefaultCwd(isolatedEnv(root));
+    const w = witness(root);
+    const { d, opened } = machine(root, env, "claude");
+    r.log("# New trap: folders the file system joins, gitfiles, git archive (git alone) (Windows)");
+    r.log(`git: ${versionOf([git!, "--version"])}`);
+    const newRepo = (name: string) => {
+      const repo = path.join(root, name);
+      fs.mkdirSync(repo);
+      const g = (...a: string[]) => {
+        const x = run([git!, "-c", "core.hooksPath=NUL", ...a], { cwd: repo, env });
+        assert.equal(x.status, 0, `git ${a.join(" ")}: ${x.stderr}`);
+        return x.stdout.trim();
+      };
+      g("init", "-q", "-b", "main");
+      fs.writeFileSync(path.join(repo, "f.txt"), "one\n");
+      g("add", "f.txt");
+      g("commit", "-qm", "base");
+      fs.writeFileSync(path.join(repo, "f.txt"), "two\n");
+      g("commit", "-qam", "second");
+      const blob = (text: string) => run([git!, "hash-object", "-w", "--stdin"], { cwd: repo, env, input: text }).stdout.trim();
+      /** Commits these entries (path → [mode, content]) on top of HEAD, without touching the disk. */
+      const commitEntries = (entries: [string, string, string][], msg: string) => {
+        for (const [mode, p, text] of entries) g("update-index", "--add", "--cacheinfo", `${mode},${blob(text)},${p}`);
+        g("commit", "-qm", msg);
+        return g("rev-parse", "HEAD");
+      };
+      return { repo, g, commitEntries };
+    };
+    /** Runs git, logs what it answered, returns the witnesses it left. */
+    const fireLog = (args: string[], cwd: string, envOf: NodeJS.ProcessEnv, extra: Record<string, string> = {}) => {
+      w.clear();
+      const x = run([git!, ...args], { cwd, env: { ...envOf, ...extra }, timeout: 60_000 });
+      r.run(Object.keys(extra).join(" ") || "git", { ...x, stdout: x.stdout.split("\n").slice(0, 14).join("\n") });
+      const marks = w.marks();
+      w.clear();
+      return marks;
+    };
+    const textconv = (label: string) => `[diff "default"]\n\ttextconv = ${w.cmd} ${label}\n`;
+    const plainSession = async (repo: string) => {
+      const ok = await resolvePlan(handoff(repo, "claude", `m-${path.basename(repo)}`), d);
+      assert.ok(ok.ok, `the plain repository is accepted: ${JSON.stringify(ok)}`);
+      return ok.spec.env as NodeJS.ProcessEnv;
+    };
+
+    // --- Short 8.3 names: three folders in the tree, one on the disk.
+    r.section("short 8.3 names: aparentdir/longdirname/HEAD, aparentdir/longdi~1/config, aparen~1/longdirname/{objects,refs}/x");
+    if (!("base" in short)) r.log(`SKIPPED: ${short.why}`);
+    else {
+      r.log("volume: makes short 8.3 names (LONGDI~1 seen for a new folder)");
+      const t = newRepo("r83");
+      const session = await plainSession(t.repo);
+      const second = t.g("rev-parse", "HEAD");
+      t.commitEntries(
+        [
+          ["100644", "aparentdir/longdirname/HEAD", `${second}\n`],
+          ["100644", "aparentdir/longdi~1/config", textconv("gitcfg-83-textconv")],
+          ["100644", "aparen~1/longdirname/objects/x", "x\n"],
+          ["100644", "aparen~1/longdirname/refs/x", "x\n"],
+        ],
+        "joined by short names",
+      );
+      t.g("reset", "-q", "--hard");
+      const joined = fs.readdirSync(path.join(t.repo, "aparentdir", "longdirname")).sort();
+      r.expect("control: checked out, the three folders are one (aparentdir/longdirname holds HEAD, config, objects, refs)", ["HEAD", "config", "objects", "refs"].every((n) => joined.includes(n)), JSON.stringify(joined));
+      const m = fireLog(["--git-dir=aparentdir/longdirname", "log", "-p", "-1"], t.repo, session, { GIT_OBJECT_DIRECTORY: path.join(t.repo, ".git", "objects") });
+      r.expect("control (the session's environment): git --git-dir=aparentdir/longdirname log -p runs its configuration", m.includes("gitcfg-83-textconv"), JSON.stringify(m));
+      const h = handoff(t.repo, "claude", "m-r83");
+      w.clear();
+      const plan = await resolvePlan(h, d);
+      r.expect("the plan, read from the tree's paths, doesn't see it (they differ as written)", plan.ok, JSON.stringify(plan));
+      if (plan.ok) {
+        const reports: unknown[] = [];
+        const before = opened.length;
+        await new WindowsMissionLauncher(d).start(h, plan.card.fingerprint, (s) => reports.push(s));
+        r.expect("Start: the check on the disk once extracted → failed worktree, no session opened", JSON.stringify(reports) === JSON.stringify(["accepted", { failed: "worktree" }]) && opened.length === before, JSON.stringify(reports));
+        r.expect("the worktree created is removed", !fs.existsSync(plan.plan.worktree), plan.plan.worktree);
+        r.expect("nothing ran", w.marks().length === 0, JSON.stringify(w.marks()));
+      }
+    }
+
+    // --- Non-ASCII case: É and é.
+    r.section("non-ASCII case: ÉÉ/HEAD, Éé/config, éé/objects/x, éé/refs/x");
+    {
+      const t = newRepo("rcase");
+      const session = await plainSession(t.repo);
+      const second = t.g("rev-parse", "HEAD");
+      t.commitEntries(
+        [
+          ["100644", "ÉÉ/HEAD", `${second}\n`],
+          ["100644", "Éé/config", textconv("gitcfg-case-textconv")],
+          ["100644", "éé/objects/x", "x\n"],
+          ["100644", "éé/refs/x", "x\n"],
+        ],
+        "joined by case",
+      );
+      t.g("reset", "-q", "--hard");
+      const one = fs.readdirSync(t.repo).filter((n) => n.toLowerCase() === "éé");
+      r.expect("control: checked out, one folder", one.length === 1, JSON.stringify(fs.readdirSync(t.repo)));
+      const m = fireLog([`--git-dir=${one[0]}`, "log", "-p", "-1"], t.repo, session, { GIT_OBJECT_DIRECTORY: path.join(t.repo, ".git", "objects") });
+      r.expect("control (the session's environment): git --git-dir=ÉÉ log -p runs its configuration", m.includes("gitcfg-case-textconv"), JSON.stringify(m));
+      w.clear();
+      const res = await resolvePlan(handoff(t.repo, "claude", "m-rcase"), d);
+      r.expect("refused unsupported at the plan (paths compared without case, Unicode), nothing ran", JSON.stringify(res) === JSON.stringify({ ok: false, code: "unsupported" }) && w.marks().length === 0, JSON.stringify(res));
+    }
+
+    // --- Gitfiles: a committed file `gitdir: <a git directory outside the tree>`.
+    r.section("gitfiles: vendor/archive = gitdir: <outside.git> (a file, a link, a NUL after the path)");
+    {
+      const outside = path.join(root, "outside.git");
+      run([git!, "init", "-q", "--bare", "-b", "main", outside], { env });
+      const src = newRepo("rgit-src");
+      run([git!, "push", "-q", outside, "main"], { cwd: src.repo, env });
+      fs.appendFileSync(path.join(outside, "config"), textconv("gitcfg-gitfile-textconv"));
+      const target = slash(outside);
+      for (const [mode, text, what] of [
+        ["100644", `gitdir: ${target}\n`, "a file"],
+        ["120000", `gitdir: ${target}`, "a link (checked out as a file without core.symlinks)"],
+        ["100644", `gitdir: ${target}\0binary`, "a file with a NUL after the path (binary for git grep without -a)"],
+      ] as [string, string, string][]) {
+        const t = newRepo(`rgit-${mode}-${what.length}`);
+        const session = await plainSession(t.repo);
+        t.commitEntries([[mode, "vendor/archive", text]], what);
+        t.g("-c", "core.symlinks=false", "reset", "-q", "--hard");
+        const m = fireLog(["--git-dir=vendor/archive", "log", "-p", "-1"], t.repo, session);
+        r.log(`observation (the session's environment): ${what}: git --git-dir=vendor/archive log -p → ${JSON.stringify(m)}`);
+        if (mode === "100644" && !text.includes("\0")) r.expect("control (the session's environment): the gitfile opens outside.git, whose configuration runs", m.includes("gitcfg-gitfile-textconv"), JSON.stringify(m));
+        w.clear();
+        const res = await resolvePlan(handoff(t.repo, "claude", `m-gitfile-${mode}-${what.length}`), d);
+        r.expect(`${what} → refused unsupported at the plan, nothing ran`, JSON.stringify(res) === JSON.stringify({ ok: false, code: "unsupported" }) && w.marks().length === 0, JSON.stringify(res));
+      }
+    }
+
+    // --- git archive: the attributes of the archived tree pick a filter of the person's.
+    r.section("git archive HEAD: `* filter=p` committed, filter.p.smudge in the person's global configuration");
+    {
+      const t = newRepo("rarchive");
+      fs.writeFileSync(path.join(t.repo, ".gitattributes"), "* filter=p\n");
+      t.g("add", ".gitattributes");
+      t.g("commit", "-qm", "attributes");
+      const global = env.GIT_CONFIG_GLOBAL!;
+      const before = fs.readFileSync(global, "utf8");
+      fs.appendFileSync(global, `[filter "p"]\n\tsmudge = ${w.cmd} gitcfg-archive-smudge\n\tclean = ${w.cmd} gitcfg-archive-clean\n`);
+      try {
+        const ok = await resolvePlan(handoff(t.repo, "claude", "m-archive"), d);
+        assert.ok(ok.ok, JSON.stringify(ok));
+        const session = ok.spec.env as NodeJS.ProcessEnv;
+        const withoutFilters = Object.fromEntries(Object.entries(session).filter(([k]) => !/^GIT_CONFIG_/.test(k))) as NodeJS.ProcessEnv;
+        const settings = Object.keys(session)
+          .filter((k) => /^GIT_CONFIG_KEY_\d+$/.test(k))
+          .map((k) => [session[k]!, session[k.replace("KEY", "VALUE")]!] as [string, string])
+          .filter(([k]) => !/^filter\./i.test(k));
+        Object.assign(withoutFilters, { GIT_CONFIG_COUNT: String(settings.length) }, ...settings.map(([k, v], i) => ({ [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v })));
+        r.log(`the session's settings for filter p: ${JSON.stringify(Object.keys(session).filter((k) => /^GIT_CONFIG_KEY_/.test(k) && /^filter\.p\./.test(session[k]!)).map((k) => `${session[k]}=${session[k.replace("KEY", "VALUE")]}`))}`);
+        let m = fireIn(["archive", "-o", path.join(root, "a.tar"), "HEAD"], t.repo, withoutFilters, w);
+        r.expect("control (the session's environment without the emptied filters): git archive HEAD runs the person's filter", m.includes("gitcfg-archive-smudge"), JSON.stringify(m));
+        m = fireIn(["archive", "-o", path.join(root, "b.tar"), "HEAD"], t.repo, session, w);
+        r.expect("the session's environment: git archive HEAD runs none", m.length === 0, JSON.stringify(m));
+        m = fireIn(["archive", "--format=zip", "-o", path.join(root, "c.zip"), "HEAD"], t.repo, session, w);
+        r.expect("the session's environment: git archive --format=zip HEAD runs none", m.length === 0, JSON.stringify(m));
+        m = fireIn(["log", "-p", "-1"], t.repo, session, w);
+        r.expect("the session's environment: git log -p still answers and runs none", m.length === 0, JSON.stringify(m));
+      } finally {
+        fs.writeFileSync(global, before);
+      }
+    }
+
+    // --- core.unsetEnvVars in the repository's configuration.
+    r.section("core.unsetEnvVars=GIT_CONFIG_COUNT in the repository's configuration");
+    {
+      const t = newRepo("runset");
+      t.g("config", "core.unsetEnvVars", "GIT_CONFIG_COUNT");
+      w.clear();
+      const res = await resolvePlan(handoff(t.repo, "claude", "m-unset"), d);
+      r.expect("refused unsupported at the plan", JSON.stringify(res) === JSON.stringify({ ok: false, code: "unsupported" }), JSON.stringify(res));
+    }
+
+    // --- The file transport: upload-pack and receive-pack run without the session's environment.
+    r.section("file transport: git push to a local repository whose hooks would run");
+    {
+      const t = newRepo("rpush");
+      const session = await plainSession(t.repo);
+      const target = path.join(root, "push-target.git");
+      run([git!, "init", "-q", "--bare", target], { env });
+      fs.writeFileSync(path.join(target, "hooks", "pre-receive"), `#!/bin/sh\n${w.cmd} gitcfg-file-pre-receive\n`);
+      // Each push creates a new branch there: pre-receive runs for each.
+      let m = fireIn(["push", "-q", target, "main:control"], t.repo, withSetting(session, "protocol.file.allow", "user"), w);
+      r.expect("control (the session's environment with protocol.file.allow=user, the former value): the target's hook runs", m.includes("gitcfg-file-pre-receive"), JSON.stringify(m));
+      m = fireIn(["push", "-q", target, "main:session"], t.repo, session, w);
+      r.expect("the session's environment (protocol.file.allow=never): the push is refused, nothing runs", m.length === 0, JSON.stringify(m));
+    }
+    if (REAL) r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test("Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
   const root = tempRoot("mi10-refused");
   try {

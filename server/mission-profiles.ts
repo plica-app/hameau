@@ -45,7 +45,7 @@ export const GIT_NEUTRAL_ENV: Readonly<Record<string, string>> = {
  * repository's configuration names, without keeping git from reading (status, diff, log, show, blame, grep).
  * The inventory, setting by setting: docs/spec/missions-launch-matrix.md §5. Proved by conformance/adverse-traps.test.ts.
  */
-export const GIT_SESSION_PROFILE = "git-session-v2";
+export const GIT_SESSION_PROFILE = "git-session-v3";
 
 /**
  * Settings given on git's command scope (GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n): they win over
@@ -62,9 +62,12 @@ export const GIT_SESSION_PROFILE = "git-session-v2";
  * - core.sshCommand, the gpg programs: git's defaults (the person's own programs on PATH, never the repository's);
  *   log.showSignature off; gpg.ssh.defaultKeyCommand, core.askPass, interactive.diffFilter, core.alternateRefsCommand:
  *   none; credential.helper empty resets the list (credential.<url>.helper too);
- * - transports: http, https and ssh, and file when the person asks for it (git's own default, `user`); protocol.allow
- *   never, so no remote helper named by a URL `<x>::` or remote.<name>.vcs runs; protocol.ext.allow and
- *   protocol.git.allow (core.gitProxy runs only for git://) never;
+ * - transports: http, https and ssh; protocol.allow never, so no remote helper named by a URL `<x>::` or
+ *   remote.<name>.vcs runs; protocol.ext.allow and protocol.git.allow (core.gitProxy runs only for git://) never;
+ *   protocol.file.allow never too: a local transport starts upload-pack or receive-pack without this environment,
+ *   so the other repository's own configuration and hooks would apply (git-session-v3);
+ * - filters: every filter.<name> that any configuration defines (the person's too, git-lfs's) is emptied on this scope
+ *   (gitLocalConfig): `git archive` reads the attributes of the tree it archives whatever attr.tree says;
  *   submodule.recurse off; help.autoCorrect never (it would run a guessed command);
  * - safe.bareRepository=explicit: a bare repository committed in the tree is not discovered from inside it. Named
  *   explicitly (`--git-dir`, GIT_DIR), it would still be opened with its own configuration, which this environment
@@ -94,7 +97,7 @@ export function gitSessionSettings(emptyHooksDir: string, emptyAttributesFile: s
     ["protocol.http.allow", "always"],
     ["protocol.https.allow", "always"],
     ["protocol.ssh.allow", "always"],
-    ["protocol.file.allow", "user"],
+    ["protocol.file.allow", "never"],
     ["protocol.ext.allow", "never"],
     ["protocol.git.allow", "never"],
     ["safe.bareRepository", "explicit"],
@@ -145,6 +148,9 @@ const GIT_REFUSED_LOCAL: readonly RegExp[] = [
   /^protocol\..+\.allow$/,
   // `git submodule update` runs `!<command>`: honoured from .git/config only.
   /^submodule\..+\.update$/,
+  // Git for Windows: names variables removed from the environment of the programs git starts, GIT_CONFIG_COUNT among
+  // them, so a git started by git would no longer see this environment.
+  /^core\.unsetenvvars$/,
 ];
 
 /**
@@ -157,7 +163,8 @@ function localOverride(key: string): string | null {
 
 /**
  * Reads `git config --list --show-scope --name-only --includes` (one `scope<TAB>key` per line): the repository's own
- * keys (local, worktree). Returns the keys that refuse the repository, and the settings to add for the others.
+ * keys (local, worktree). Returns the keys that refuse the repository, and the settings to add for the others. Also,
+ * whatever the scope: every filter defined, emptied (its smudge, clean and process commands, and required off).
  */
 export function gitLocalConfig(listing: string): { refused: string[]; settings: [string, string][] } {
   const refused: string[] = [];
@@ -167,6 +174,9 @@ export function gitLocalConfig(listing: string): { refused: string[]; settings: 
     if (tab < 0) continue;
     const scope = line.slice(0, tab);
     const key = line.slice(tab + 1);
+    // filter.<name>.<key>: the name is a subsection, case kept; the last dot ends it.
+    const f = /^filter\.(.+)\.[^.]+$/is.exec(key);
+    if (f) for (const k of ["smudge", "clean", "process"]) settings.set(`filter.${f[1]}.${k}`, ""), settings.set(`filter.${f[1]}.required`, "false");
     if (scope !== "local" && scope !== "worktree") continue;
     const lower = key.toLowerCase();
     if (GIT_REFUSED_LOCAL.some((re) => re.test(lower))) refused.push(key);
@@ -212,11 +222,82 @@ export function gitDirShapes(paths: string[]): { dirs: string[]; configs: string
     for (let i = 0; i < low.length; i++) if (low[i] === "objects" || low[i] === "refs") note(low.slice(0, i).join("/"), low[i]!);
   }
   const dirs: string[] = [];
-  for (const [dir, has] of by) {
-    const store = has.has("objects") || has.has("refs");
-    if ((has.has("head") && (store || has.has("config") || has.has("config.worktree") || has.has("commondir"))) || (has.has("config") && store)) dirs.push(dir);
-  }
+  for (const [dir, has] of by) if (gitDirShaped(has)) dirs.push(dir);
   return { dirs: dirs.sort(), configs };
+}
+
+/** The rule of gitDirShapes, on a folder's names (lower case): HEAD with a part of a git directory, or config with a store. */
+function gitDirShaped(has: Set<string>): boolean {
+  const store = has.has("objects") || has.has("refs");
+  return (has.has("head") && (store || has.has("config") || has.has("config.worktree") || has.has("commondir"))) || (has.has("config") && store);
+}
+
+const GIT_DIR_NAMES = new Set(["head", "config", "config.worktree", "commondir", "objects", "refs"]);
+
+/**
+ * The same rule, on the disk, once the worktree is extracted: each folder's names as the file system stores them
+ * (NTFS joins paths the tree writes differently, a short 8.3 name or another case, into one folder; it is read
+ * here as it is). An entry counts whatever its type. Links and junctions are not followed. Returns the folders
+ * found (relative, "" for the root), or null when a folder can't be read (refused as well).
+ */
+export function gitDirsOnDisk(root: string): string[] | null {
+  const found: string[] = [];
+  const stack = [""];
+  while (stack.length) {
+    const rel = stack.pop()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    const has = new Set<string>();
+    for (const e of entries) {
+      // Both foldings: NTFS compares names through its own upper-case table.
+      const low = e.name.toLowerCase();
+      const up = e.name.toUpperCase().toLowerCase();
+      if (GIT_DIR_NAMES.has(low)) has.add(low);
+      else if (GIT_DIR_NAMES.has(up)) has.add(up);
+      if (e.isDirectory() && !e.isSymbolicLink()) stack.push(rel ? `${rel}/${e.name}` : e.name);
+    }
+    if (gitDirShaped(has)) found.push(rel);
+  }
+  return found.sort();
+}
+
+/**
+ * Reads `git grep -l -z -a -i --basic-regexp -e ^gitdir: <commit> --` (each `<commit>:<path>` NUL-ended): the paths
+ * of the tree that hold a line starting with `gitdir:`, a superset of the ones git would take as a link to a git
+ * directory (a file starting with `gitdir: `, given as --git-dir or GIT_DIR, opens the folder it names, anywhere).
+ * The launcher then reads each one's first bytes (gitfileContent).
+ */
+export function gitdirCandidates(listing: string, commit: string): string[] {
+  return listing
+    .split("\0")
+    .filter((x) => x.startsWith(`${commit}:`))
+    .map((x) => x.slice(commit.length + 1));
+}
+
+/** Whether a blob's content starts like a gitfile (`gitdir:`, any case, after a byte-order mark or blank space). */
+export function gitfileContent(text: string): boolean {
+  return /^\ufeff?\s*gitdir:/i.test(text);
+}
+
+/**
+ * The real path of `p`'s longest part that exists, the rest appended: an include's target that doesn't exist yet
+ * is placed where the file system will put it (a junction or a short name in its parent resolved).
+ */
+export function placedPath(p: string, realpath: (p: string) => string | null): string {
+  const rest: string[] = [];
+  let cur = path.resolve(p);
+  for (;;) {
+    const real = realpath(cur);
+    if (real) return rest.length ? path.join(real, ...rest.reverse()) : real;
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(p);
+    rest.push(path.basename(cur));
+    cur = parent;
+  }
 }
 
 /**

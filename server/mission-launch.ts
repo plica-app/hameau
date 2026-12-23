@@ -33,6 +33,9 @@ import {
   GIT_PROFILE,
   GIT_SESSION_PROFILE,
   gitDirShapes,
+  gitDirsOnDisk,
+  gitdirCandidates,
+  gitfileContent,
   gitLocalConfig,
   gitNeutralArgs,
   gitSessionEnv,
@@ -40,6 +43,7 @@ import {
   infoAttributesActive,
   gitVersionOk,
   pathInside,
+  placedPath,
   missionBranch,
   REMOVED_ENV,
   tomlLiteralOk,
@@ -358,7 +362,8 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   if (trees.status !== 0) return { ok: false, code: "unsupported" };
   const roots = [realFolder, d.worktreesDir, ...trees.stdout.split("\0").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length))];
   for (const target of includeTargets(incl.stdout, folder)) {
-    const forms = [target, d.realpath(target)].filter((p): p is string => !!p);
+    // As written, its real path, and where a target that doesn't exist yet would be placed (a junction, a short name).
+    const forms = [target, d.realpath(target), placedPath(target, d.realpath)].filter((p): p is string => !!p);
     const inTree = forms.some((t) => roots.some((r) => pathInside(t, r, d.platform)) && !pathInside(t, common, d.platform));
     if (inTree) return { ok: false, code: "unsupported" };
   }
@@ -370,14 +375,27 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   if (headOut.status !== 0 || !/^[0-9a-f]{40}$/.test(head)) return { ok: false, code: "head" };
   // A folder of the tree shaped like a git directory: opened by name, git would read its own configuration
   // (mission-profiles.ts, gitDirShapes). Refused, and so is a `config` of the tree whose core.bare is true.
-  const tree = await git(["ls-tree", "-r", "-z", "--name-only", head]);
+  const tree = await git(["ls-tree", "-r", "-z", head]);
   if (tree.status !== 0) return { ok: false, code: "unsupported" };
-  const shapes = gitDirShapes(tree.stdout.split("\0"));
+  const entries = treeEntries(tree.stdout);
+  if (!entries) return { ok: false, code: "unsupported" };
+  const shapes = gitDirShapes(entries.map((e) => e.path));
   if (shapes.dirs.length) return { ok: false, code: "unsupported" };
   for (const c of shapes.configs) {
     const bare = await git(["config", "--blob", `${head}:${c}`, "--type=bool", "core.bare"]);
     if (bare.status === 1) continue;
     if (bare.status !== 0 || bare.stdout.trim() !== "false") return { ok: false, code: "unsupported" };
+  }
+  // A file of the tree (a link too: without core.symlinks it is checked out as a file holding its target) that starts
+  // with `gitdir:`: given as --git-dir or GIT_DIR, git would open the git directory it names, anywhere, with that one's
+  // configuration. Every blob is searched as text (-a), without case; each hit's first bytes decide.
+  const grep = await git(["grep", "-l", "-z", "-a", "-i", "--basic-regexp", "-e", "^gitdir:", head, "--"]);
+  if (grep.status !== 0 && grep.status !== 1) return { ok: false, code: "unsupported" };
+  // git grep doesn't read links: each one's target is read as well.
+  const links = entries.filter((e) => e.mode === "120000").map((e) => e.path);
+  for (const p of [...gitdirCandidates(grep.status === 0 ? grep.stdout : "", head), ...links]) {
+    const blob = await git(["cat-file", "blob", `${head}:${p}`]);
+    if (blob.status !== 0 || gitfileContent(blob.stdout.slice(0, 64))) return { ok: false, code: "unsupported" };
   }
   const info = await git(["log", "-1", "--no-show-signature", "--format=%an%x09%aI%x09%s", head]);
   const [author = "", date = "", ...subject] = info.status === 0 ? info.stdout.replace(/\r?\n$/, "").split("\t") : [];
@@ -502,6 +520,13 @@ export class WindowsMissionLauncher implements MissionLauncher {
       await cleanup();
       return report({ failed: "worktree" });
     }
+    // The tree's check again, on the disk as extracted, in the names the file system stores: a folder shaped like a
+    // git directory there (paths the tree writes apart that NTFS joins: a short 8.3 name, another case) → not launched.
+    const onDisk = gitDirsOnDisk(plan.worktree);
+    if (!onDisk || onDisk.length) {
+      await cleanup();
+      return report({ failed: "worktree" });
+    }
     // Codex compares the real path: the key in the argv must be the worktree's, or the override fails open.
     if (plan.provider === "codex" && !plan.argv.some((a) => a.includes(`'${codexProjectKey(plan.worktree, this.d.platform)}' =`))) {
       await cleanup();
@@ -579,6 +604,18 @@ export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () =>
 function gitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k)) out[k] = v;
+  return out;
+}
+
+/** `git ls-tree -r -z <commit>`: `<mode> <type> <oid>\t<path>` NUL-ended; null when a line isn't that. */
+export function treeEntries(listing: string): { mode: string; path: string }[] | null {
+  const out: { mode: string; path: string }[] = [];
+  for (const line of listing.split("\0")) {
+    if (!line) continue;
+    const m = /^([0-7]{6}) (blob|tree|commit) [0-9a-f]{40,64}\t(.+)$/s.exec(line);
+    if (!m) return null;
+    out.push({ mode: m[1]!, path: m[3]! });
+  }
   return out;
 }
 
