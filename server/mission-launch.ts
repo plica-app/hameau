@@ -521,8 +521,9 @@ export class WindowsMissionLauncher implements MissionLauncher {
       return report({ failed: "worktree" });
     }
     // The tree's check again, on the disk as extracted, in the names the file system stores: a folder shaped like a
-    // git directory there (paths the tree writes apart that NTFS joins: a short 8.3 name, another case) → not launched.
-    const onDisk = gitDirsOnDisk(plan.worktree);
+    // git directory there (paths the tree writes apart that NTFS joins: a short 8.3 name, another case), or a link that
+    // leads out of the worktree → not launched.
+    const onDisk = await gitDirsOnDisk(plan.worktree);
     if (!onDisk || onDisk.length) {
       await cleanup();
       return report({ failed: "worktree" });

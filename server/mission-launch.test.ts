@@ -134,14 +134,18 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v3, plan mode, every command and every file edit asks, the worktree tools refused, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v4, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
-  const ask = '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","Skill","Agent","Task","Workflow","SendMessage"],"deny":["EnterWorktree","ExitWorktree"]}}';
-  assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--settings", ask, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
+  const rules =
+    '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow","ScheduleWakeup"],' +
+    '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","mcp__*"],' +
+    '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true}}';
+  const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow,ScheduleWakeup";
+  assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v3"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v4"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -565,35 +569,60 @@ test("real git: worktree and branch from the commit shown, with no hook run; an 
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder, { mission: "m-0002" }), m.d), { ok: false, code: "branch_exists" });
 });
 
-test("gitDirsOnDisk: the real names of each folder, any case, an entry of any type, links not followed", () => {
+test("gitDirsOnDisk: the real names of each folder, any case, an entry of any type, links not followed, one that leads out found", async () => {
   const root = tmp("ondisk");
   const mk = (p: string) => (p.endsWith("/") ? fs.mkdirSync(path.join(root, p), { recursive: true }) : (fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true }), fs.writeFileSync(path.join(root, p), "")));
   ["README.md", "src/index.ts", "docs/HEAD", "app/config"].forEach(mk);
-  assert.deepEqual(gitDirsOnDisk(root), []);
+  assert.deepEqual(await gitDirsOnDisk(root), []);
   ["a/b/HEAD", "a/b/Config"].forEach(mk);
-  assert.deepEqual(gitDirsOnDisk(root), ["a/b"]);
+  assert.deepEqual(await gitDirsOnDisk(root), ["a/b"]);
   fs.rmSync(path.join(root, "a"), { recursive: true });
   // Non-ASCII case: the names as stored, folded both ways.
   ["ÉÉ/head", "ÉÉ/OBJECTS/"].forEach(mk);
-  assert.deepEqual(gitDirsOnDisk(root), ["ÉÉ"]);
+  assert.deepEqual(await gitDirsOnDisk(root), ["ÉÉ"]);
   fs.rmSync(path.join(root, "ÉÉ"), { recursive: true });
   ["y/config", "y/refs"].forEach(mk);
-  assert.deepEqual(gitDirsOnDisk(root), ["y"], "refs as a file counts too");
+  assert.deepEqual(await gitDirsOnDisk(root), ["y"], "refs as a file counts too");
   fs.rmSync(path.join(root, "y"), { recursive: true });
   ["HEAD", "commondir"].forEach(mk);
-  assert.deepEqual(gitDirsOnDisk(root), [""], "the root");
+  assert.deepEqual(await gitDirsOnDisk(root), [""], "the root");
   fs.rmSync(path.join(root, "HEAD"));
   fs.rmSync(path.join(root, "commondir"));
-  // A junction to a folder shaped like one: not followed (what it points to is outside the tree).
+  // A junction inside the tree: neither followed nor found.
+  fs.symlinkSync(path.join(root, "src"), path.join(root, "docs", "src"), "junction");
+  assert.deepEqual(await gitDirsOnDisk(root), []);
+  // A junction to a folder outside the tree: found (a git directory would be opened through it), its content not read.
   const outside = tmp("ondisk-outside");
   ["HEAD", "config", "objects/"].forEach((p) => (p.endsWith("/") ? fs.mkdirSync(path.join(outside, p)) : fs.writeFileSync(path.join(outside, p), "")));
   fs.symlinkSync(outside, path.join(root, "linked"), "junction");
-  assert.deepEqual(gitDirsOnDisk(root), []);
-  assert.equal(gitDirsOnDisk(path.join(root, "missing")), null, "unreadable: null");
-  // The junction first, without following it.
+  assert.deepEqual(await gitDirsOnDisk(root), ["linked"]);
+  // One to nothing, inside: leads nowhere. Outside: found, whether or not its target exists.
   fs.unlinkSync(path.join(root, "linked"));
+  fs.symlinkSync(path.join(root, "later"), path.join(root, "linked"), "junction");
+  assert.deepEqual(await gitDirsOnDisk(root), []);
+  fs.unlinkSync(path.join(root, "linked"));
+  fs.symlinkSync(path.join(outside, "later"), path.join(root, "linked"), "junction");
+  assert.deepEqual(await gitDirsOnDisk(root), ["linked"]);
+  assert.equal(await gitDirsOnDisk(path.join(root, "missing")), null, "unreadable: null");
+  // The junctions first, without following them.
+  fs.unlinkSync(path.join(root, "linked"));
+  fs.unlinkSync(path.join(root, "docs", "src"));
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(outside, { recursive: true, force: true });
+});
+
+test("gitDirsOnDisk: the daemon keeps answering while a large tree is read", async () => {
+  const root = tmp("ondisk-large");
+  for (let i = 0; i < 400; i++) fs.mkdirSync(path.join(root, `d${i % 20}`, `e${i}`), { recursive: true });
+  let turns = 0;
+  const timer = setInterval(() => turns++, 0);
+  try {
+    assert.deepEqual(await gitDirsOnDisk(root), []);
+  } finally {
+    clearInterval(timer);
+  }
+  assert.ok(turns > 0, "other work ran meanwhile");
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test("gitfiles: candidates from git grep, decided by the first bytes", () => {

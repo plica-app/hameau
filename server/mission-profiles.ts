@@ -234,33 +234,61 @@ function gitDirShaped(has: Set<string>): boolean {
 
 const GIT_DIR_NAMES = new Set(["head", "config", "config.worktree", "commondir", "objects", "refs"]);
 
+/** Folders read at once by gitDirsOnDisk. */
+const DISK_READS = 16;
+
 /**
  * The same rule, on the disk, once the worktree is extracted: each folder's names as the file system stores them
  * (NTFS joins paths the tree writes differently, a short 8.3 name or another case, into one folder; it is read
- * here as it is). An entry counts whatever its type. Links and junctions are not followed. Returns the folders
- * found (relative, "" for the root), or null when a folder can't be read (refused as well).
+ * here as it is). An entry counts whatever its type. Links and junctions are not followed, but one that leads out of
+ * `root` counts as found: a git directory there would be opened through it (a tree's link becomes a real one where
+ * core.symlinks is on). Its target is judged as written first: a path on another machine is never opened. Returns the
+ * folders and links found (relative, "" for the root), or null when a folder or a link can't be read (refused as
+ * well). Asynchronous, a few folders at a time: the daemon keeps answering while a large tree is read.
  */
-export function gitDirsOnDisk(root: string): string[] | null {
+export async function gitDirsOnDisk(root: string): Promise<string[] | null> {
   const found: string[] = [];
+  const links: string[] = [];
   const stack = [""];
-  while (stack.length) {
-    const rel = stack.pop()!;
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
-    } catch {
-      return null;
+  try {
+    while (stack.length) {
+      const batch = stack.splice(-DISK_READS);
+      const read = await Promise.all(batch.map((rel) => fs.promises.readdir(path.join(root, rel), { withFileTypes: true })));
+      batch.forEach((rel, i) => {
+        const has = new Set<string>();
+        for (const e of read[i]!) {
+          // Both foldings: NTFS compares names through its own upper-case table.
+          const low = e.name.toLowerCase();
+          const up = e.name.toUpperCase().toLowerCase();
+          if (GIT_DIR_NAMES.has(low)) has.add(low);
+          else if (GIT_DIR_NAMES.has(up)) has.add(up);
+          const p = rel ? `${rel}/${e.name}` : e.name;
+          if (e.isSymbolicLink()) links.push(p);
+          else if (e.isDirectory()) stack.push(p);
+        }
+        if (gitDirShaped(has)) found.push(rel);
+      });
     }
-    const has = new Set<string>();
-    for (const e of entries) {
-      // Both foldings: NTFS compares names through its own upper-case table.
-      const low = e.name.toLowerCase();
-      const up = e.name.toUpperCase().toLowerCase();
-      if (GIT_DIR_NAMES.has(low)) has.add(low);
-      else if (GIT_DIR_NAMES.has(up)) has.add(up);
-      if (e.isDirectory() && !e.isSymbolicLink()) stack.push(rel ? `${rel}/${e.name}` : e.name);
+    const out: string[] = [];
+    for (const l of links) {
+      const at = path.join(root, l);
+      if (!pathInside(path.resolve(path.dirname(at), await fs.promises.readlink(at)), root)) out.push(l);
     }
-    if (gitDirShaped(has)) found.push(rel);
+    // Every link stays inside as written: following one can't leave the machine. Its real place is checked too (one
+    // to nothing leads nowhere).
+    if (!out.length && links.length) {
+      const real = await fs.promises.realpath(root);
+      for (const l of links) {
+        const to = await fs.promises.realpath(path.join(root, l)).catch((e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT") return null;
+          throw e;
+        });
+        if (to && !pathInside(to, real)) out.push(l);
+      }
+    }
+    found.push(...out);
+  } catch {
+    return null;
   }
   return found.sort();
 }
@@ -360,46 +388,80 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v3 --------------------------------------------------------------------------------------
+// --- claude-code-v4 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v3";
-
-/**
- * Claude Code's tools that ask the person each time (inventory of the version proved,
- * docs/spec/missions-launch-matrix.md "Every command and every file edit asks"): the tools that run a command or a
- * program (the shell tools, a background monitor's command), the tools that write a file (in plan mode, Claude Code
- * hands a write to a file it holds sensitive, the worktree's own `.git` among them, to its permission classifier,
- * which may let it through without the person), and the tools that start more work from inside the session
- * (subagents, workflows, skills, messages to another session; their own tools go through the same rules, proved for
- * a subagent's commands and edits). Whole tools, never a pattern like `Bash(git *)` or `Edit(.git)`: a pattern is
- * matched against the command's text or a path, which `cmd /c`, a variable, another spelling of the path or a script
- * gets around.
- */
-export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "Skill", "Agent", "Task", "Workflow", "SendMessage"];
+export const CLAUDE_PROFILE = "claude-code-v4";
 
 /**
- * Claude Code's tools refused outright, without a question: the worktree tools run git themselves and move the
- * session into a worktree no check of the launcher has seen; a mission stays in the worktree the card shows.
+ * The only tools of Claude Code a mission's session uses without a question (inventory of the version proved,
+ * docs/spec/missions-launch-matrix.md "Only the listed tools run without asking"). The rule for being here: it sends
+ * nothing off the machine, writes nothing, runs nothing, and reads nothing outside the mission's worktree (Read, Grep
+ * and Glob: held to it by CLAUDE_READ_BLOCK). The others load a tool's schema, ask the person, stop a task the
+ * session started, or show findings.
  */
-export const CLAUDE_DENY_TOOLS: readonly string[] = ["EnterWorktree", "ExitWorktree"];
+export const CLAUDE_FREE_TOOLS: readonly string[] = ["Read", "Grep", "Glob", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ReportFindings", "TaskStop", "ToolSearch"];
+
+/**
+ * Claude Code's tools that ask the person each time: the tools that run a command or a program (the shell tools, a
+ * background monitor's command), the tools that write a file (in plan mode, Claude Code hands a write to a file it
+ * holds sensitive, the worktree's own `.git` among them, to its permission classifier, which may let it through
+ * without the person), the tools that reach the network (WebFetch, WebSearch), and the tools that start more work from
+ * inside the session (subagents, workflows, skills, a later wake-up; their own tools go through the same rules, proved
+ * for a subagent's commands, edits, reads and fetches). Whole tools, never a pattern like `Bash(git *)` or
+ * `Edit(.git)`: a pattern is matched against the command's text or a path, which `cmd /c`, a variable, another
+ * spelling of the path or a script gets around.
+ */
+export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "Workflow", "ScheduleWakeup"];
+
+/**
+ * Claude Code's tools refused outright, without a question:
+ * - the worktree tools run git themselves and move the session into a worktree no check of the launcher has seen;
+ * - SendMessage and ListAgents reach the person's other sessions, which act under their own rules: approving a text
+ *   would approve what another session does with it. SendMessage also continues a finished subagent: a mission's
+ *   session starts a new one instead;
+ * - scheduled prompts (Cron*), which may outlive the session, notifications, cloud triggers, other projects, files
+ *   and pages published to an account: a service off the machine, or work after the mission;
+ * - every MCP tool: `--strict-mcp-config` already leaves the person's servers out, this covers the built-in ones.
+ * Some of these are offered only with an account signed in, or in a terminal; a name the version doesn't know is
+ * ignored.
+ */
+export const CLAUDE_DENY_TOOLS: readonly string[] = [
+  "EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents", "CronCreate", "CronDelete", "CronList", "PushNotification", "RemoteTrigger",
+  "SendToProject", "SendToProjectContext", "SendUserFile", "Artifact", "ArtifactComments", "ArtifactData", "ArtifactCheck", "mcp__*",
+];
+
+/**
+ * Reads by Claude Code's own tools (Read, Grep, Glob, an `@file` of a prompt) stay in the mission's worktree: refused
+ * elsewhere, without a question, whatever the spelling (absolute, `..`, `~`, UNC, through a junction), for subagents
+ * too, in every mode. The first setting also counts the person's own additional directories; the second, read from
+ * the command line only, doesn't (but isn't in force in a session sent to the background): both are given. The
+ * session's own plan file and stored tool results stay readable. A command the person approves reads what they can.
+ */
+export const CLAUDE_READ_BLOCK = { blockReadsOutsideWorkingDirectories: true, blockFileToolReadsOutsideWorkingDirectories: true } as const;
 
 /**
  * The session's own settings, given by the launcher on the command line (`--settings`, never a file the repository
  * or anyone could change after the card): every tool of CLAUDE_ASK_TOOLS asks the person each time, every tool of
- * CLAUDE_DENY_TOOLS is refused. Proved on the real CLI: an `ask` rule from the command line wins over the person's own
- * `allow` rules, over a hook that answers `allow`, and over the permission classifier, in plan mode and in the modes
- * a person can switch to (`default`, `acceptEdits`); the answer is asked in the session's own terminal; without an
- * answer or on a refusal, nothing runs and no file is written.
+ * CLAUDE_DENY_TOOLS is refused, reads stay in the worktree. Proved on the real CLI: an `ask` rule from the command
+ * line wins over the person's own `allow` rules, over a hook that answers `allow`, and over the permission classifier,
+ * in plan mode and in the modes a person can switch to (`default`, `acceptEdits`, `auto`); the answer is asked in the
+ * session's own terminal; without an answer or on a refusal, nothing runs, no file is written, nothing is fetched.
  */
-export const CLAUDE_SESSION_SETTINGS = JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: CLAUDE_DENY_TOOLS } });
+export const CLAUDE_SESSION_SETTINGS = JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: CLAUDE_DENY_TOOLS, ...CLAUDE_READ_BLOCK } });
 
 /**
  * Project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents,
  * commands), `.mcp.json` off; the person's own settings and hooks kept (Hameau's observation hooks live there).
- * Plan mode: the read-only ceiling. Every command and every file edit asks (CLAUDE_SESSION_SETTINGS). Never --safe-mode, --bare,
- * --restricted or disableAllHooks.
+ * Plan mode: the read-only ceiling. `--tools`: the built-in tools the session has at all, the free and the asked ones;
+ * one this list doesn't name (offered with an account, in a terminal only…) is not there. Then the rules
+ * (CLAUDE_SESSION_SETTINGS). Never --safe-mode, --bare, --restricted or disableAllHooks.
+ * `--tools` takes several values: another option must follow it, never the brief.
  */
-export const CLAUDE_NEUTRAL_ARGS: string[] = ["--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--settings", CLAUDE_SESSION_SETTINGS];
+export const CLAUDE_NEUTRAL_ARGS: string[] = [
+  "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan",
+  "--tools", [...CLAUDE_FREE_TOOLS, ...CLAUDE_ASK_TOOLS].join(","),
+  "--settings", CLAUDE_SESSION_SETTINGS,
+];
 
 // --- codex-v1 --------------------------------------------------------------------------------------------
 
