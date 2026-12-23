@@ -220,6 +220,73 @@ export function runUntil(argv: string[], opts: SpawnOptions & { input?: string }
   });
 }
 
+/** A permission request Claude Code sent on its control channel (`--permission-prompt-tool stdio`). */
+export interface Asked {
+  tool: string;
+  input: Record<string, unknown>;
+  /** Set when a subagent asked. */
+  agent?: string;
+  /** Where the rule that asks comes from (`flagSettings`: the command line). */
+  source?: string;
+}
+
+/**
+ * Starts Claude Code in print mode with its control channel (`--input-format stream-json`, `--permission-prompt-tool
+ * stdio`: what an SDK host does), sends `prompt`, and answers each permission request with `answer` ("silent": never,
+ * as a person who doesn't answer). Stops `graceMs` after the result, or at `timeoutMs`.
+ */
+export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, answer: (a: Asked) => "allow" | "deny" | "silent", graceMs = 5_000, timeoutMs = 300_000): Promise<Run & { asked: Asked[]; tools: string[]; stopped: boolean }> {
+  const [prog, ...args] = argv;
+  if (!prog) throw new Error("argv vide");
+  return new Promise((resolve) => {
+    const p = spawn(prog, [...args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio"], { windowsHide: true, ...opts, shell: false, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let buf = "";
+    let stopped = false;
+    let grace: NodeJS.Timeout | undefined;
+    const asked: Asked[] = [];
+    let tools: string[] = [];
+    const stop = () => {
+      stopped = true;
+      p.kill();
+    };
+    const hard = setTimeout(stop, timeoutMs);
+    p.stdout!.on("data", (d) => {
+      stdout += d;
+      buf += d;
+      let i: number;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        let o: { type?: string; subtype?: string; tools?: string[]; request_id?: string; request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown>; agent_id?: string; decision_reason_rule_source?: string } };
+        try {
+          o = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (o.type === "system" && o.subtype === "init") tools = o.tools ?? [];
+        if (o.type === "control_request" && o.request?.subtype === "can_use_tool") {
+          const a: Asked = { tool: o.request.tool_name ?? "?", input: o.request.input ?? {}, agent: o.request.agent_id, source: o.request.decision_reason_rule_source };
+          asked.push(a);
+          const how = answer(a);
+          const response = how === "allow" ? { behavior: "allow", updatedInput: a.input } : { behavior: "deny", message: "Refused by the person." };
+          if (how !== "silent") p.stdin!.write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: o.request_id, response } }) + "\n");
+        }
+        if (o.type === "result" && !grace) grace = setTimeout(stop, graceMs);
+      }
+    });
+    p.stderr!.on("data", (d) => (stderr += d));
+    p.on("error", (e) => (stderr += `\n[spawn error] ${e.message}`));
+    p.on("close", (status) => {
+      clearTimeout(hard);
+      if (grace) clearTimeout(grace);
+      resolve({ argv, status, stdout, stderr, stopped, asked, tools });
+    });
+    p.stdin!.write(JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n");
+  });
+}
+
 /**
  * Removes what identifies the machine or the person from a captured output before it is committed:
  * the temporary root, the home folder, the user name. Order matters: longest first.

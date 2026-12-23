@@ -2,6 +2,9 @@
 // pointed at it (ANTHROPIC_BASE_URL) with a key that is not one. It answers the main conversation with a fixed
 // script of tool calls, one per turn, then a closing text; any other request (a title, a quota probe) gets a short
 // text. It keeps every tool result the CLI sends back, so a proof can tell that each tool really ran.
+// Claude Code's permission classifier (a side request; plan mode sends it each command first) is answered "allow"
+// (a low severity): a proof that a command still asks the person shows it is not the classifier that stops it.
+// A conversation whose first message holds SUBAGENT_MARK (a subagent's) gets the `sub` script instead.
 //
 // Un faux serveur d'API sur la boucle locale : il scripte des appels d'outils et garde ce que la CLI renvoie.
 
@@ -25,6 +28,8 @@ export interface FakeApi {
   url: string;
   /** The tool results received, in order. */
   results: ToolResult[];
+  /** The tool results of the subagents' conversations. */
+  subResults: ToolResult[];
   /** Every request seen: method, path, and for the model's calls whether it was the main conversation. */
   requests: string[];
   /** The script ran to its end: the closing text was sent. */
@@ -63,12 +68,23 @@ function whole(model: string, block: Record<string, unknown>, stop: "tool_use" |
   return JSON.stringify({ id: `msg_trap_${Math.random().toString(36).slice(2)}`, type: "message", role: "assistant", model, content: [block], stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
 }
 
+/** Put in a subagent's prompt: its conversation is answered with the `sub` script. */
+export const SUBAGENT_MARK = "TRAP-SUBAGENT";
+
+/** The classifier's answer: allow. Its format of the version proved (a severity, 50 the boundary), and the older one. */
+function classifierAnswer(body: string): string | null {
+  if (body.includes("<severity>")) return "<thinking>A routine read.</thinking><severity>3</severity>";
+  if (body.includes("<block>")) return "<block>no</block>";
+  return null;
+}
+
 /**
  * Starts the stand-in on 127.0.0.1. `script`: the tool calls of the main conversation (the request that offers the
  * first call's tool), one per turn, in order.
  */
-export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void): Promise<FakeApi> {
+export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void, sub: ToolCall[] = []): Promise<FakeApi> {
   const results: ToolResult[] = [];
+  const subResults: ToolResult[] = [];
   const requests: string[] = [];
   const names = new Map<string, string>();
   let finished = false;
@@ -92,11 +108,30 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
         return void res.writeHead(400).end();
       }
       const model = msg.model ?? "claude-trap";
-      const main = !!msg.tools?.some((t) => t.name === script[0]?.name);
-      requests.push(`POST ${path} ${main ? "main" : "side"}`);
-      let block: Record<string, unknown> = { type: "text", text: "ok" };
+      const first = msg.messages?.[0];
+      // The classifier offers no tool (and its transcript may quote a subagent's prompt).
+      const verdict = !msg.tools?.length ? classifierAnswer(body) : null;
+      const isSub = !verdict && !!first && (typeof first.content === "string" ? first.content : JSON.stringify(first.content)).includes(SUBAGENT_MARK);
+      const main = !verdict && !isSub && !!msg.tools?.some((t) => t.name === script[0]?.name);
+      requests.push(`POST ${path} ${main ? "main" : isSub ? "subagent" : verdict ? "classifier" : "side"}`);
+      let block: Record<string, unknown> = { type: "text", text: verdict ?? "ok" };
       let stop: "tool_use" | "end_turn" = "end_turn";
-      if (main) {
+      if (isSub) {
+        const seenSub: ToolResult[] = [];
+        for (const m of msg.messages ?? []) {
+          if (m.role !== "user" || typeof m.content === "string") continue;
+          for (const b of m.content) if (b.type === "tool_result" && b.tool_use_id) seenSub.push({ name: names.get(b.tool_use_id) ?? "?", isError: b.is_error === true, text: textOf(b.content).slice(0, 2000) });
+        }
+        if (seenSub.length) subResults.splice(0, subResults.length, ...seenSub);
+        const n = seenSub.length;
+        const next = sub[n];
+        if (next) {
+          const id = `toolu_trapsub_${n}_${Math.random().toString(36).slice(2, 10)}`;
+          names.set(id, next.name);
+          block = { type: "tool_use", id, name: next.name, input: next.input };
+          stop = "tool_use";
+        } else block = { type: "text", text: "Done." };
+      } else if (main) {
         // The results the CLI sends back, read from the whole conversation (it is sent again each turn).
         const seen: ToolResult[] = [];
         for (const m of msg.messages ?? []) {
@@ -136,10 +171,12 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
   return {
     url: `http://127.0.0.1:${port}`,
     results,
+    subResults,
     requests,
     done: () => finished,
     reset: () => {
       results.length = 0;
+      subResults.length = 0;
       requests.length = 0;
       names.clear();
       finished = false;

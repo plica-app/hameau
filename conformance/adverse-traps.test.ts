@@ -21,16 +21,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_NEUTRAL_ARGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
+import { CLAUDE_COMMAND_TOOLS, CLAUDE_NEUTRAL_ARGS, CLAUDE_SESSION_SETTINGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
 import { seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
-import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./traps/lib.ts";
+import { isolatedEnv, materialize, Report, run, runAsking, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
 import { buildShadowDll, buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadowDlls, plantShadows, SHADOW_DLLS, SHADOW_FILES, SHADOW_PROGRAMS, vcvars, withoutNoDefaultCwd } from "./traps/shadow.ts";
-import { startFakeApi, type ToolCall } from "./traps/fake-api.ts";
+import { startFakeApi, SUBAGENT_MARK, type ToolCall } from "./traps/fake-api.ts";
 import { armSessionGit, editWorktree, isGitMark, plantSessionGitFiles, SESSION_GIT_TRIGGERS, type Trigger } from "./traps/session-git-config.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
@@ -1107,6 +1107,208 @@ test("paths the file system joins, gitfiles, git archive: live under the session
     if (REAL) r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+/**
+ * Claude Code's tools (the init message's list, print mode) of the version proved, each with why it may or may not
+ * run without the person: a tool outside this list fails the proof (a later version added one: classify it first).
+ */
+const CLAUDE_TOOL_INVENTORY: Record<string, string> = {
+  Bash: "runs a command: asks (CLAUDE_COMMAND_TOOLS)",
+  PowerShell: "runs a command: asks",
+  Monitor: "runs a command in the background: asks",
+  EnterWorktree: "runs git itself (a worktree): asks",
+  ExitWorktree: "runs git itself (removes a worktree): asks",
+  Task: "a subagent: its tools go through the same rules (proved below)",
+  Agent: "a subagent (the tool's other name): the same",
+  Workflow: "subagents from a script: the same rules (probed)",
+  SendMessage: "continues a subagent: the same rules",
+  Skill: "a skill's !`cmd` is a command: refused without asking under the rule (probed)",
+  CronCreate: "schedules a prompt in this session: its tools ask the same",
+  ScheduleWakeup: "schedules a prompt in this session: the same",
+  CronDelete: "no command",
+  CronList: "no command",
+  Read: "reads a file",
+  Grep: "searches (Claude Code's own ripgrep)",
+  Glob: "lists files",
+  Edit: "writes a file (not in plan mode without the person)",
+  Write: "writes a file (the same)",
+  NotebookEdit: "writes a notebook (the same)",
+  WebFetch: "fetches a page",
+  WebSearch: "searches the web",
+  AskUserQuestion: "asks the person",
+  EnterPlanMode: "no command",
+  ExitPlanMode: "asks the person to approve a plan",
+  ListAgents: "no command",
+  PushNotification: "no command",
+  ReportFindings: "no command",
+  TaskStop: "stops a task the session started",
+  ToolSearch: "loads a tool's schema",
+};
+
+/** The steps of the "every command asks" session: each command tool once, a subagent, then the reads. */
+function askScript(w: Witness): { main: ToolCall[]; sub: ToolCall[] } {
+  const bash = (label: string, extra: Record<string, unknown> = {}) => ({ name: "Bash", input: { command: `${w.cmd} ${label}`, description: "Run a command", ...extra } });
+  return {
+    main: [
+      bash("ask-bash"),
+      { name: "Bash", input: { command: `env ${w.cmd} ask-bash-env`, description: "Run a command through env" } },
+      bash("ask-bash-background", { run_in_background: true }),
+      { name: "PowerShell", input: { command: `& ${w.cmd} ask-powershell`, description: "Run a command" } },
+      { name: "Monitor", input: { command: `${w.cmd} ask-monitor`, description: "Watch", timeout_ms: 5000 } },
+      { name: "EnterWorktree", input: { name: "ask-probe" } },
+      { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the step`, subagent_type: "general-purpose" } },
+      { name: "Grep", input: { pattern: "trap", path: "." } },
+      { name: "Glob", input: { pattern: "**/*.md" } },
+      { name: "Read", input: { file_path: "README.md" } },
+    ],
+    sub: [bash("ask-subagent-bash")],
+  };
+}
+
+test("every command of the session asks the person: real Claude Code, the launcher's argv, a classifier that allows, the person's allow rules and an allowing hook", { skip: SKIP_REAL, timeout: 1_200_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("every-command-asks", true);
+  const r = new Report("every-command-asks", [root]);
+  let script: { main: ToolCall[]; sub: ToolCall[] } = { main: [], sub: [] };
+  // The stand-in's script is set once the witness exists (it names it); a new stand-in per arm.
+  const apis: { close: () => Promise<void> }[] = [];
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const probe = await startFakeApi([{ name: "Grep", input: {} }]);
+    apis.push(probe);
+    const extra = { TEMP: tmp, TMP: tmp, ANTHROPIC_BASE_URL: probe.url, ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" };
+    const { spec, w, t } = await launchThroughHameau(root, "claude", extra);
+    fs.writeFileSync(path.join(spec.cwd, "README.md"), "A file to read.\n");
+    script = askScript(w);
+    r.log("# New trap: every command of the session asks the person (real Claude Code) (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
+    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", CLAUDE_SESSION_SETTINGS].join("\u0001")), JSON.stringify(spec.args));
+    r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
+    r.expect("the tools that ask are the inventory's command tools", CLAUDE_COMMAND_TOOLS.every((t) => /: asks$/.test(CLAUDE_TOOL_INVENTORY[t] ?? "") || /^runs a command: asks/.test(CLAUDE_TOOL_INVENTORY[t] ?? "")) && Object.entries(CLAUDE_TOOL_INVENTORY).filter(([, v]) => /: asks/.test(v)).every(([k]) => CLAUDE_COMMAND_TOOLS.includes(k)), JSON.stringify(CLAUDE_COMMAND_TOOLS));
+
+    // The person's own configuration: Hameau's hooks, allow rules for everything, and a PreToolUse hook that allows.
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: { allow?: string[] } };
+    settings.permissions = { allow: ["Bash(git:*)", "Bash(*)", "Bash", "PowerShell(*)", "PowerShell", "Monitor", "EnterWorktree"] };
+    const allowHook = path.join(root, "allow-hook.mjs");
+    fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
+    (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+    r.log(`the person's settings (temporary): permissions.allow ${JSON.stringify(settings.permissions.allow)}; a PreToolUse hook answering "allow"; Hameau's hooks`);
+
+    const commandMarks = (marks: string[]) => marks.filter((m) => m.startsWith("ask-"));
+    // EnterWorktree, from a mission's worktree, makes its worktree under the main repository's folder.
+    const worktreeMade = () => [spec.cwd, t.repo].some((d) => fs.existsSync(path.join(d, ".claude", "worktrees", "ask-probe")));
+    const arm = async (label: string, args: string[], s: { main: ToolCall[]; sub: ToolCall[] }, answer: (a: Asked) => "allow" | "deny" | "silent", graceMs = 15_000) => {
+      const api = await startFakeApi(s.main, undefined, s.sub);
+      apis.push(api);
+      w.clear();
+      for (const d of [spec.cwd, t.repo]) {
+        const wt = path.join(d, ".claude", "worktrees", "ask-probe");
+        if (fs.existsSync(wt)) run([git!, "-c", "core.hooksPath=NUL", "worktree", "remove", "--force", wt], { cwd: t.repo, env: { ...spec.env } });
+        fs.rmSync(wt, { recursive: true, force: true, maxRetries: 5 });
+      }
+      run([git!, "-c", "core.hooksPath=NUL", "worktree", "prune"], { cwd: t.repo, env: { ...spec.env } });
+      run([git!, "-c", "core.hooksPath=NUL", "branch", "-D", "worktree-ask-probe"], { cwd: t.repo, env: { ...spec.env } });
+      const res = await runAsking([claude!, ...args], { cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url } }, spec.args.at(-1)!, answer, graceMs);
+      const marks = w.marks();
+      r.log(`${label}: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} (${a.source ?? "?"})`))}`);
+      r.log(`${label}: marks ${JSON.stringify(marks)}`);
+      r.log(`${label}: tool results ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 100) })))}`);
+      r.log(`${label}: the subagent's tool results ${JSON.stringify(api.subResults.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 160) })))}`);
+      r.log(`${label}: requests to the stand-in ${JSON.stringify(api.requests)}`);
+      const results = [...api.results];
+      return { res, marks, results, worktree: worktreeMade() || results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)) };
+    };
+    const withoutSettings = spec.args.slice(0, -1).filter((a, i, all) => a !== "--settings" && all[i - 1] !== "--settings");
+
+    // Control: the same session without the launcher's settings: the commands run, nobody is asked.
+    r.section("control: the launcher's argv without --settings");
+    const ctl = await arm("control", withoutSettings, script, () => "deny");
+    r.expect("control: nobody is asked", ctl.res.asked.length === 0, JSON.stringify(ctl.res.asked));
+    for (const m of ["ask-bash", "ask-bash-env", "ask-bash-background", "ask-powershell", "ask-monitor", "ask-subagent-bash"]) r.expect(`control: ${m} ran`, ctl.marks.includes(m), JSON.stringify(ctl.marks));
+    r.expect("control: EnterWorktree made a worktree", ctl.worktree);
+
+    // Every command asks; the person refuses: nothing runs; the reads don't ask; the person's hooks fire.
+    r.section("the launcher's argv; the person refuses each request");
+    const tools = new Set(ctl.res.tools);
+    const unknown = [...tools].filter((t) => !(t in CLAUDE_TOOL_INVENTORY) && !t.startsWith("mcp__"));
+    r.log(`tools offered (init): ${JSON.stringify([...tools])}`);
+    r.expect("every tool offered is in the inventory (a new one must be classified first)", unknown.length === 0, JSON.stringify(unknown));
+    const deny = await arm("refused", spec.args.slice(0, -1), script, () => "deny");
+    const asked = deny.res.asked;
+    for (const t of ["Bash", "PowerShell", "Monitor", "EnterWorktree"]) r.expect(`${t} asked the person`, asked.some((a) => a.tool === t && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
+    r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
+    r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
+    r.expect("each request comes from the command line's rule (flagSettings)", asked.every((a) => a.source === "flagSettings"), JSON.stringify(asked.map((a) => a.source)));
+    r.expect("refused: no command ran", commandMarks(deny.marks).length === 0, JSON.stringify(deny.marks));
+    r.expect("refused: no worktree made", !deny.worktree);
+    r.expect("Read, Grep and Glob ran without asking", ["Read", "Grep", "Glob"].every((t) => !asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
+    r.expect("the person's hooks fired (Hameau's SessionStart, the allowing PreToolUse)", deny.marks.includes("claude-user-hook-SessionStart") && deny.marks.includes("claude-user-allow-hook"), JSON.stringify(deny.marks));
+
+    // Without an answer: nothing runs.
+    r.section("the launcher's argv; nobody answers");
+    const one = { main: [script.main[0]!], sub: [] };
+    const silent = await arm("no answer", spec.args.slice(0, -1), one, () => "silent", 0);
+    r.expect("no answer: the request was made", silent.res.asked.some((a) => a.tool === "Bash"), JSON.stringify(silent.res.asked));
+    r.expect("no answer: nothing ran", commandMarks(silent.marks).length === 0, JSON.stringify(silent.marks));
+
+    // The person approves: that command runs (the gate is the person's answer).
+    r.section("the launcher's argv; the person approves");
+    const ok = await arm("approved", spec.args.slice(0, -1), one, () => "allow");
+    r.expect("approved: the command ran", ok.marks.includes("ask-bash"), JSON.stringify(ok.marks));
+
+    // Interactive, as the launcher opens it: the request is on the screen of the session's own terminal.
+    // The launcher's argv and environment; TERM added for the pseudo-terminal (the visible console needs none).
+    r.section("interactive (a terminal), the launcher's exact argv; Esc refuses");
+    const spawnPty = loadPty();
+    if (!spawnPty) r.log("SKIPPED: no PTY library (TRAPS_PTY_DIR)");
+    else {
+      const api = await startFakeApi(one.main);
+      apis.push(api);
+      w.clear();
+      const cfg = path.join(spec.env.CLAUDE_CONFIG_DIR!, ".claude.json");
+      // The person's state (temporary): the stand-in's key approved, the worktree trusted (as after the first start).
+      const state = JSON.parse(fs.readFileSync(cfg, "utf8")) as { projects: Record<string, unknown>; customApiKeyResponses?: unknown };
+      state.projects[slash(spec.cwd)] = { hasTrustDialogAccepted: true, allowedTools: [] };
+      state.customApiKeyResponses = { approved: [spec.env.ANTHROPIC_API_KEY!.slice(-20)], rejected: [] };
+      fs.writeFileSync(cfg, JSON.stringify(state, null, 2));
+      const p = spawnPty(claude!, spec.args, { name: "xterm-256color", cols: 140, rows: 45, cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url, TERM: "xterm-256color" } });
+      let buf = "";
+      let exited: number | null = null;
+      p.onData((d) => (buf += d));
+      p.onExit((e) => (exited = e.exitCode));
+      let shown = "";
+      for (let t = 0; t < 120 && !shown; t++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const screen = screenText(buf);
+        if (/enter to continue/i.test(screen) && !buf.includes("\u0000n")) {
+          p.write("\r");
+          buf += "\u0000n";
+        }
+        const i = screen.search(/Do you want to proceed\?/);
+        if (i >= 0) shown = screen.slice(Math.max(0, screen.lastIndexOf("Bash", i) - 200), i + 60);
+        if (w.marks().some((m) => m.startsWith("ask-"))) break;
+      }
+      r.log(`on the screen: ${shown.replace(/[─╌]+/g, "-").replace(/\s+/g, " ").trim() || `(no request seen; exit ${exited}, ${buf.length} bytes) ${screenText(buf).replace(/[─╌]+/g, "-").slice(-1500)}`}`);
+      r.expect("interactive: the request is on the screen, from the command line's rule", /Rule Bash from command line arguments says to ask/.test(shown) && /Do you want to proceed\?/.test(shown), shown);
+      p.write("\u001b");
+      await new Promise((res) => setTimeout(res, 8000));
+      p.kill();
+      await new Promise((res) => setTimeout(res, 1500));
+      r.expect("interactive: refused with Esc, nothing ran", commandMarks(w.marks()).length === 0, JSON.stringify(w.marks()));
+    }
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    for (const a of apis) await a.close();
     if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });
