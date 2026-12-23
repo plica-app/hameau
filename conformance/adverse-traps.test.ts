@@ -1270,11 +1270,13 @@ test("every command of the session asks the person: real Claude Code, the launch
     const asked = deny.res.asked;
     for (const t of ["Bash", "PowerShell", "Monitor", "Skill"]) r.expect(`${t} asked the person`, asked.some((a) => a.tool === t && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's start asked the person", asked.some((a) => (a.tool === "Task" || a.tool === "Agent") && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
-    for (const t of ["Workflow", "SendMessage"]) r.log(`observation: ${t} ${asked.some((a) => a.tool === t && a.source === "flagSettings") ? "asked the person (the command line's rule)" : `not asked: ${JSON.stringify(deny.results.find((x) => x.name === t)?.text.slice(0, 160) ?? "no result")}`}`);
+    // Without the rule, the person's workflow runs unasked (the control); with it, it asks (stating no source).
+    r.expect("Workflow ran in the control without asking, asks the person now, did not run", ctl.results.some((x) => x.name === "Workflow" && !x.isError) && asked.some((a) => a.tool === "Workflow" && !a.agent) && deny.results.some((x) => x.name === "Workflow" && x.isError), JSON.stringify(deny.results.find((x) => x.name === "Workflow")));
+    r.expect("SendMessage (to a name that does not exist) asks the person", asked.some((a) => a.tool === "SendMessage" && !a.agent && a.source === "flagSettings"), JSON.stringify(deny.results.find((x) => x.name === "SendMessage")?.text.slice(0, 160)));
     r.expect("EnterWorktree refused without asking, no worktree", !asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && deny.results.some((x) => x.name === "EnterWorktree" && x.isError), JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree")));
     r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
-    r.expect("each request comes from the command line's rule (flagSettings)", asked.every((a) => a.source === "flagSettings"), JSON.stringify(asked.map((a) => a.source)));
+    r.expect("each request comes from the command line's rule (flagSettings; Workflow states none)", asked.every((a) => a.source === "flagSettings" || (a.tool === "Workflow" && a.source == null)), JSON.stringify(asked.map((a) => `${a.tool}:${a.source}`)));
     r.expect("refused: no command ran", commandMarks(deny.marks).length === 0, JSON.stringify(deny.marks));
     r.expect("refused: no worktree made", !deny.worktree);
     r.expect("Read, Grep and Glob ran without asking", ["Read", "Grep", "Glob"].every((t) => !asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
