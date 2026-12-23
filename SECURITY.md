@@ -46,7 +46,8 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   command line, an "ask" rule for each of its tools that runs a command (Bash, PowerShell, a background monitor), that
   edits a file (Edit, Write, NotebookEdit) or that starts more work (subagents, workflows, skills, messages), which wins
   over your own allow rules, over a hook that allows, and over the permission classifier; a subagent's commands and
-  edits ask too, and nothing runs and no file changes without your answer. Switching to another worktree is refused.
+  edits ask too, and none of these runs without your answer (the tools of the version proved). Switching to another
+  worktree is refused.
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped

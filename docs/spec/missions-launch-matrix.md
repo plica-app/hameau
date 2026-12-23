@@ -29,8 +29,8 @@ Ce qui est prouvé, sur une machine Windows 11 :
   workflows, skills, messages), et une règle « refuser » pour les outils de worktree (EnterWorktree, ExitWorktree).
   Prouvé avec la vraie CLI et un faux serveur d'API qui répond « autoriser » au classifieur de permissions, en mode
   plan, default, acceptEdits et auto : la demande arrive quand même à la personne, elle prime sur ses règles
-  « autoriser » et sur un hook qui autorise, elle vaut pour les sous-agents ; sans réponse ou sur refus, rien ne
-  s'exécute et aucun fichier ne change. Détail :
+  « autoriser » et sur un hook qui autorise, elle vaut pour les sous-agents ; sans réponse ou sur refus, aucune
+  de ces commandes ne s'exécute et aucune de ces écritures n'a lieu. Détail :
   [2](#every-command-and-every-file-edit-asks-claude-code-v3).
 - **Claude Code** : `--setting-sources user --strict-mcp-config --permission-mode plan` coupe tout ce que le dépôt
   peut exécuter (hooks, `settings.local.json`, `.mcp.json`, `apiKeyHelper`, `statusLine`, `env`, plugins,
