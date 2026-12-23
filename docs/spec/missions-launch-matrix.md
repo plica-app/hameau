@@ -280,7 +280,10 @@ that answers `allow`.
   them are. With the launcher's argv: every one of these writes asks the person (the
   agent's and the subagent's); refused, or without an answer, no file changes; approved, each is written; `Read`,
   `Grep`, `Glob` answer without asking; `EnterWorktree` and `ExitWorktree` are not offered; the person's hooks on the
-  events Hameau's use (`SessionStart`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `SubagentStop`) fire.
+  events Hameau's use (`SessionStart`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `SubagentStop`) fire. In a
+  terminal, as the launcher opens it, in plan: without `--settings` the `.git` file is rewritten with no question
+  ("Allowed by auto mode" on the screen); with the launcher's argv the request is on the screen ("Do you want to
+  overwrite .git?") and Esc leaves the file unchanged.
 
 Probed besides (2.1.357, print mode, the `claude-code-v2` rule for commands): the rule held in `default`,
 `acceptEdits` and `auto` for a command, and the person's allow rules are live without it.
