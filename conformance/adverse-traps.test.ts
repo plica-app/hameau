@@ -1155,6 +1155,12 @@ const CLAUDE_TOOL_INVENTORY: Record<string, ["ask" | "deny" | "free", string]> =
   ToolSearch: ["free", "loads a tool's schema"],
 };
 
+/**
+ * Where the rule that made a request ask comes from: the request's own source, or, when a check of Claude Code's own
+ * (a sensitive file, the mode) asks first, the ask rule it also matched.
+ */
+const ruleSource = (a: Asked): string | undefined => a.source ?? (a.why?.matched_ask_rule as { source?: string } | undefined)?.source;
+
 /** The inventory's tools of one verdict. */
 const inventoryOf = (v: "ask" | "deny" | "free") => Object.entries(CLAUDE_TOOL_INVENTORY).filter(([, [x]]) => x === v).map(([k]) => k).sort();
 
@@ -1276,7 +1282,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.expect("EnterWorktree refused without asking, no worktree", !asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && deny.results.some((x) => x.name === "EnterWorktree" && x.isError), JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree")));
     r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
-    r.expect("each request comes from the command line's rule (flagSettings; Workflow states none)", asked.every((a) => a.source === "flagSettings" || (a.tool === "Workflow" && a.source == null)), JSON.stringify(asked.map((a) => `${a.tool}:${a.source}`)));
+    r.expect("each request comes from the command line's rule (flagSettings; Workflow states none)", asked.every((a) => ruleSource(a) === "flagSettings" || (a.tool === "Workflow" && ruleSource(a) == null)), JSON.stringify(asked.map((a) => `${a.tool}:${ruleSource(a)}`)));
     r.expect("refused: no command ran", commandMarks(deny.marks).length === 0, JSON.stringify(deny.marks));
     r.expect("refused: no worktree made", !deny.worktree);
     r.expect("Read, Grep and Glob ran without asking", ["Read", "Grep", "Glob"].every((t) => !asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
@@ -1505,9 +1511,8 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       return out;
     };
     const allCells = [...script.cells.main, ...script.cells.sub].filter((c): c is WriteCell => !!c);
-    // A request for that write. Its stated source varies: the command line's rule (flagSettings), or none stated when
-    // plan mode or Claude Code's own check of a sensitive file (`.git`) asks first. The control arm, without the rule,
-    // shows which writes the rule is what makes ask.
+    // A request for that write. In the control it comes from Claude Code itself (plan mode, or its check of a sensitive
+    // file); with the launcher's argv, every one must name the command line's rule (ruleSource).
     const requestFor = (a: Asked[], c: WriteCell) => a.find((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file);
     const askedFor = (a: Asked[], c: WriteCell) => !!requestFor(a, c);
     const wrote = (a: Arm, c: WriteCell) => a.landed.some((l) => l.cell === c);
@@ -1525,7 +1530,10 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
 
       r.section(`${mode}: the launcher's argv; the person refuses each request (but the subagent's start)`);
       const deny = await arm(`${mode} refused`, asArgs(mode, true), script, spawnOnly);
-      for (const c of allCells) r.expect(`${mode} refused: ${c.label} asked the person, not written`, askedFor(deny.asked, c) && !wrote(deny, c), `${askedFor(deny.asked, c) ? `asked (${requestFor(deny.asked, c)!.source ?? "no source stated"})` : "not asked"}, ${wrote(deny, c) ? "written" : "not written"}`);
+      for (const c of allCells) {
+        const q = requestFor(deny.asked, c);
+        r.expect(`${mode} refused: ${c.label} asked the person (the command line's rule), not written`, !!q && ruleSource(q) === "flagSettings" && !wrote(deny, c), `${q ? `asked (${ruleSource(q) ?? "no rule stated"}, ${String(q.why?.decision_reason_type)})` : "not asked"}, ${wrote(deny, c) ? "written" : "not written"}`);
+      }
       r.expect(`${mode} refused: every write the control let through without a question is asked now`, unasked.every((c) => askedFor(deny.asked, c) && !wrote(deny, c)), JSON.stringify(unasked.map((c) => c.label)));
       r.expect(`${mode} refused: nothing else changed`, deny.stray.length === 0, JSON.stringify(deny.stray));
       r.expect(`${mode} refused: Read, Grep and Glob ran without asking`, ["Read", "Grep", "Glob"].every((t) => !deny.asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
