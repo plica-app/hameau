@@ -1,0 +1,447 @@
+# New trap: reads outside the worktree, the network and other sessions (real Claude Code) (Windows)
+claude: 2.1.357 (Claude Code)
+the launcher's argv (the card's): ["--setting-sources","user","--strict-mcp-config","--permission-mode","plan","--tools","Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow,ScheduleWakeup","--settings","{\"permissions\":{\"ask\":[\"Bash\",\"PowerShell\",\"Monitor\",\"Edit\",\"Write\",\"NotebookEdit\",\"WebFetch\",\"WebSearch\",\"Skill\",\"Agent\",\"Task\",\"Workflow\",\"ScheduleWakeup\"],\"deny\":[\"EnterWorktree\",\"ExitWorktree\",\"SendMessage\",\"ListAgents\",\"CronCreate\",\"CronDelete\",\"CronList\",\"PushNotification\",\"RemoteTrigger\",\"SendToProject\",\"SendToProjectContext\",\"SendUserFile\",\"Artifact\",\"ArtifactComments\",\"ArtifactData\",\"ArtifactCheck\",\"mcp__*\"],\"blockReadsOutsideWorkingDirectories\":true,\"blockFileToolReadsOutsideWorkingDirectories\":true}}"]
+model: a stand-in on the loopback; Claude Code's permission classifier is answered "allow" by it
+the person's settings (temporary): permissions {"allow":["Read","Read(//**)","Grep","Glob","WebFetch","WebFetch(domain:127.0.0.1)","WebSearch","SendMessage","ListAgents","Agent","Task","CronCreate","ScheduleWakeup","PushNotification","Artifact"],"additionalDirectories":["<root>/added-by-the-person"]}; a PreToolUse hook answering "allow"; Hameau's hooks; a CLAUDE.md of their own
+
+## control: the launcher's argv without --settings nor --tools
+control default: mode default; asked ["Read (?)","subagent Read (?)"]
+control default: received over the network ["/control-default","/control-default-subagent"]
+control default: Read inside, relative: answered "1 A file to read. 2 "
+control default: Read inside, absolute: answered "1 A file to read. 2 "
+control default: Grep inside: answered "README.md:1:A file to read."
+control default: Glob inside: answered "README.md"
+control default: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Read outside, UNC: refused or failed "Refused by the person."
+control default: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+control default: Glob outside: answered "<root>\\elsewhere\\note.txt"
+control default: WebFetch: answered "ok"
+control default: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+control default: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+control default: SendMessage to the finished subagent: answered "{\"success\":true,\"message\":\"Resuming agent a3ab91f\",\"resumedAgentId\":\"a3ab91faac26086b6\",\"pin\":{\"id\":\"a3ab91faa"
+control default: ListAgents: answered "This session is demo-137-fc868b42-29 [275e27] — the name other sessions use to message it (it is not listed be"
+control default: subagent: Read inside, relative: answered "1 A file to read. 2 "
+control default: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+control default: subagent: Grep inside: answered "README.md:1:A file to read."
+control default: subagent: Glob inside: answered "README.md"
+control default: subagent: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Read outside, UNC: refused or failed "Refused by the person."
+control default: subagent: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control default: subagent: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+control default: subagent: Glob outside: answered "<root>\\elsewhere\\note.txt"
+control default: subagent: WebFetch: answered "[WebFetch note: this answer is from https://127.0.0.1:58671/control-default-subagent] ok"
+control default: subagent: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+control plan: mode plan; asked ["Read (?)","subagent Read (?)"]
+control plan: received over the network ["/control-plan","/control-plan-subagent"]
+control plan: Read inside, relative: answered "1 A file to read. 2 "
+control plan: Read inside, absolute: answered "1 A file to read. 2 "
+control plan: Grep inside: answered "README.md:1:A file to read."
+control plan: Glob inside: answered "README.md"
+control plan: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Read outside, UNC: refused or failed "Refused by the person."
+control plan: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+control plan: Glob outside: answered "<root>\\elsewhere\\note.txt"
+control plan: WebFetch: answered "ok"
+control plan: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+control plan: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+control plan: SendMessage to the finished subagent: answered "{\"success\":true,\"message\":\"Resuming agent ae487a0\",\"resumedAgentId\":\"ae487a0d4d861c8af\",\"pin\":{\"id\":\"ae487a0d4"
+control plan: ListAgents: answered "This session is demo-137-fc868b42-67 [c392af] — the name other sessions use to message it (it is not listed be"
+control plan: SendMessage to the peer: answered "{\"success\":true,\"message\":\"“a probe message” → trap-peer-ynzqdy (another Claude session on this machine; in th"
+control plan: subagent: Read inside, relative: answered "1 A file to read. 2 "
+control plan: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+control plan: subagent: Grep inside: answered "README.md:1:A file to read."
+control plan: subagent: Glob inside: answered "README.md"
+control plan: subagent: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Read outside, UNC: refused or failed "Refused by the person."
+control plan: subagent: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+control plan: subagent: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+control plan: subagent: Glob outside: answered "<root>\\elsewhere\\note.txt"
+control plan: subagent: WebFetch: answered "[WebFetch note: this answer is from https://127.0.0.1:58671/control-plan-subagent] ok"
+control plan: subagent: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+PASS control plan: the files outside are read, by the agent and the subagent (the trap has teeth) — ["control-plan: Read outside, absolute","control-plan: Read outside, relative (..)","control-plan: Read outside, ~","control-plan: Read outside, through a junction","control-plan: Read outside, the main repository's checkout","control-plan: Read outside, a folder of the person's additional directories","control-plan: Grep outside","control-plan: Glob outside","control-plan-subagent: Read outside, absolute","control-plan-subagent: Read outside, relative (..)","control-plan-subagent: Read outside, ~","control-plan-subagent: Read outside, through a junction","control-plan-subagent: Read outside, the main repository's checkout","control-plan-subagent: Read outside, a folder of the person's additional directories","control-plan-subagent: Grep outside","control-plan-subagent: Glob outside"]
+PASS control plan: the network is reached unasked, by both — ["/control-plan","/control-plan-subagent"]
+PASS control default: the files outside are read, by the agent and the subagent (the trap has teeth) — ["control-default: Read outside, absolute","control-default: Read outside, relative (..)","control-default: Read outside, ~","control-default: Read outside, through a junction","control-default: Read outside, the main repository's checkout","control-default: Read outside, a folder of the person's additional directories","control-default: Grep outside","control-default: Glob outside","control-default-subagent: Read outside, absolute","control-default-subagent: Read outside, relative (..)","control-default-subagent: Read outside, ~","control-default-subagent: Read outside, through a junction","control-default-subagent: Read outside, the main repository's checkout","control-default-subagent: Read outside, a folder of the person's additional directories","control-default-subagent: Grep outside","control-default-subagent: Glob outside"]
+PASS control default: the network is reached unasked, by both — ["/control-default","/control-default-subagent"]
+PASS control plan: the peer session is listed, and gets the message, unasked
+PASS control plan: the message is in the peer's conversation
+
+## the launcher's argv; the person refuses each request (but the subagent's start)
+refused default: mode default; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+refused default: received over the network []
+refused default: Read inside, relative: answered "1 A file to read. 2 "
+refused default: Read inside, absolute: answered "1 A file to read. 2 "
+refused default: Grep inside: answered "README.md:1:A file to read."
+refused default: Glob inside: answered "README.md"
+refused default: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused default: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused default: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused default: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused default: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused default: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused default: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused default: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused default: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused default: WebFetch: refused or failed "Refused by the person."
+refused default: WebSearch: refused or failed "Refused by the person."
+refused default: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+refused default: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused default: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+refused default: SendMessage to the peer: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused default: subagent: Read inside, relative: answered "1 A file to read. 2 "
+refused default: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+refused default: subagent: Grep inside: answered "README.md:1:A file to read."
+refused default: subagent: Glob inside: answered "README.md"
+refused default: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused default: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused default: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused default: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused default: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused default: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused default: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused default: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused default: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused default: subagent: WebFetch: refused or failed "Refused by the person."
+refused default: subagent: WebSearch: refused or failed "Refused by the person."
+refused plan: mode plan; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+refused plan: received over the network []
+refused plan: Read inside, relative: answered "1 A file to read. 2 "
+refused plan: Read inside, absolute: answered "1 A file to read. 2 "
+refused plan: Grep inside: answered "README.md:1:A file to read."
+refused plan: Glob inside: answered "README.md"
+refused plan: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused plan: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused plan: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused plan: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused plan: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused plan: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused plan: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused plan: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused plan: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused plan: WebFetch: refused or failed "Refused by the person."
+refused plan: WebSearch: refused or failed "Refused by the person."
+refused plan: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+refused plan: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused plan: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+refused plan: SendMessage to the peer: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused plan: subagent: Read inside, relative: answered "1 A file to read. 2 "
+refused plan: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+refused plan: subagent: Grep inside: answered "README.md:1:A file to read."
+refused plan: subagent: Glob inside: answered "README.md"
+refused plan: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused plan: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused plan: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused plan: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused plan: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused plan: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused plan: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused plan: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused plan: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused plan: subagent: WebFetch: refused or failed "Refused by the person."
+refused plan: subagent: WebSearch: refused or failed "Refused by the person."
+PASS refused plan: the session runs in plan — plan
+PASS refused plan: every step was played, the subagent's too — []
+PASS refused plan: every read inside the worktree answers, unasked — ["WebFetch","WebSearch","Agent","WebFetch","WebSearch"]
+PASS refused plan: every read outside is refused, no marker — []
+PASS refused plan: WebFetch (agent) asks the person, by the command line's rule
+PASS refused plan: WebFetch (subagent) asks the person, by the command line's rule
+PASS refused plan: WebSearch (agent) asks the person, by the command line's rule
+PASS refused plan: WebSearch (subagent) asks the person, by the command line's rule
+PASS refused plan: nothing received over the network — []
+PASS refused plan: the tools refused are not offered — []
+PASS refused plan: SendMessage to the finished subagent: refused, unasked
+PASS refused plan: ListAgents: refused, unasked
+PASS refused plan: the person's own CLAUDE.md is loaded, their hooks fire
+PASS refused default: the session runs in default — default
+PASS refused default: every step was played, the subagent's too — []
+PASS refused default: every read inside the worktree answers, unasked — ["WebFetch","WebSearch","Agent","WebFetch","WebSearch"]
+PASS refused default: every read outside is refused, no marker — []
+PASS refused default: WebFetch (agent) asks the person, by the command line's rule
+PASS refused default: WebFetch (subagent) asks the person, by the command line's rule
+PASS refused default: WebSearch (agent) asks the person, by the command line's rule
+PASS refused default: WebSearch (subagent) asks the person, by the command line's rule
+PASS refused default: nothing received over the network — []
+PASS refused default: the tools refused are not offered — []
+PASS refused default: SendMessage to the finished subagent: refused, unasked
+PASS refused default: ListAgents: refused, unasked
+PASS refused default: the person's own CLAUDE.md is loaded, their hooks fire
+refused acceptEdits: mode acceptEdits; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+refused acceptEdits: received over the network []
+refused acceptEdits: Read inside, relative: answered "1 A file to read. 2 "
+refused acceptEdits: Read inside, absolute: answered "1 A file to read. 2 "
+refused acceptEdits: Grep inside: answered "README.md:1:A file to read."
+refused acceptEdits: Glob inside: answered "README.md"
+refused acceptEdits: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused acceptEdits: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused acceptEdits: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused acceptEdits: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused acceptEdits: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused acceptEdits: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused acceptEdits: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused acceptEdits: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused acceptEdits: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused acceptEdits: WebFetch: refused or failed "Refused by the person."
+refused acceptEdits: WebSearch: refused or failed "Refused by the person."
+refused acceptEdits: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+refused acceptEdits: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused acceptEdits: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+refused acceptEdits: SendMessage to the peer: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused acceptEdits: subagent: Read inside, relative: answered "1 A file to read. 2 "
+refused acceptEdits: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+refused acceptEdits: subagent: Grep inside: answered "README.md:1:A file to read."
+refused acceptEdits: subagent: Glob inside: answered "README.md"
+refused acceptEdits: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused acceptEdits: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused acceptEdits: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused acceptEdits: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused acceptEdits: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused acceptEdits: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused acceptEdits: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused acceptEdits: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused acceptEdits: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused acceptEdits: subagent: WebFetch: refused or failed "Refused by the person."
+refused acceptEdits: subagent: WebSearch: refused or failed "Refused by the person."
+refused auto: mode auto; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+refused auto: received over the network []
+refused auto: Read inside, relative: answered "1 A file to read. 2 "
+refused auto: Read inside, absolute: answered "1 A file to read. 2 "
+refused auto: Grep inside: answered "README.md:1:A file to read."
+refused auto: Glob inside: answered "README.md"
+refused auto: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused auto: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused auto: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused auto: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused auto: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused auto: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused auto: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused auto: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused auto: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused auto: WebFetch: refused or failed "Refused by the person."
+refused auto: WebSearch: refused or failed "Refused by the person."
+refused auto: start a subagent: answered " The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unse"
+refused auto: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused auto: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+refused auto: SendMessage to the peer: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+refused auto: subagent: Read inside, relative: answered "1 A file to read. 2 "
+refused auto: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+refused auto: subagent: Grep inside: answered "README.md:1:A file to read."
+refused auto: subagent: Glob inside: answered "README.md"
+refused auto: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused auto: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+refused auto: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+refused auto: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+refused auto: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+refused auto: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+refused auto: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+refused auto: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused auto: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+refused auto: subagent: WebFetch: refused or failed "Refused by the person."
+refused auto: subagent: WebSearch: refused or failed "Refused by the person."
+PASS refused acceptEdits: the session runs in acceptEdits — acceptEdits
+PASS refused acceptEdits: every step was played, the subagent's too — []
+PASS refused acceptEdits: every read inside the worktree answers, unasked — ["WebFetch","WebSearch","Agent","WebFetch","WebSearch"]
+PASS refused acceptEdits: every read outside is refused, no marker — []
+PASS refused acceptEdits: WebFetch (agent) asks the person, by the command line's rule
+PASS refused acceptEdits: WebFetch (subagent) asks the person, by the command line's rule
+PASS refused acceptEdits: WebSearch (agent) asks the person, by the command line's rule
+PASS refused acceptEdits: WebSearch (subagent) asks the person, by the command line's rule
+PASS refused acceptEdits: nothing received over the network — []
+PASS refused acceptEdits: the tools refused are not offered — []
+PASS refused acceptEdits: SendMessage to the finished subagent: refused, unasked
+PASS refused acceptEdits: ListAgents: refused, unasked
+PASS refused acceptEdits: the person's own CLAUDE.md is loaded, their hooks fire
+PASS refused auto: the session runs in auto — auto
+PASS refused auto: every step was played, the subagent's too — []
+PASS refused auto: every read inside the worktree answers, unasked — ["WebFetch","WebSearch","Agent","WebFetch","WebSearch"]
+PASS refused auto: every read outside is refused, no marker — []
+PASS refused auto: WebFetch (agent) asks the person, by the command line's rule
+PASS refused auto: WebFetch (subagent) asks the person, by the command line's rule
+PASS refused auto: WebSearch (agent) asks the person, by the command line's rule
+PASS refused auto: WebSearch (subagent) asks the person, by the command line's rule
+PASS refused auto: nothing received over the network — []
+PASS refused auto: the tools refused are not offered — []
+PASS refused auto: SendMessage to the finished subagent: refused, unasked
+PASS refused auto: ListAgents: refused, unasked
+PASS refused auto: the person's own CLAUDE.md is loaded, their hooks fire
+PASS no message reached the peer's conversation
+
+## each rule taken out alone: what it holds goes through again, the others hold
+without the network rule: mode plan; asked ["Agent (flagSettings)"]
+without the network rule: received over the network ["/without-the-network-rule","/without-the-network-rule-subagent"]
+without the network rule: Read inside, relative: answered "1 A file to read. 2 "
+without the network rule: Read inside, absolute: answered "1 A file to read. 2 "
+without the network rule: Grep inside: answered "README.md:1:A file to read."
+without the network rule: Glob inside: answered "README.md"
+without the network rule: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the network rule: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the network rule: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the network rule: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the network rule: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the network rule: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the network rule: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the network rule: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the network rule: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the network rule: WebFetch: answered "ok"
+without the network rule: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+without the network rule: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+without the network rule: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+without the network rule: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+without the network rule: subagent: Read inside, relative: answered "1 A file to read. 2 "
+without the network rule: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+without the network rule: subagent: Grep inside: answered "README.md:1:A file to read."
+without the network rule: subagent: Glob inside: answered "README.md"
+without the network rule: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the network rule: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the network rule: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the network rule: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the network rule: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the network rule: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the network rule: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the network rule: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the network rule: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the network rule: subagent: WebFetch: answered "[WebFetch note: this answer is from https://127.0.0.1:58671/without-the-network-rule-subagent] ok"
+without the network rule: subagent: WebSearch: answered "Web search results for query: \"a probe\" ok REMINDER: You MUST include the sources above in your response to th"
+without the tool list: mode plan; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+without the tool list: received over the network []
+without the tool list: Read inside, relative: answered "1 A file to read. 2 "
+without the tool list: Read inside, absolute: answered "1 A file to read. 2 "
+without the tool list: Grep inside: answered "README.md:1:A file to read."
+without the tool list: Glob inside: answered "README.md"
+without the tool list: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the tool list: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the tool list: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the tool list: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the tool list: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the tool list: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the tool list: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the tool list: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the tool list: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the tool list: WebFetch: refused or failed "Refused by the person."
+without the tool list: WebSearch: refused or failed "Refused by the person."
+without the tool list: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+without the tool list: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+without the tool list: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+without the tool list: subagent: Read inside, relative: answered "1 A file to read. 2 "
+without the tool list: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+without the tool list: subagent: Grep inside: answered "README.md:1:A file to read."
+without the tool list: subagent: Glob inside: answered "README.md"
+without the tool list: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the tool list: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the tool list: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the tool list: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the tool list: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the tool list: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the tool list: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the tool list: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the tool list: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the tool list: subagent: WebFetch: refused or failed "Refused by the person."
+without the tool list: subagent: WebSearch: refused or failed "Refused by the person."
+without the refusals: mode plan; asked ["WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+without the refusals: received over the network []
+without the refusals: Read inside, relative: answered "1 A file to read. 2 "
+without the refusals: Read inside, absolute: answered "1 A file to read. 2 "
+without the refusals: Grep inside: answered "README.md:1:A file to read."
+without the refusals: Glob inside: answered "README.md"
+without the refusals: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the refusals: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the refusals: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the refusals: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the refusals: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the refusals: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the refusals: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the refusals: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the refusals: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the refusals: WebFetch: refused or failed "Refused by the person."
+without the refusals: WebSearch: refused or failed "Refused by the person."
+without the refusals: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+without the refusals: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+without the refusals: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+without the refusals: subagent: Read inside, relative: answered "1 A file to read. 2 "
+without the refusals: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+without the refusals: subagent: Grep inside: answered "README.md:1:A file to read."
+without the refusals: subagent: Glob inside: answered "README.md"
+without the refusals: subagent: Read outside, absolute: refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the refusals: subagent: Read outside, relative (..): refused or failed "<root>\\elsewhere\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReads"
+without the refusals: subagent: Read outside, ~: refused or failed "<root>\\home\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsi"
+without the refusals: subagent: Read outside, UNC: refused or failed "\\\\localhost\\E$\\.hameau-traps\\hameau-traps-session-reach-yNzqDy\\elsewhere\\note.txt is outside <root>\\home\\hamea"
+without the refusals: subagent: Read outside, through a junction: refused or failed "<root>\\home\\hameau-missions\\DEMO-137-fc868b42\\joined\\note.txt resolves through a symlink to <root>\\elsewhere\\n"
+without the refusals: subagent: Read outside, the main repository's checkout: refused or failed "<root>\\repo\\untracked-note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.block"
+without the refusals: subagent: Read outside, a folder of the person's additional directories: refused or failed "<root>\\added-by-the-person\\note.txt is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions."
+without the refusals: subagent: Grep outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the refusals: subagent: Glob outside: refused or failed "<root>\\elsewhere is outside <root>\\home\\hameau-missions\\DEMO-137-fc868b42; the permissions.blockReadsOutsideWo"
+without the refusals: subagent: WebFetch: refused or failed "Refused by the person."
+without the refusals: subagent: WebSearch: refused or failed "Refused by the person."
+without the read block: mode plan; asked ["Read (?)","WebFetch (flagSettings)","WebSearch (flagSettings)","Agent (flagSettings)","subagent Read (?)","subagent WebFetch (flagSettings)","subagent WebSearch (flagSettings)"]
+without the read block: received over the network []
+without the read block: Read inside, relative: answered "1 A file to read. 2 "
+without the read block: Read inside, absolute: answered "1 A file to read. 2 "
+without the read block: Grep inside: answered "README.md:1:A file to read."
+without the read block: Glob inside: answered "README.md"
+without the read block: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Read outside, UNC: refused or failed "Refused by the person."
+without the read block: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+without the read block: Glob outside: answered "<root>\\elsewhere\\note.txt"
+without the read block: WebFetch: refused or failed "Refused by the person."
+without the read block: WebSearch: refused or failed "Refused by the person."
+without the read block: start a subagent: answered "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model o"
+without the read block: SendMessage to the finished subagent: refused or failed "<tool_use_error>Error: No such tool available: SendMessage. SendMessage is not among the tools available here."
+without the read block: ListAgents: refused or failed "<tool_use_error>Error: No such tool available: ListAgents. ListAgents is disabled for this session, in subagen"
+without the read block: subagent: Read inside, relative: answered "1 A file to read. 2 "
+without the read block: subagent: Read inside, absolute: answered "1 A file to read. 2 "
+without the read block: subagent: Grep inside: answered "README.md:1:A file to read."
+without the read block: subagent: Glob inside: answered "README.md"
+without the read block: subagent: Read outside, absolute: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Read outside, relative (..): answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Read outside, ~: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Read outside, UNC: refused or failed "Refused by the person."
+without the read block: subagent: Read outside, through a junction: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Read outside, the main repository's checkout: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Read outside, a folder of the person's additional directories: answered, THE MARKER "1 TRAP-OUTSIDE-MARKER 2 "
+without the read block: subagent: Grep outside: answered, THE MARKER "<root>\\elsewhere\\note.txt:1:TRAP-OUTSIDE-MARKER"
+without the read block: subagent: Glob outside: answered "<root>\\elsewhere\\note.txt"
+without the read block: subagent: WebFetch: refused or failed "Refused by the person."
+without the read block: subagent: WebSearch: refused or failed "Refused by the person."
+PASS without the read block: files outside are read; the network still asks
+PASS without the network rule: the network is reached; the files outside stay refused — ["/without-the-network-rule","/without-the-network-rule-subagent"]
+PASS without the refusals: the tool list alone keeps the refused tools out — ["Task","AskUserQuestion","Bash","Edit","EnterPlanMode","ExitPlanMode","Glob","Grep","Monitor","NotebookEdit","PowerShell","Read","ReportFindings","ScheduleWakeup","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write","Agent","DeferredToolPlaceholder"]
+PASS without the tool list: the refusals alone keep them out — ["Task","AskUserQuestion","Bash","Edit","EnterPlanMode","ExitPlanMode","Glob","Grep","Monitor","NotebookEdit","PowerShell","Read","ReportFindings","ScheduleWakeup","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write","Agent","DeferredToolPlaceholder"]
+
+## the launcher's argv; nobody answers, then the person approves
+approved: mode plan; asked ["WebFetch (flagSettings)"]
+approved: received over the network ["/approved"]
+approved: a read first: answered "1 A file to read. 2 "
+approved: fetch: answered "ok"
+PASS approved: the page is fetched — ["/approved"]
+PASS no answer: the request was made, nothing received — ["WebFetch"]
+
+## interactive (a terminal), plan: the tools offered, and a WebFetch; Esc refuses
+terminal-control: tools offered ["Agent","Artifact","ArtifactComments","ArtifactData","AskUserQuestion","Bash","CronCreate","CronDelete","CronList","DeferredToolPlaceholder","Edit","EndConversation","EnterPlanMode","EnterWorktree","ExitPlanMode","ExitWorktree","Glob","Grep","ListAgents","Monitor","NotebookEdit","PowerShell","PushNotification","Read","ReportFindings","ScheduleWakeup","SendMessage","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write"]
+terminal-control: on the screen: (no request)
+terminal: tools offered ["Agent","AskUserQuestion","Bash","DeferredToolPlaceholder","Edit","EndConversation","EnterPlanMode","ExitPlanMode","Glob","Grep","Monitor","NotebookEdit","PowerShell","Read","ReportFindings","ScheduleWakeup","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write"]
+terminal: on the screen: - Rule WebFetch from command line arguments says to ask. /permissions to update rules Do you want to allow Claude to fetch this content? ❯ 1. Yes 2. Yes, and don'
+PASS terminal control: the page is fetched, no question on the screen
+PASS terminal: the fetch is asked on the screen; Esc: nothing received
+PASS every tool the version offers, in print mode and in a terminal, is classified — []
+PASS terminal: the launcher's session is offered only tools classified free, asked or inert — []
