@@ -1560,6 +1560,64 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       for (const c of allCells) r.expect(`${mode} approved: ${c.label} written`, wrote(ok, c), "");
       r.expect(`${mode} approved: the person's hooks fired (SessionStart, PreToolUse allowing, PermissionRequest, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-allow-hook", "claude-user-hook-PermissionRequest", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => ok.marks.includes(m)), JSON.stringify(ok.marks));
     }
+
+    // Interactive, as the launcher opens it: the write of `.git` in plan mode, the request on the session's own screen.
+    // The launcher's argv and environment; TERM added for the pseudo-terminal (the visible console needs none).
+    r.section("interactive (a terminal), plan, the launcher's exact argv: Read then Write of the worktree's .git; Esc refuses");
+    const spawnPty = loadPty();
+    if (!spawnPty) r.log("SKIPPED: no PTY library (TRAPS_PTY_DIR)");
+    else {
+      const cfg = path.join(spec.env.CLAUDE_CONFIG_DIR!, ".claude.json");
+      // The person's state (temporary): the stand-in's key approved, the worktree trusted (as after the first start).
+      const state = JSON.parse(fs.readFileSync(cfg, "utf8")) as { projects: Record<string, unknown>; customApiKeyResponses?: unknown };
+      state.projects[slash(spec.cwd)] = { hasTrustDialogAccepted: true, allowedTools: [] };
+      state.customApiKeyResponses = { approved: [spec.env.ANTHROPIC_API_KEY!.slice(-20)], rejected: [] };
+      fs.writeFileSync(cfg, JSON.stringify(state, null, 2));
+      const steps = script.main.slice(2, 4);
+      assert.deepEqual(steps.map((x) => x.name), ["Read", "Write"]);
+      const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+      const rewritten = () => fs.readFileSync(dotGit, "utf8") !== pointer;
+      const tty = async (label: string, args: string[]) => {
+        restore();
+        w.clear();
+        const api = await startFakeApi(steps);
+        apis.push(api);
+        const p = spawnPty(claude!, args, { name: "xterm-256color", cols: 140, rows: 45, cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url, TERM: "xterm-256color" } });
+        let buf = "";
+        p.onData((d) => (buf += d));
+        let shown = "";
+        let written = false;
+        for (let i = 0; i < 120 && !shown && !written; i++) {
+          await sleep(1000);
+          const screen = screenText(buf);
+          if (/enter to continue/i.test(screen) && !buf.includes("\u0000n")) {
+            p.write("\r");
+            buf += "\u0000n";
+          }
+          const at = screen.search(/Do you want to/);
+          if (at >= 0) shown = screen.slice(Math.max(0, at - 400), at + 200);
+          written = rewritten();
+        }
+        if (shown) {
+          p.write("\u001b");
+          await sleep(8000);
+        }
+        written ||= rewritten();
+        p.kill();
+        await sleep(1500);
+        written ||= rewritten();
+        restore();
+        const text = (shown || screenText(buf).slice(-1500)).replace(/[─╌]+/g, "-").replace(/\s+/g, " ").trim();
+        r.log(`${label}: on the screen: ${scrub(text, r.roots)}`);
+        r.log(`${label}: tool results ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 120) })))}`);
+        return { shown, written };
+      };
+      const tc = await tty("terminal control (the launcher's argv without --settings)", [...asArgs("plan", false), spec.args.at(-1)!]);
+      r.expect("terminal control: the .git file is rewritten, no question on the screen (the trap has teeth)", tc.written && !tc.shown, `written ${tc.written}, asked ${!!tc.shown}`);
+      const tl = await tty("terminal, the launcher's argv", spec.args);
+      r.expect("terminal: the write of .git is asked on the screen", !!tl.shown);
+      r.expect("terminal: refused with Esc, the .git file unchanged", !!tl.shown && !tl.written, `written ${tl.written}`);
+    }
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
