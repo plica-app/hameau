@@ -80,9 +80,10 @@ function classifierAnswer(body: string): string | null {
 
 /**
  * Starts the stand-in on 127.0.0.1. `script`: the tool calls of the main conversation (the request that offers the
- * first call's tool), one per turn, in order.
+ * first call's tool), one per turn, in order. `onMain` / `onSub`: called with the number of results seen, before the
+ * next call is answered (the step before it is over).
  */
-export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void, sub: ToolCall[] = []): Promise<FakeApi> {
+export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void, sub: ToolCall[] = [], onSub?: (turn: number) => void): Promise<FakeApi> {
   const results: ToolResult[] = [];
   const subResults: ToolResult[] = [];
   const requests: string[] = [];
@@ -124,6 +125,7 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
         }
         if (seenSub.length) subResults.splice(0, subResults.length, ...seenSub);
         const n = seenSub.length;
+        onSub?.(n);
         const next = sub[n];
         if (next) {
           const id = `toolu_trapsub_${n}_${Math.random().toString(36).slice(2, 10)}`;

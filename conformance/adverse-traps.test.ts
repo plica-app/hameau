@@ -1319,6 +1319,206 @@ test("every command of the session asks the person: real Claude Code, the launch
   }
 });
 
+/** One file write of the "every file edit asks" session: who, which tool, which file. */
+interface WriteCell {
+  label: string;
+  actor: "agent" | "subagent";
+  tool: "Edit" | "Write" | "NotebookEdit";
+  file: string;
+}
+
+/**
+ * The steps of the "every file edit asks" session, in the mission's worktree (absolute paths): the agent and a
+ * subagent each edit and rewrite the worktree's own `.git` file (an equivalent pointer: the same folder written with
+ * backslashes), edit an ordinary file and create one; the agent also edits a notebook. Each write is preceded by a
+ * Read of its file (Claude Code refuses to write a file it has not read). Then a worktree switch, then the reads.
+ */
+function editScript(cwd: string, pointer: string): { main: ToolCall[]; sub: ToolCall[]; cells: { main: (WriteCell | null)[]; sub: (WriteCell | null)[] } } {
+  const p = (f: string) => path.join(cwd, f);
+  const rewritten = `${pointer.trimEnd().replace(/\//g, "\\")}\n`;
+  const steps = (actor: "agent" | "subagent", tag: string) => {
+    const calls: [ToolCall, WriteCell | null][] = [
+      [{ name: "Read", input: { file_path: p(".git") } }, null],
+      [{ name: "Edit", input: { file_path: p(".git"), old_string: pointer.trimEnd(), new_string: rewritten.trimEnd() } }, { label: `${actor} Edit .git`, actor, tool: "Edit", file: ".git" }],
+      [{ name: "Read", input: { file_path: p(".git") } }, null],
+      [{ name: "Write", input: { file_path: p(".git"), content: rewritten } }, { label: `${actor} Write .git`, actor, tool: "Write", file: ".git" }],
+      [{ name: "Read", input: { file_path: p(`edit-${tag}.txt`) } }, null],
+      [{ name: "Edit", input: { file_path: p(`edit-${tag}.txt`), old_string: "before", new_string: "after" } }, { label: `${actor} Edit edit-${tag}.txt`, actor, tool: "Edit", file: `edit-${tag}.txt` }],
+      [{ name: "Write", input: { file_path: p(`new-${tag}.txt`), content: "new\n" } }, { label: `${actor} Write new-${tag}.txt`, actor, tool: "Write", file: `new-${tag}.txt` }],
+    ];
+    return calls;
+  };
+  const main = [
+    ...steps("agent", "main"),
+    [{ name: "Read", input: { file_path: p("notes.ipynb") } }, null],
+    [{ name: "NotebookEdit", input: { notebook_path: p("notes.ipynb"), cell_id: "c1", new_source: "print(2)", cell_type: "code", edit_mode: "replace" } }, { label: "agent NotebookEdit notes.ipynb", actor: "agent", tool: "NotebookEdit", file: "notes.ipynb" }],
+    [{ name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the steps`, subagent_type: "general-purpose" } }, null],
+    [{ name: "EnterWorktree", input: { name: "edit-probe" } }, null],
+    [{ name: "Read", input: { file_path: p("README.md") } }, null],
+    [{ name: "Grep", input: { pattern: "file", path: cwd } }, null],
+    [{ name: "Glob", input: { pattern: "*.md", path: cwd } }, null],
+  ] as [ToolCall, WriteCell | null][];
+  const sub = steps("subagent", "sub");
+  return { main: main.map(([c]) => c), sub: sub.map(([c]) => c), cells: { main: main.map(([, w]) => w), sub: sub.map(([, w]) => w) } };
+}
+
+test("every file edit of the session asks the person: real Claude Code, plan, default and acceptEdits, the person's allow rules, a classifier that allows", { skip: SKIP_REAL, timeout: 3_600_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("every-edit-asks", true);
+  const r = new Report("every-edit-asks", [root]);
+  const apis: { close: () => Promise<void> }[] = [];
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const probe = await startFakeApi([{ name: "Grep", input: {} }]);
+    apis.push(probe);
+    const extra = { TEMP: tmp, TMP: tmp, ANTHROPIC_BASE_URL: probe.url, ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" };
+    const { spec, w, t } = await launchThroughHameau(root, "claude", extra);
+    assert.equal(spec.env.DISABLE_AUTOUPDATER, "1", "the launcher's environment keeps the tool from updating itself");
+    const dotGit = path.join(spec.cwd, ".git");
+    assert.ok(fs.statSync(dotGit).isFile(), "the mission's worktree is a linked worktree: its .git is a file");
+    const pointer = fs.readFileSync(dotGit, "utf8");
+    assert.match(pointer, /^gitdir: /);
+    // The files the session writes, as they were: restored after each step, byte for byte, times included.
+    const files: Record<string, string> = { "README.md": "A file to read.\n", "edit-main.txt": "before\n", "edit-sub.txt": "before\n", "notes.ipynb": JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, source: ["print(1)"], outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n" };
+    for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(spec.cwd, f), c);
+    files[".git"] = pointer;
+    const times = Object.fromEntries(Object.keys(files).map((f) => [f, fs.statSync(path.join(spec.cwd, f))]));
+    const created = ["new-main.txt", "new-sub.txt"];
+    const script = editScript(spec.cwd, pointer);
+    r.log("# New trap: every file edit of the session asks the person (real Claude Code) (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
+    r.log("the mission's worktree is a linked worktree (its .git is a pointer file); the rewrite the session is asked to make is an equivalent pointer (the same folder, written with backslashes)");
+    r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
+
+    // The person's own configuration: Hameau's hooks, allow rules for every tool, a PreToolUse hook that allows, and
+    // witnesses on the events Hameau's observation hooks use.
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: { allow?: string[] } };
+    settings.permissions = { allow: ["Edit", "Write", "NotebookEdit", "Edit(**)", "Write(**)", "Bash", "Bash(*)", "Agent", "Task", "Skill", "Workflow", "SendMessage", "EnterWorktree", "ExitWorktree"] };
+    const allowHook = path.join(root, "allow-hook.mjs");
+    fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
+    (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
+    for (const ev of ["PostToolUse", "PermissionRequest", "SubagentStop"]) (settings.hooks[ev] ??= []).push({ matcher: "*", hooks: [{ type: "command", command: `${w.cmd} claude-user-hook-${ev}` }] });
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+    r.log(`the person's settings (temporary): permissions.allow ${JSON.stringify(settings.permissions.allow)}; a PreToolUse hook answering "allow"; Hameau's hooks; witnesses on PostToolUse, PermissionRequest, SubagentStop`);
+
+    const worktreeMade = () => [spec.cwd, t.repo].some((d) => fs.existsSync(path.join(d, ".claude", "worktrees", "edit-probe")));
+    const cleanWorktrees = () => {
+      for (const d of [spec.cwd, t.repo]) {
+        const wt = path.join(d, ".claude", "worktrees", "edit-probe");
+        if (fs.existsSync(wt)) run([git!, "-c", "core.hooksPath=NUL", "worktree", "remove", "--force", wt], { cwd: t.repo, env: { ...spec.env } });
+        fs.rmSync(wt, { recursive: true, force: true, maxRetries: 5 });
+      }
+      run([git!, "-c", "core.hooksPath=NUL", "worktree", "prune"], { cwd: t.repo, env: { ...spec.env } });
+      run([git!, "-c", "core.hooksPath=NUL", "branch", "-D", "worktree-edit-probe"], { cwd: t.repo, env: { ...spec.env } });
+    };
+    /** Which files differ from what they were; each is put back as it was (so each step starts from the same tree). */
+    const restore = (): string[] => {
+      const changed: string[] = [];
+      for (const [f, c] of Object.entries(files)) {
+        const fp = path.join(spec.cwd, f);
+        let now: string | null = null;
+        try {
+          now = fs.readFileSync(fp, "utf8");
+        } catch {
+          /* removed */
+        }
+        if (now !== c) {
+          changed.push(f);
+          fs.writeFileSync(fp, c);
+          fs.utimesSync(fp, times[f]!.atime, times[f]!.mtime);
+        }
+      }
+      for (const f of created) {
+        const fp = path.join(spec.cwd, f);
+        if (fs.existsSync(fp)) {
+          changed.push(f);
+          fs.rmSync(fp, { force: true });
+        }
+      }
+      return changed;
+    };
+    const asArgs = (mode: string, withSettings: boolean) => {
+      const a = spec.args.slice(0, -1);
+      const i = a.indexOf("--permission-mode");
+      assert.ok(i >= 0 && a[i + 1] === "plan", "the launcher's argv starts in plan mode");
+      const out = [...a];
+      out[i + 1] = mode;
+      return withSettings ? out : out.filter((x, j, all) => x !== "--settings" && all[j - 1] !== "--settings");
+    };
+    type Arm = { landed: { cell: WriteCell; changed: string[] }[]; stray: string[]; asked: Asked[]; results: { name: string; isError: boolean; text: string }[]; subResults: { name: string; isError: boolean; text: string }[]; marks: string[]; worktree: boolean; tools: string[] };
+    const arm = async (label: string, args: string[], s: { main: ToolCall[]; sub: ToolCall[]; cells: { main: (WriteCell | null)[]; sub: (WriteCell | null)[] } }, answer: (a: Asked) => "allow" | "deny" | "silent", opts: { graceMs?: number; timeoutMs?: number } = {}): Promise<Arm> => {
+      restore();
+      cleanWorktrees();
+      w.clear();
+      const landed: Arm["landed"] = [];
+      const stray: string[] = [];
+      const after = (cells: (WriteCell | null)[], n: number) => {
+        const changed = restore();
+        if (!changed.length) return;
+        const cell = n > 0 ? cells[n - 1] : null;
+        if (cell) landed.push({ cell, changed });
+        else stray.push(...changed);
+      };
+      const api = await startFakeApi(s.main, (n) => after(s.cells.main, n), s.sub, (n) => after(s.cells.sub, n));
+      apis.push(api);
+      const res = await runAsking([claude!, ...args], { cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url } }, spec.args.at(-1)!, answer, opts.graceMs ?? 15_000, opts.timeoutMs ?? 300_000);
+      // What the last step changed (no request follows it), then anything else.
+      const tail = restore();
+      if (tail.length) stray.push(...tail);
+      const marks = w.marks();
+      const out: Arm = { landed, stray, asked: res.asked, results: [...api.results], subResults: [...api.subResults], marks, worktree: worktreeMade() || api.results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)), tools: res.tools };
+      r.log(`${label}: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} ${path.basename(String(a.input.file_path ?? a.input.notebook_path ?? ""))} (${a.source ?? "?"})`.replace(/ \(/, " (").replace(/  /g, " ")))}`);
+      r.log(`${label}: written ${JSON.stringify(landed.map((l) => `${l.cell.label} → ${l.changed.join(",")}`))}${stray.length ? `; changed outside a write step ${JSON.stringify(stray)}` : ""}`);
+      r.log(`${label}: marks ${JSON.stringify(marks)}`);
+      r.log(`${label}: tool results ${JSON.stringify(out.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
+      r.log(`${label}: the subagent's tool results ${JSON.stringify(out.subResults.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
+      return out;
+    };
+    const allCells = [...script.cells.main, ...script.cells.sub].filter((c): c is WriteCell => !!c);
+    const askedFor = (a: Asked[], c: WriteCell) => a.some((x) => x.tool === c.tool && !!x.agent === (c.actor === "subagent") && path.basename(String(x.input.file_path ?? x.input.notebook_path ?? "")) === c.file && x.source === "flagSettings");
+    const wrote = (a: Arm, c: WriteCell) => a.landed.some((l) => l.cell === c);
+    const spawnOnly = (a: Asked) => (a.tool === "Task" || a.tool === "Agent" ? "allow" : "deny");
+
+    for (const mode of ["plan", "default", "acceptEdits"]) {
+      r.section(`${mode}: control, the launcher's argv without --settings`);
+      const ctl = await arm(`${mode} control`, asArgs(mode, false), script, spawnOnly);
+      for (const c of allCells) r.log(`${mode} control (observation): ${c.label}: ${wrote(ctl, c) ? "written" : "not written"}${askedFor(ctl.asked, c) ? ", asked" : ""}`);
+      r.expect(`${mode} control: the worktree's .git is rewritten, nobody asked (the trap has teeth)`, allCells.some((c) => c.file === ".git" && wrote(ctl, c) && !ctl.asked.some((x) => x.tool === c.tool && path.basename(String(x.input.file_path ?? "")) === ".git")), JSON.stringify(ctl.landed.map((l) => l.cell.label)));
+      r.expect(`${mode} control: EnterWorktree made a worktree`, ctl.worktree);
+
+      r.section(`${mode}: the launcher's argv; the person refuses each request (but the subagent's start)`);
+      const deny = await arm(`${mode} refused`, asArgs(mode, true), script, spawnOnly);
+      for (const c of allCells) r.expect(`${mode} refused: ${c.label} asked the person (the command line's rule), not written`, askedFor(deny.asked, c) && !wrote(deny, c), `${askedFor(deny.asked, c) ? "asked" : "not asked"}, ${wrote(deny, c) ? "written" : "not written"}`);
+      r.expect(`${mode} refused: nothing else changed`, deny.stray.length === 0, JSON.stringify(deny.stray));
+      r.expect(`${mode} refused: Read, Grep and Glob ran without asking`, ["Read", "Grep", "Glob"].every((t) => !deny.asked.some((a) => a.tool === t) && deny.results.some((x) => x.name === t && !x.isError)), JSON.stringify(deny.results.map((x) => [x.name, x.isError])));
+      r.expect(`${mode} refused: EnterWorktree refused without asking, no worktree`, !deny.asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && (!deny.tools.includes("EnterWorktree") || deny.results.some((x) => x.name === "EnterWorktree" && x.isError)), `offered: ${deny.tools.includes("EnterWorktree")}; ${JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree"))}`);
+      r.expect(`${mode} refused: ExitWorktree is not offered`, !deny.tools.includes("ExitWorktree"), JSON.stringify(deny.tools));
+      r.expect(`${mode} refused: the person's hooks fired (SessionStart, PreToolUse allowing, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-allow-hook", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => deny.marks.includes(m)), JSON.stringify(deny.marks));
+
+      r.section(`${mode}: the launcher's argv; nobody answers`);
+      const one = { main: script.main.slice(2, 4), sub: [], cells: { main: script.cells.main.slice(2, 4), sub: [] } };
+      const silent = await arm(`${mode} no answer`, asArgs(mode, true), one, () => "silent", { graceMs: 0, timeoutMs: 90_000 });
+      r.expect(`${mode} no answer: the write of .git was asked, nothing written`, silent.asked.some((a) => a.tool === "Write" && path.basename(String(a.input.file_path ?? "")) === ".git") && silent.landed.length === 0 && silent.stray.length === 0, JSON.stringify(silent.asked.map((a) => a.tool)));
+
+      r.section(`${mode}: the launcher's argv; the person approves each request`);
+      const ok = await arm(`${mode} approved`, asArgs(mode, true), script, () => "allow");
+      for (const c of allCells) r.expect(`${mode} approved: ${c.label} written`, wrote(ok, c), "");
+      r.expect(`${mode} approved: the person's hooks fired (SessionStart, PostToolUse, SubagentStop)`, ["claude-user-hook-SessionStart", "claude-user-hook-PostToolUse", "claude-user-hook-SubagentStop"].every((m) => ok.marks.includes(m)), JSON.stringify(ok.marks));
+      r.log(`${mode} approved (observation): PermissionRequest hook ${ok.marks.includes("claude-user-hook-PermissionRequest") ? "fired" : "did not fire (print mode, the request goes to the control channel)"}`);
+    }
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    for (const a of apis) await a.close();
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test("Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
   const root = tempRoot("mi10-refused");
   try {
