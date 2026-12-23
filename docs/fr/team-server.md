@@ -75,8 +75,8 @@ le commit `HEAD` complet (son auteur, sa date et sa première ligne sont marqué
 branche créée (`mission/<CLÉ>`, refusée si elle existe déjà), le dossier de travail (`~/hameau-missions/…`, hors du
 dépôt), le programme par son chemin, le dossier de configuration de l'outil (son compte), le mode effectif (lecture
 seule), la commande exacte et le premier message (« Ticket ESP-123. Commence par lire le ticket et proposer un
-plan. » : aucun texte du ticket, l'agent le lit avec tes propres outils). Elle dit aussi que tes règles
-« autoriser » s'appliquent, que dans la session git ne lance aucun programme que nomme la configuration du dépôt (et tes filtres sont coupés). **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
+plan. » : aucun texte du ticket, l'agent le lit avec tes propres outils). Elle dit aussi ce que la session te
+demandera, ce qui lui est refusé, que ses outils de lecture restent dans le dossier de travail, que dans la session git ne lance aucun programme que nomme la configuration du dépôt (et tes filtres sont coupés). **Démarrer** ne fonctionne qu'au clic, une fois la carte visible depuis
 2 secondes (compté à nouveau quand elle redevient visible), et seulement depuis le Bureau. Juste avant de lancer, Hameau refait tout le
 calcul : si quoi que ce soit a changé (le commit, une branche apparue, un réglage, le programme mis à jour), rien
 ne démarre et la demande échoue avec le code `changed`. La session s'ouvre dans une nouvelle fenêtre, sans shell,
@@ -90,7 +90,8 @@ Démarrer un agent, c'est exécuter du code sur ta machine, et des risques demeu
 - le texte du ticket et les fichiers `CLAUDE.md` ou `AGENTS.md` du dépôt peuvent orienter l'agent, dans ce que la lecture seule permet ;
 - un serveur compromis peut proposer un lancement plausible : lis la carte avant de cliquer ;
 - une session élargie à l'écriture fait ce que tu autorises (Codex et Grok, qui exécuteraient sans demander ce que leur bac à sable autorise, ne sont pas en V1) ;
-- tes propres règles « autoriser » de `~/.claude` s'appliquent toujours.
+- une commande que tu approuves fait tout ce que tu peux faire : tes propres règles « autoriser » de `~/.claude` ne lèvent pas ces demandes, mais tes autres réglages s'appliquent ;
+- reprise à la main (`claude --resume`), la session est une session ordinaire : ces règles n'y sont plus.
 
 Le détail est dans les [risques résiduels](../spec/missions.md#residual-risks) de la spec.
 

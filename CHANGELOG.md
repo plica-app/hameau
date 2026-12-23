@@ -38,6 +38,14 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
+- Missions: only a short list of tools runs without asking in a session started without Francois (`claude-code-v4`).
+  The launcher now gives Claude Code the list of tools the session has (`--tools`): a tool nobody classified is not
+  there. WebFetch, WebSearch and ScheduleWakeup ask you, a subagent's too; Read, Grep and Glob are refused outside the
+  mission's worktree, whatever the spelling of the path; SendMessage and ListAgents (your other sessions), scheduled
+  prompts, notifications, published pages and MCP tools are refused. Without SendMessage a finished subagent can't be
+  continued: the agent starts a new one. The card says so, and that a session resumed by hand is an ordinary one, without
+  these rules. At Start, a link of the worktree that leads out of it refuses the launch, and the tree is read without
+  blocking the service. New traps with the real CLI; evidence committed.
 - Missions: every file edit of a session started without Francois asks you too, and switching to another worktree
   is refused (`claude-code-v3`). The launcher's "ask" rule now also covers Edit, Write and NotebookEdit (without it,
   in plan mode, Claude Code may let its permission classifier approve a write to a file it holds sensitive, the

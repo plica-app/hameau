@@ -152,6 +152,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
             <ul className="setup-note mission-notes">
               <li>{t("missionCard.disabled")}</li>
               <li>{t("missionCard.commandsAsk")}</li>
+              <li>{t("missionCard.kept")}</li>
               <li>
                 {plan.userAllowRules === null
                   ? t("missionCard.allowRulesUnknown", { where: plan.account })
@@ -163,6 +164,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
               {plan.networkOpen && <li>{t("missionCard.network")}</li>}
               {card.provider === "codex" && <li>{t("missionCard.codexTrust")}</li>}
               <li>{t("missionCard.ticketText")}</li>
+              <li>{t("missionCard.resume")}</li>
             </ul>
           ) : (
             <p className="setup-note">{t("missionCard.noLauncher")}</p>

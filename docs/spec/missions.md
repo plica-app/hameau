@@ -33,9 +33,10 @@ nouveau n'écoute. Elle ne renvoie que des statuts codés, jamais une sortie, un
 Ce qui reste possible, et qu'on assume (détail en [Risques résiduels](#residual-risks)) : le texte d'un ticket et les
 fichiers `CLAUDE.md` / `AGENTS.md` du dépôt peuvent orienter l'agent (R1) ; un serveur compromis peut proposer des
 lancements plausibles qu'un humain accepte (R2) ; en mode écriture, Codex et Grok exécutent ce que leur sandbox
-autorise (R3) ; sans François, chaque commande et chaque modification de fichier de Claude Code te demande ton accord,
-même si une de tes règles « autoriser » de `~/.claude` l'autoriserait, et ce que tu approuves s'exécute avec tes droits
-(R4).
+autorise (R3) ; sans François, chaque commande, chaque modification de fichier et chaque accès au web de Claude Code te demande
+ton accord, même si une de tes règles « autoriser » de `~/.claude` l'autoriserait, ses outils de lecture restent dans le
+worktree, et ce que tu approuves s'exécute avec tes droits (R4) ; reprise à la main, la session est une session ordinaire,
+sans ces règles (R5).
 
 Le reste du document est en anglais, comme les autres specs du protocole : modèle de menace, invariants, protocole
 HTTP, contrat Hameau ↔ Francois, carte de confirmation et empreinte, questions ouvertes.
@@ -142,7 +143,8 @@ Every ticket respects them. They are numbered as in the epic.
    `bypassPermissions`, `DangerFullAccess`, sandbox `off` or `--always-approve`. Profile `extraArgs` are ignored.
    Claude Code's plan mode alone is not what keeps a file from being written without the person (it may hand a write
    to its permission classifier): without Francois, every file edit asks the person, in plan and in the modes they
-   widen to, `acceptEdits` included ([matrix](missions-launch-matrix.md#every-command-and-every-file-edit-asks-claude-code-v3)).
+   widen to, `acceptEdits` included; so does every web access, and Claude Code's reading tools stay in the worktree
+   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v4)).
 8. **Only one's own machines (V1).** The server refuses to target a machine that is not the requester's. The daemon
    compares the request's `requester` with the owner it pinned. This only protects against an honest but buggy
    server; the real barrier is the local confirmation.
@@ -176,15 +178,21 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
 - **R3, write mode.** Once the person widens a Codex or Grok session to writing, the tool runs without asking the
   commands its sandbox allows. MI-6 must prove, OS by OS, that the sandbox is really enforced; otherwise write mode
   stays forbidden for remote sessions on that OS.
-- **R4, the person's own rules, and the commands they approve.** Without Francois, every Claude Code tool that runs
-  a command, edits a file or starts more work (a subagent, a workflow, a skill) asks the person each time, whatever
-  their own allow rules or hooks say, and the worktree tools are refused (rules the launcher gives on the command line:
-  [matrix](missions-launch-matrix.md#every-command-and-every-file-edit-asks-claude-code-v3)); their allow rules for the
-  other tools still apply. A command or an edit the person approves runs with their rights and can do anything they
+- **R4, the person's own rules, and the commands they approve.** Without Francois, a session has only the Claude Code
+  tools the launcher lists. Those that run a command, edit a file, reach the web or start more work (a subagent, a
+  workflow, a skill) ask the person each time, whatever their own allow rules or hooks say; the worktree tools and
+  those that reach another session or a service are refused; Read, Grep and Glob are held to the worktree (rules the
+  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v4)). What the
+  session reads in the worktree still goes to the model's provider, as in any session. A command or an edit the person approves runs with their rights and can do anything they
   can, a command that gives git another configuration or an edit of a file under `.git` included: the session's git environment is a second barrier, not a promise
   about approved commands. A tool a later version of the CLI adds, or a managed policy that keeps only its own
   permission rules, is not covered until proved. With Francois, and for the other tools, the person's own rules
   apply. The card says so.
+- **R5, a session resumed by hand.** The launcher's rules are arguments and an environment of the process it starts;
+  Claude Code doesn't keep them with the conversation. `claude --resume` typed by the person (the command Claude Code
+  itself prints when it exits), or a new `claude` in the worktree, is an ordinary session, outside the mission's frame:
+  their allow rules apply, and the repository's settings and hooks load
+  ([matrix](missions-launch-matrix.md#resumed-by-hand)). Not prevented, stated on the card.
 
 ## Versions and negotiation
 
@@ -585,7 +593,7 @@ It shows, from local data only:
 | Tool, account, model | Resolved locally |
 | Effective mode | Read-only (`plan`, or the tool's read-only sandbox) |
 | What is disabled | Repository hooks, settings, MCP servers; "`CLAUDE.md` / `AGENTS.md` will be read" (R1) |
-| Your own rules | Without Francois: "Every command and every file edit will ask you in the session, even if one of your rules allows it; switching to another worktree is refused", and "Your allow rules in `~/.claude` apply" for the other tools (R4); with the tool's equivalent otherwise |
+| Your own rules | Without Francois: every command, file edit, web access, subagent and skill will ask in the session, even if one of the person's rules allows it; the reading tools stay in the working folder; reaching other sessions, switching worktree, scheduling, notifying, publishing and MCP tools are refused; the person's "allow" rules lift none of these questions (R4); resumed by hand, it is an ordinary session (R5). With the tool's equivalent otherwise |
 | Ticket text | Without Francois: none, the template holds the key only. With Francois: the text Francois read, in a block titled "Untrusted data from Jira", with its author and last-modified date |
 | Time | Local time of receipt, and the time left before expiry |
 

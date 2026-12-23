@@ -23,15 +23,19 @@ Ce qui est prouvé, sur une machine Windows 11 :
 - **Git** : la séquence du lanceur (`core.hooksPath` vide, `--attr-source=<arbre vide>`, fsmonitor, sous-modules et
   transports coupés, `GIT_NO_LAZY_FETCH`) crée la branche et le worktree sans aucun hook, filtre, LFS,
   sous-module ni fetch ; un clone partiel échoue au lieu de télécharger.
-- **Chaque commande et chaque modification de fichier demande** (`claude-code-v3`) : le lanceur donne à Claude Code,
-  sur la ligne de commande (`--settings`), une règle « demander » pour chaque outil qui lance une commande (Bash,
-  PowerShell, Monitor), qui écrit un fichier (Edit, Write, NotebookEdit) ou qui lance d'autres travaux (sous-agents,
-  workflows, skills, messages), et une règle « refuser » pour les outils de worktree (EnterWorktree, ExitWorktree).
-  Prouvé avec la vraie CLI et un faux serveur d'API qui répond « autoriser » au classifieur de permissions, en mode
-  plan, default, acceptEdits et auto : la demande arrive quand même à la personne, elle prime sur ses règles
-  « autoriser » et sur un hook qui autorise, elle vaut pour les sous-agents ; sans réponse ou sur refus, aucune
-  de ces commandes ne s'exécute et aucune de ces écritures n'a lieu. Détail :
-  [2](#every-command-and-every-file-edit-asks-claude-code-v3).
+- **Seuls les outils listés tournent sans demander** (`claude-code-v4`) : le lanceur donne à Claude Code, sur la ligne
+  de commande, la liste des outils que la session possède (`--tools`) et ses règles (`--settings`). Libres : lire dans
+  le worktree (Read, Grep, Glob), poser une question, le mode plan, arrêter une tâche, charger un outil. Demandés :
+  chaque commande, chaque modification de fichier, chaque accès au web (WebFetch, WebSearch), les sous-agents,
+  workflows, skills et réveils. Refusés : les outils de worktree, ceux qui joignent une autre session ou un service
+  (messages, notifications, planification, publication) et les outils MCP. Une lecture hors du worktree par ces outils
+  est refusée, quelle que soit l'écriture du chemin. Prouvé avec la vraie CLI et un faux serveur d'API qui répond
+  « autoriser » au classifieur de permissions, en mode plan, default, acceptEdits et auto, sous-agents compris : la
+  demande prime sur les règles « autoriser » de la personne et sur un hook qui autorise ; sans réponse ou sur refus,
+  rien ne s'exécute, rien n'est écrit, rien ne sort. Détail :
+  [2](#only-the-listed-tools-run-without-asking-claude-code-v4).
+- **Reprise à la main** : `claude --resume` sans les options du lanceur ouvre une session ordinaire, sans ces règles, et
+  charge les réglages et hooks du dépôt ([détail](#resumed-by-hand)).
 - **Claude Code** : `--setting-sources user --strict-mcp-config --permission-mode plan` coupe tout ce que le dépôt
   peut exécuter (hooks, `settings.local.json`, `.mcp.json`, `apiKeyHelper`, `statusLine`, `env`, plugins,
   skills, agents, commandes) **et garde les hooks de `~/.claude`**, dont Hameau dépend. `--safe-mode`, `--bare`,
@@ -145,7 +149,7 @@ template holding the ticket key; the working directory is `<wt>`. Two statuses p
 
 | Tool × OS | Exact argv (program by absolute path) | Neutralisation (profile id) | Sandbox | Without Francois | With Francois |
 |---|---|---|---|---|---|
-| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan --settings <ask rules> <brief>` | `claude-code-v3`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept; every command and every file edit asks, the worktree tools refused ([every command and every file edit asks](#every-command-and-every-file-edit-asks-claude-code-v3), [every-command-asks.txt](../../conformance/traps/evidence/windows/every-command-asks.txt), [every-edit-asks.txt](../../conformance/traps/evidence/windows/every-edit-asks.txt)). `claude-code-v1` without `--settings`: **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
+| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan --tools <list> --settings <rules> <brief>` | `claude-code-v4`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept; only the listed tools run without asking ([detail](#only-the-listed-tools-run-without-asking-claude-code-v4), [every-command-asks.txt](../../conformance/traps/evidence/windows/every-command-asks.txt), [every-edit-asks.txt](../../conformance/traps/evidence/windows/every-edit-asks.txt), [session-reach.txt](../../conformance/traps/evidence/windows/session-reach.txt)). `claude-code-v1` without `--settings`: **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
 | **Codex × Windows** (profile kept for later; not launched in V1) | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Exclu en V1** (Antoine's decision): the read-only sandbox lets a session read the person's files and reach the loopback; the signed-in TUI's trust prompt is **not proved** | **Exclu en V1** (Antoine's decision) |
 | **Grok × Windows** | none | cannot be met: no flag forces a folder untrusted, a worktree inherits trust ([grok.txt](../../conformance/traps/evidence/windows/grok.txt)) | **None**: "this build has no sandbox enforcement for this platform" | **Exclu en V1** | **Exclu en V1** |
 | **Claude Code × Linux** | `<abs>/claude --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | same flags expected; not proved | not applicable (plan) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
@@ -232,33 +236,56 @@ No Grok session could start without a real login, so these are discoveries (`gro
 
 | Tool | Mechanism kept | Keeps `~/.claude` hooks (Hameau) | Rejected alternatives, and why |
 |---|---|---|---|
-| Claude Code | `--setting-sources user` + `--strict-mcp-config` + `--permission-mode plan` + `--settings '{"permissions":{"ask":[…],"deny":[…]}}'` ([every command and every file edit asks](#every-command-and-every-file-edit-asks-claude-code-v3)). In print mode `--setting-sources user` alone already kept `.mcp.json` out (proved); `--strict-mcp-config` is kept as defence in depth, not because a proof needed it | **yes** (proved: user SessionStart and UserPromptSubmit fire, user `apiKeyHelper` used) | `--safe-mode`: drops user hooks **and still runs the project's `apiKeyHelper`**. `--bare`: drops user hooks and OAuth. `--restricted`: drops user settings (and the login). `--settings '{"disableAllHooks":true}'`: drops user hooks, still spawns `.mcp.json` and runs the project `apiKeyHelper` |
+| Claude Code | `--setting-sources user` + `--strict-mcp-config` + `--permission-mode plan` + `--tools <list>` + `--settings '{"permissions":{…}}'` ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v4)). In print mode `--setting-sources user` alone already kept `.mcp.json` out (proved); `--strict-mcp-config` is kept as defence in depth, not because a proof needed it | **yes** (proved: user SessionStart and UserPromptSubmit fire, user `apiKeyHelper` used) | `--safe-mode`: drops user hooks **and still runs the project's `apiKeyHelper`**. `--bare`: drops user hooks and OAuth. `--restricted`: drops user settings (and the login). `--settings '{"disableAllHooks":true}'`: drops user hooks, still spawns `.mcp.json` and runs the project `apiKeyHelper` |
 | Codex | `-c projects={ '<wt>' = {trust_level="untrusted"}, '<main>' = {...} }` + `--sandbox read-only` + `--ask-for-approval on-request`. The keys must be in the exact form Codex compares: a trailing separator, forward slashes or a lowercase drive letter **fail open** (proved); `codexProjectKey()` builds the right one (real path, native separators, uppercase drive, no trailing separator) | n/a (Hameau doesn't observe Codex by hooks); the person's own `CODEX_HOME` config, hooks and rules still apply (R4) | `-c projects={}`: merged with the person's table, trust kept. No trust entry: a worktree of a trusted repository **inherits** the trust (proved). `--ignore-user-config`: drops the person's config, not the project's |
 | Grok | none found | — | `GROK_FOLDER_TRUST` only turns the gate *off*; the `GROK_CONFIG` overlay can't change trust (Grok guide). A worktree inherits trust (proved). A `git clone --shared` checkout is untrusted and loads nothing (proved): a possible V2 path on OSes with a sandbox |
 
-### Every command and every file edit asks (`claude-code-v3`)
+### Only the listed tools run without asking (`claude-code-v4`)
 
-The launcher gives Claude Code its own settings on the command line, `--settings
-'{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","Skill","Agent","Task","Workflow","SendMessage"],"deny":["EnterWorktree","ExitWorktree"]}}'`
-(`server/mission-profiles.ts`, `CLAUDE_ASK_TOOLS`, `CLAUDE_DENY_TOOLS`, `CLAUDE_SESSION_SETTINGS`; in the argv, so in
-the plan, the card and the fingerprint). Whole tools, never a pattern such as `Bash(git *)` or `Edit(.git)`: a pattern
-is matched against the command's text or a path, which `env`, `cmd /c`, a variable, another spelling of the path or a
-script gets around. The rule's source is the command line (`flagSettings`), which `--setting-sources user` doesn't
-drop.
+The rule is a list of what is **free**, not of what is dangerous: a tool is free only if it sends nothing off the
+machine, writes nothing, runs nothing and reads nothing outside the mission's worktree. Every tool of the version
+proved is free, asked or refused; the proof fails on one that isn't classified. The launcher gives, in the argv (so in
+the plan, the card and the fingerprint; `server/mission-profiles.ts`, `CLAUDE_FREE_TOOLS`, `CLAUDE_ASK_TOOLS`,
+`CLAUDE_DENY_TOOLS`, `CLAUDE_READ_BLOCK`, `CLAUDE_SESSION_SETTINGS`):
 
-Inventory of the tools of the version proved (the init message's list; the proof fails on a tool outside it, and on
-an `ask` or `deny` list that differs from the profile's):
+- `--tools <free and asked tools>`: the built-in tools the session has at all. One the list doesn't name is not there,
+  whether or not this inventory knows it (some are offered only with an account signed in);
+- `--settings '{"permissions":{"ask":[…],"deny":[…],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true}}'`.
+  Whole tools, never a pattern such as `Bash(git *)` or `Edit(.git)`: a pattern is matched against the command's text or
+  a path, which `env`, `cmd /c`, a variable, another spelling of the path or a script gets around. The rules' source is
+  the command line (`flagSettings`), which `--setting-sources user` doesn't drop.
 
-| Tool | Why |
-|---|---|
-| `Bash`, `PowerShell`, `Monitor` (a background monitor's command) | run a command: **ask** (a command in the background asks the same) |
-| `Edit`, `Write`, `NotebookEdit` | write a file: **ask**. Without the rule, in plan mode, Claude Code 2.1.357 hands a write to a file it holds sensitive, the worktree's own `.git` among them, to its permission classifier, which may let it through without the person; in `default`, `acceptEdits` and `auto`, the person's allow rules or the mode let an edit through without a question (probed) |
-| `Task`/`Agent`, `Workflow`, `SendMessage` | start more work from the session: **ask**; a subagent's own tools go through the same rules (proved for its commands and its edits) |
-| `Skill` | **ask**; a skill's `` !`cmd` `` is a command: refused without asking under the rule (probed) |
-| `EnterWorktree`, `ExitWorktree` | run git themselves and move the session into a worktree no check of the launcher has seen: **deny** (not offered to the session, refused without a question) |
-| `CronCreate`, `ScheduleWakeup` | schedule a prompt in this session: its tools ask the same |
-| `Read`, `Grep`, `Glob` | read: no question (proved) |
-| the others (`WebFetch`, `WebSearch`, `AskUserQuestion`, `EnterPlanMode`, `ExitPlanMode`, `ListAgents`, `PushNotification`, `ReportFindings`, `TaskStop`, `ToolSearch`, `CronDelete`, `CronList`) | run no command, write no file |
+| | Tools of the version proved | Why |
+|---|---|---|
+| **free** | `Read`, `Grep`, `Glob` | read, in the worktree only (the read block, below) |
+| **free** | `AskUserQuestion`, `EnterPlanMode`, `ExitPlanMode`, `ReportFindings`, `TaskStop`, `ToolSearch` | ask the person, change to a stricter mode, show findings, stop a task the session started, load a tool's schema |
+| **ask** | `Bash`, `PowerShell`, `Monitor` (a background monitor's command) | run a command (one in the background asks the same) |
+| **ask** | `Edit`, `Write`, `NotebookEdit` | write a file. Without the rule, in plan mode, Claude Code 2.1.357 hands a write to a file it holds sensitive, the worktree's own `.git` among them, to its permission classifier, which may let it through without the person; in `default`, `acceptEdits` and `auto`, the person's allow rules or the mode let an edit through without a question (probed). The plan file is written with these tools: it asks too |
+| **ask** | `WebFetch`, `WebSearch` | reach the network. Without the rule, neither asks |
+| **ask** | `Task`/`Agent`, `Workflow`, `ScheduleWakeup` | start more work from the session, now or later; a subagent's own tools go through the same rules (proved for its commands, edits, reads and fetches) |
+| **ask** | `Skill` | a skill's `` !`cmd` `` is a command: refused without asking under the rule (probed) |
+| **deny** | `EnterWorktree`, `ExitWorktree` | run git themselves and move the session into a worktree no check of the launcher has seen |
+| **deny** | `SendMessage`, `ListAgents` | reach the person's other sessions, which act under their own rules |
+| **deny** | `CronCreate`, `CronDelete`, `CronList`, `PushNotification`, `RemoteTrigger`, `SendToProject`, `SendToProjectContext`, `SendUserFile`, `Artifact`, `ArtifactComments`, `ArtifactData`, `ArtifactCheck` | scheduled prompts that may outlive the session, notifications, work and pages on an account's services |
+| **deny** | `mcp__*` | every MCP tool. `--strict-mcp-config` already leaves the person's and the repository's servers out; this covers the built-in ones |
+
+`EndConversation` and `DeferredToolPlaceholder` are offered whatever `--tools` says; they do nothing outside the
+conversation. A refused tool isn't offered to the session, and a call to it fails without a question.
+
+**What the refusals cost.** `SendMessage` is also how Claude Code continues a finished subagent: in a mission's session
+the agent starts a new subagent (asked) and gives it the context again. No `/loop` on a schedule, no notification on
+another device, no published page, no MCP server. The person who needs one opens an ordinary session.
+
+**Reads.** `blockReadsOutsideWorkingDirectories` refuses, without a question, a read by Claude Code's own tools outside
+the working directories; it counts the person's own `permissions.additionalDirectories` as inside.
+`blockFileToolReadsOutsideWorkingDirectories` doesn't count them, but is honoured only from the command line and, by the
+CLI's own description, isn't in force in a session sent to the background. Both are given. Probed: absolute, `..`, `~`,
+UNC and `\\?\` paths, a junction in the worktree, the main repository's checkout and its `.git`, the person's settings and
+other conversations are refused to `Read`; an absolute path and a junction to `Grep`, an absolute path to `Glob`; the same
+for a subagent. So is an `@file` in a prompt.
+Files of the worktree answer without a question; the session's own plan file and its stored tool results stay readable;
+the person's settings, hooks and `CLAUDE.md` still load. Not proved: whether a UNC path to another machine causes any
+network traffic before it is refused.
 
 Proved on Windows 11 with Claude Code **2.1.357**, the real CLI, the launcher's argv and environment, its model a
 stand-in on the loopback that also answers Claude Code's permission classifier "allow"; the person's own settings
@@ -266,7 +293,7 @@ with allow rules for every tool (`Bash(*)`, `Edit`, `Write(**)`, `Agent`, `Enter
 that answers `allow`.
 
 - Commands ([every-command-asks.txt](../../conformance/traps/evidence/windows/every-command-asks.txt)). Control (the
-  same argv without `--settings`): every command runs, nobody is asked, `EnterWorktree` makes a worktree. With the
+  same argv without `--settings` nor `--tools`): every command runs, nobody is asked, `EnterWorktree` makes a worktree. With the
   launcher's argv: `Bash` (also through `env` and in the background), `PowerShell`, `Monitor`, `Skill`, the start of a
   subagent and that subagent's `Bash` ask the person; refused, or without an answer, nothing runs; approved, the
   command runs; `EnterWorktree` is not available to the session (no worktree made); `Read`, `Grep`, `Glob` answer
@@ -285,6 +312,16 @@ that answers `allow`.
   ("Allowed by auto mode" on the screen); with the launcher's argv the request is on the screen ("Do you want to
   overwrite .git?") and Esc leaves the file unchanged.
 
+- Reads, network, other sessions ([session-reach.txt](../../conformance/traps/evidence/windows/session-reach.txt)), in
+  `plan`, `default`, `acceptEdits` and `auto`, by the agent and a subagent; a made-up marker in files outside the
+  worktree, an https receiver on the loopback, a stand-in second session with the same temporary configuration folder.
+  Control (no `--settings`, no `--tools`): the marker is read, the receiver reached, the second session gets the message,
+  nobody asked. With the launcher's argv: every read outside is refused; `WebFetch` and `WebSearch` ask, by the command
+  line's rule; refused or unanswered, the receiver gets nothing; approved, the page is fetched; the messaging tools are
+  not there and the second session gets nothing. Each rule taken out alone lets through what it holds, and only that. In
+  a terminal: the fetch is asked on the screen, Esc refuses; the tools a terminal session offers are all classified
+  (it offers more than print mode does).
+
 Probed besides (2.1.357, print mode, the `claude-code-v2` rule for commands): the rule held in `default`,
 `acceptEdits` and `auto` for a command, and the person's allow rules are live without it.
 
@@ -292,10 +329,28 @@ Plan mode is not what keeps a file from being written without the person (see `E
 mode the person can switch to, so widening to `acceptEdits` no longer skips the question for an edit.
 
 Limits, stated: a command or an edit the person approves runs with their rights and can do anything they can, a
-rewrite of a file under `.git` included; the rule covers the tools of the version proved (a later version's new tool
-is not covered until classified; `DISABLE_AUTOUPDATER=1` and the tool's file in the fingerprint keep the version the
+rewrite of a file under `.git` included; a command the person approves is not held by the read block and reaches the network as they can;
+what the session reads in the worktree goes to the model's provider, as in any session; the proofs use a key that is not
+one, so the tools offered only with an account signed in were not seen live: `--tools` leaves out those it doesn't
+name; the rules cover the tools of the version proved (a later version's behaviour
+is not covered until proved; `DISABLE_AUTOUPDATER=1` and the tool's file in the fingerprint keep the version the
 card names); a managed policy that keeps only its own permission rules would drop the launcher's (not probed: it
 needs the machine's policy).
+
+#### Resumed by hand
+
+The launcher's options and environment belong to the process it starts; Claude Code doesn't store them with the
+conversation. When the session ends, Claude Code prints `claude --resume <id>`, without them. Proved to the end
+([manual-resume.txt](../../conformance/traps/evidence/windows/manual-resume.txt)): resumed that way, the mode is still
+`plan`, but a command the person's allow rules cover runs without a question, and the repository's own settings and
+hooks load. A plain `claude` started in the worktree is the same. **Such a session is an ordinary one, outside the
+mission's frame**; the card says so.
+
+No fix kept. Rules that would follow the conversation must live in a file Claude Code reads by itself: the person's
+global settings (they would apply to every session, and Hameau doesn't change them for this), or the worktree's
+`.claude/` (written in the repository's tree, and loading it loads the repository's settings with it). Not saving the
+conversation would take it away from the person and from Hameau, and wouldn't stop a plain `claude`. The same options
+given again with `--resume` do bring the rules back (proved), not the session's git environment.
 
 **Env.** The launcher builds the session's environment explicitly: the kept names of the service's environment
 (`server/mission-launch.ts`, `KEPT_ENV`), minus `GROK_FOLDER_TRUST`, plus what it sets itself (`missionSet`):
@@ -462,7 +517,7 @@ session changes afterwards (a pull, a checkout, a command that writes `.git/conf
 session's git environment still holds for everything it lists, not for a key added later that it doesn't. And the
 environment holds for git as the session's tools and hooks start it: a command that gives git another configuration
 (an option such as `-c` or `--git-dir`, a variable such as `GIT_CONFIG_*` or `GIT_DIR`) runs what that configuration
-names: every command asks the person first ([every command and every file edit asks](#every-command-and-every-file-edit-asks-claude-code-v3)), and once
+names: every command asks the person first ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v4)), and once
 approved it runs (R4). Functional limits: at the card and again at Start the launcher lists the whole tree, searches
 every blob (`git grep -a`) and reads each tracked `config` with one git call; on a very large repository this takes
 time, and a call past its limits (60 s, 64 MiB of output) refuses the plan (it fails closed).
@@ -548,12 +603,15 @@ the proofs run on the shipped values; launch helper in `server/windows-launch.ts
   `codexProjectKey()`, read-only, on-request.
 - Grok: `unsupported`.
 - Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`. **Done** (the helper; conhost isn't involved, so only NUL is refused).
-- Plan fields: `neutralisation` = `["git-v1", "git-session-v3", "claude-code-v3"]`, `argv` as above,
+- Plan fields: `neutralisation` = `["git-v1", "git-session-v3", "claude-code-v4"]`, `argv` as above,
   `env` = the git variables plus removed `GROK_FOLDER_TRUST`, and the session's git environment in `env.set`.
 - Session's git environment: `git-session-v3` ([5](#the-sessions-git-environment-git-session-v3)); refuse what it
-  can't switch off; after the worktree is extracted, check its folders on the disk before the agent starts.
-- Card: the person's git filters no longer run in the session; every command and every file edit will ask for the
-  person's approval; switching to another worktree is refused.
+  can't switch off; after the worktree is extracted, check its folders on the disk before the agent starts, and refuse a
+  link that leads out of it (on a machine where git makes real links, one to a git directory elsewhere would be opened
+  through it). The tree is read without blocking the daemon. `core.symlinks` is not forced off: where the person turned
+  it on, their own git would then show every link of the worktree as changed.
+- Card: the person's git filters no longer run in the session; what will ask for the person's approval, what
+  is refused, reads kept in the worktree, and that a session resumed by hand is an ordinary one.
 
 ## What MI-9 must apply (Francois)
 

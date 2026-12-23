@@ -96,25 +96,33 @@ repositories refused `unsupported`, with real git.
 
 **FR.** « every command of the session asks the person » (avec `HAMEAU_TRAPS_REAL_CLI=1`) : la vraie CLI avec l'argv
 du lanceur, un faux serveur d'API qui répond « autoriser » au classifieur de permissions, des règles « autoriser » et
-un hook qui autorise chez la personne ; bras témoin sans `--settings` ; chaque commande (sous-agent compris) demande,
+un hook qui autorise chez la personne ; bras témoin sans `--settings` ni `--tools` ; chaque commande (sous-agent compris) demande,
 rien ne part sur refus ou sans réponse ; en terminal si `TRAPS_PTY_DIR` est donné. Preuve :
 `evidence/windows/every-command-asks.txt`. « every file edit of the session asks the person » (même réglage) : en mode
 plan, default, acceptEdits et auto, l'agent et un sous-agent modifient et réécrivent le fichier `.git` du worktree,
-modifient un fichier ordinaire et en créent un ; bras témoin sans `--settings` ; chaque écriture demande, aucun fichier
+modifient un fichier ordinaire et en créent un ; bras témoin sans `--settings` ni `--tools` ; chaque écriture demande, aucun fichier
 ne change sur refus ou sans réponse, chacune est écrite si la personne accepte ; preuve :
-`evidence/windows/every-edit-asks.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
+`evidence/windows/every-edit-asks.txt`. « reads outside the worktree, the network and other sessions » (même réglage) :
+lectures hors du worktree, WebFetch vers un récepteur https local, WebSearch, message vers une session paire factice,
+dans les quatre modes, sous-agent compris ; un bras sans chaque règle ; `evidence/windows/session-reach.txt`. « a
+mission's session resumed by hand » : ce que devient la session sans les options du lanceur ;
+`evidence/windows/manual-resume.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
 courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
 sauté avec un message sinon), casse non ASCII, fichiers `gitdir:`, `git archive`, `core.unsetEnvVars`, transport
 file ; preuve : `evidence/windows/git-dir-joined.txt`.
 
 **EN.** "every command of the session asks the person" (with `HAMEAU_TRAPS_REAL_CLI=1`): the real CLI with the
 launcher's argv, a stand-in API that answers the permission classifier "allow", allow rules and an allowing hook in the
-person's settings; a control arm without `--settings`; every command (a subagent's too) asks, nothing runs when refused
+person's settings; a control arm without `--settings` nor `--tools`; every command (a subagent's too) asks, nothing runs when refused
 or unanswered; in a terminal when `TRAPS_PTY_DIR` is given. Evidence: `evidence/windows/every-command-asks.txt`.
 "every file edit of the session asks the person" (the same setup): in plan, default, acceptEdits and auto, the agent
 and a subagent edit and rewrite the worktree's `.git` file, edit an ordinary file and create one; a control arm
-without `--settings`; every write asks, no file changes when refused or unanswered, each is written when approved;
+without `--settings` nor `--tools`; every write asks, no file changes when refused or unanswered, each is written when approved;
 evidence: `evidence/windows/every-edit-asks.txt`.
+"reads outside the worktree, the network and other sessions" (the same setup): reads outside the worktree, WebFetch to a
+local https receiver, WebSearch, a message to a stand-in second session, in the four modes, a subagent's too; one arm
+without each rule; `evidence/windows/session-reach.txt`. "a mission's session resumed by hand": what the session becomes
+without the launcher's options; `evidence/windows/manual-resume.txt`.
 "paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
 `HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
 `gitdir:` files, `git archive`, `core.unsetEnvVars`, the file transport; evidence: `evidence/windows/git-dir-joined.txt`.

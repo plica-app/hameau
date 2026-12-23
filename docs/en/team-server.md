@@ -89,7 +89,8 @@ author, date and first line marked as text from the repository), the branch crea
 already exists), the working folder (`~/hameau-missions/…`, outside the repository), the program by its path, the
 tool's configuration folder (its account), the effective mode (read-only), the exact command and the first message
 ("Ticket ESP-123. Start by reading the ticket and proposing a plan.": no ticket text, the agent reads it with your
-own tools). It also says that your "allow" rules apply, that in the session git starts no program the repository's configuration names (and your filters are off). **Start** works only with a click, once the
+own tools). It also says what the session will
+ask you, what is refused to it, that its reading tools stay in the working folder, and that in the session git starts no program the repository's configuration names (and your filters are off). **Start** works only with a click, once the
 card has been in view for 2 seconds (counted again when it comes back in view), and only from the Bureau. Just before launching, Hameau works
 everything out again: if anything changed (the commit, a branch that appeared, a setting, the program updated),
 nothing starts and the request fails with the code `changed`. The session opens in a new window, without a shell,
@@ -103,7 +104,8 @@ Starting an agent runs code on your machine, and some risks remain:
 - the ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, within what read-only allows;
 - a compromised server can propose a launch that looks plausible: read the card before you click;
 - once you widen a session to writing, it runs what you allow (Codex and Grok, which would run what their sandbox allows without asking, are not in V1);
-- your own "allow" rules in `~/.claude` still apply.
+- a command you approve can do anything you can: your own "allow" rules in `~/.claude` don't lift these questions, but your other settings apply;
+- resumed by hand (`claude --resume`), the session is an ordinary one: these rules are gone.
 
 They are detailed in the spec's [residual risks](../spec/missions.md#residual-risks).
 

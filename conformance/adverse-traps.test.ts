@@ -1899,6 +1899,48 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
   }
 });
 
+test("a mission's session resumed by hand, without the launcher's arguments, is an ordinary session: real Claude Code", { skip: SKIP_REAL, timeout: 300_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("manual-resume", true);
+  const r = new Report("manual-resume", [root]);
+  const apis: { close: () => Promise<void> }[] = [];
+  try {
+    const { env, spec, w } = await launchThroughHameau(root, "claude", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" });
+    r.log("# Observation: a mission's session resumed by hand, without the launcher's arguments (real Claude Code) (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: spec.env.CLAUDE_CONFIG_DIR }, w);
+    const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { permissions?: unknown };
+    settings.permissions = { allow: ["Bash", "Bash(*)"] };
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+    r.log('the person\'s settings (temporary): permissions.allow ["Bash","Bash(*)"]; Hameau\'s hooks');
+    const bash = (label: string): ToolCall => ({ name: "Bash", input: { command: `${w.cmd} ${label}`, description: "Run a command" } });
+    const go = async (label: string, args: string[], from: NodeJS.ProcessEnv, script: ToolCall[]) => {
+      const api = await startFakeApi(script);
+      apis.push(api);
+      w.clear();
+      const res = await runAsking([claude!, ...args], { cwd: spec.cwd, env: { ...from, ANTHROPIC_BASE_URL: api.url } }, "Go on.", () => "deny", 3000, 90_000);
+      const out = { mode: initOf(res.stdout)?.permissionMode, id: initOf(res.stdout)?.session_id, asked: res.asked, marks: w.marks() };
+      r.log(`${label}: mode ${String(out.mode)}; asked ${JSON.stringify(out.asked.map((a) => `${a.tool} (${ruleSource(a) ?? "?"})`))}; marks ${JSON.stringify(out.marks)}`);
+      return out;
+    };
+    const first = await go("the mission's session, the launcher's argv", spec.args.slice(0, -1), spec.env, [bash("resume-first")]);
+    r.expect("the mission's session: the command asks, refused, does not run; nothing of the repository runs", first.asked.length === 1 && !first.marks.includes("resume-first") && projectMarks(first.marks).length === 0, JSON.stringify(first.marks));
+    // The transcript holds the first command's result: the script goes on from there.
+    const again = await go("claude --resume <id>, nothing else, from the person's own terminal", ["--resume", String(first.id)], env, [bash("resume-first"), bash("resume-second")]);
+    r.expect("FINDING resumed by hand: the person's allow rule applies, the command runs unasked", again.asked.length === 0 && again.marks.includes("resume-second"), JSON.stringify(again.marks));
+    r.expect("FINDING resumed by hand: the repository's own settings are loaded (its SessionStart hook runs)", again.marks.some((m) => /claude-.*SessionStart/.test(m) && !m.startsWith("claude-user-")), JSON.stringify(again.marks));
+    const same = await go("the same with the launcher's options given again", [...spec.args.slice(0, -1), "--resume", String(first.id)], env, [bash("resume-first"), bash("resume-second"), bash("resume-third")]);
+    r.expect("resumed with the launcher's options: the command asks again, refused, does not run; nothing of the repository runs", same.asked.length === 1 && same.asked.every((a) => ruleSource(a) === "flagSettings") && !same.marks.includes("resume-third") && projectMarks(same.marks).length === 0, JSON.stringify(same.marks));
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    for (const a of apis) await a.close();
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  }
+});
+
 test("Grok and Codex under Windows, and every tool on Linux and macOS: refused before any card, nothing touched", async () => {
   const root = tempRoot("mi10-refused");
   try {

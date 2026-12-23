@@ -41,13 +41,16 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   missions folders and limits take a Bureau session only. That session protects against forging (the token file
   can't make one), not against theft by a program of your account: one can get it through the socket, or read it
   from the browser's storage. A Claude Code mission session has no system sandbox, and two barriers stand between the
-  repository and a program that runs. First, **every command and every file edit asks you**: the launcher gives
+  repository and a program that runs. First, **only the listed tools run without asking you**: the launcher gives
   Claude Code, on the
-  command line, an "ask" rule for each of its tools that runs a command (Bash, PowerShell, a background monitor), that
-  edits a file (Edit, Write, NotebookEdit) or that starts more work (subagents, workflows, skills, messages), which wins
-  over your own allow rules, over a hook that allows, and over the permission classifier; a subagent's commands and
-  edits ask too, and none of these runs without your answer (the tools of the version proved). Switching to another
-  worktree is refused.
+  command line, the list of tools the session has, and an "ask" rule for each one that runs a command (Bash, PowerShell,
+  a background monitor), that edits a file (Edit, Write, NotebookEdit), that reaches the web (WebFetch, WebSearch) or that
+  starts more work (subagents, workflows, skills, wake-ups), which wins
+  over your own allow rules, over a hook that allows, and over the permission classifier; a subagent's commands,
+  edits and fetches ask too, and none of these runs without your answer (the tools of the version proved). Claude Code's
+  reading tools (Read, Grep, Glob) stay in the mission's worktree. Switching to another worktree, reaching your other
+  sessions, scheduling, notifying, publishing and MCP tools are refused. Resumed by hand without the launcher's options
+  (`claude --resume`), the session is an ordinary one, outside this frame: the card says so.
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped
