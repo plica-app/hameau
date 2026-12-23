@@ -134,6 +134,6 @@ export async function proveClaude(): Promise<Report> {
   }
   r.log("");
   r.log(`result: ${r.failures.length === 0 ? "PROVED" : `NOT PROVED (${r.failures.length} failure(s))`}`);
-  if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });
+  if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   return r;
 }

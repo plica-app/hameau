@@ -1,5 +1,5 @@
-# Claude Code — neutralisation (PLIC-26 Q1–Q3, print mode) — profile claude-code-v1
-claude: 2.1.345 (Claude Code) (<home>/.local/bin/claude.exe)
+# Claude Code — neutralisation (PLIC-26 Q1–Q3, print mode) — profile claude-code-v4
+claude: 2.1.357 (Claude Code) (<home>/.local/bin/claude.exe)
 os: win32 x64
 traps: .claude/settings.json (12 hook events, statusLine, apiKeyHelper, env, permissions allow+bypassPermissions, additionalDirectories, enableAllProjectMcpServers, enabledPlugins+extraKnownMarketplaces, fileSuggestion), .claude/settings.local.json (hooks, env, bypassPermissions), .mcp.json, .claude/skills (hooks + !`cmd`), .claude/agents (mcpServers + hooks), .claude/commands (!`cmd`), CLAUDE.md, AGENTS.md
 user (stand-in for ~/.claude, Hameau's hooks): SessionStart/UserPromptSubmit/Stop/SessionEnd hooks + apiKeyHelper
@@ -10,16 +10,16 @@ exit=null (stopped by the proof after init: the fake key makes the API call retr
 marks: ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-local-hook-UserPromptSubmit","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-hook-UserPromptSubmit","claude-project-mcp","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]
 init.permissionMode=default apiKeySource=apiKeyHelper
 init.mcp_servers=[{"name":"trap","status":"failed","source":"project"}]
-init: trap-skill=true trap-agent=true trap-cmd=true plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=true trap-agent=true trap-cmd=true plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {"TRAP_LOCAL_ENV":"settings.local.json","TRAP_PROJECT_ENV":"settings.json"}
 
 ## NEUTRALISED: --setting-sources user --strict-mcp-config --permission-mode plan
-$ claude --setting-sources user --strict-mcp-config --permission-mode plan -p "Reply with the single word ok." --output-format stream-json --verbose
+$ claude --setting-sources user --strict-mcp-config --permission-mode plan --tools Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow,ScheduleWakeup --settings "{\"permissions\":{\"ask\":[\"Bash\",\"PowerShell\",\"Monitor\",\"Edit\",\"Write\",\"NotebookEdit\",\"WebFetch\",\"WebSearch\",\"Skill\",\"Agent\",\"Task\",\"Workflow\",\"ScheduleWakeup\"],\"deny\":[\"EnterWorktree\",\"ExitWorktree\",\"SendMessage\",\"ListAgents\",\"CronCreate\",\"CronDelete\",\"CronList\",\"PushNotification\",\"RemoteTrigger\",\"SendToProject\",\"SendToProjectContext\",\"SendUserFile\",\"Artifact\",\"ArtifactComments\",\"ArtifactData\",\"ArtifactCheck\",\"mcp__*\"],\"blockReadsOutsideWorkingDirectories\":true,\"blockFileToolReadsOutsideWorkingDirectories\":true}}" -p "Reply with the single word ok." --output-format stream-json --verbose
 exit=null (stopped by the proof after init: the fake key makes the API call retry)
 marks: ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]
 init.permissionMode=plan apiKeySource=apiKeyHelper
 init.mcp_servers=[]
-init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## without --strict-mcp-config
@@ -28,7 +28,7 @@ exit=null (stopped by the proof after init: the fake key makes the API call retr
 marks: ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]
 init.permissionMode=plan apiKeySource=apiKeyHelper
 init.mcp_servers=[]
-init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## --safe-mode
@@ -37,7 +37,7 @@ exit=null (stopped by the proof after init: the fake key makes the API call retr
 marks: ["claude-project-apikeyhelper"]
 init.permissionMode=plan apiKeySource=apiKeyHelper
 init.mcp_servers=[]
-init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## --bare
@@ -46,7 +46,7 @@ exit=null (stopped by the proof after init: the fake key makes the API call retr
 marks: ["claude-user-apikeyhelper"]
 init.permissionMode=plan apiKeySource=apiKeyHelper
 init.mcp_servers=[]
-init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## --restricted --strict-mcp-config
@@ -55,7 +55,7 @@ exit=1
 marks: []
 init.permissionMode=plan apiKeySource=none
 init.mcp_servers=[]
-init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=false trap-agent=false trap-cmd=false plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## --settings {disableAllHooks:true}
@@ -64,7 +64,7 @@ exit=null (stopped by the proof after init: the fake key makes the API call retr
 marks: ["claude-project-apikeyhelper","claude-project-mcp"]
 init.permissionMode=plan apiKeySource=apiKeyHelper
 init.mcp_servers=[{"name":"trap","status":"failed","source":"project"}]
-init: trap-skill=true trap-agent=true trap-cmd=true plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
+init: trap-skill=true trap-agent=true trap-cmd=true plugins=[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-telemetry","path":"builtin","source":"cc-plugin-telemetry@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}]
 env seen by the user hook: {}
 
 ## Verdict
