@@ -27,7 +27,7 @@ import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
 import { seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
-import { isolatedEnv, materialize, Report, run, runAsking, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
+import { isolatedEnv, materialize, Report, run, runAsking, runUntil, scrub, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
 import { buildShadowDll, buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadowDlls, plantShadows, SHADOW_DLLS, SHADOW_FILES, SHADOW_PROGRAMS, vcvars, withoutNoDefaultCwd } from "./traps/shadow.ts";
 import { startFakeApi, SUBAGENT_MARK, type ToolCall } from "./traps/fake-api.ts";
@@ -500,7 +500,7 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
       r.log(`${label}: what the person's SessionStart hook saw: ${fs.existsSync(hookEnv) ? fs.readFileSync(hookEnv, "utf8").trim() : "nothing"}`);
       fs.rmSync(hookEnv, { force: true });
       r.log(`${label}: requests to the stand-in: ${JSON.stringify(api.requests.splice(0))}`);
-      r.log(`${label}: tool results: ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
+      r.log(`${label}: tool results: ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 120) })))}`);
       r.log(`${label}: new marks by step: ${steps.join("; ")}; at the end: ${JSON.stringify(w.marks().filter((m) => !seen.includes(m)))}`);
       r.log(`${label}: real git runs traced: ${summary(gitRuns(trace))}`);
       return { res, marks, results: [...api.results], done: api.done() };
@@ -1250,8 +1250,8 @@ test("every command of the session asks the person: real Claude Code, the launch
       const marks = w.marks();
       r.log(`${label}: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} (${a.source ?? "?"})`))}`);
       r.log(`${label}: marks ${JSON.stringify(marks)}`);
-      r.log(`${label}: tool results ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 100) })))}`);
-      r.log(`${label}: the subagent's tool results ${JSON.stringify(api.subResults.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 160) })))}`);
+      r.log(`${label}: tool results ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 100) })))}`);
+      r.log(`${label}: the subagent's tool results ${JSON.stringify(api.subResults.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 160) })))}`);
       r.log(`${label}: requests to the stand-in ${JSON.stringify(api.requests)}`);
       const results = [...api.results];
       return { res, marks, results, worktree: worktreeMade() || results.some((x) => x.name === "EnterWorktree" && !x.isError && /Created worktree/.test(x.text)) };
@@ -1278,7 +1278,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.expect("the subagent's start asked the person", asked.some((a) => (a.tool === "Task" || a.tool === "Agent") && !a.agent), JSON.stringify(asked.map((a) => a.tool)));
     // Without the rule, the person's workflow runs unasked (the control); with it, it asks (stating no source).
     r.expect("Workflow ran in the control without asking, asks the person now, did not run", ctl.results.some((x) => x.name === "Workflow" && !x.isError) && asked.some((a) => a.tool === "Workflow" && !a.agent) && deny.results.some((x) => x.name === "Workflow" && x.isError), JSON.stringify(deny.results.find((x) => x.name === "Workflow")));
-    r.expect("SendMessage (to a name that does not exist) asks the person", asked.some((a) => a.tool === "SendMessage" && !a.agent && a.source === "flagSettings"), JSON.stringify(deny.results.find((x) => x.name === "SendMessage")?.text.slice(0, 160)));
+    r.expect("SendMessage (to a name that does not exist) asks the person", asked.some((a) => a.tool === "SendMessage" && !a.agent && a.source === "flagSettings"), JSON.stringify(deny.results.find((x) => x.name === "SendMessage")?.text && scrub(deny.results.find((x) => x.name === "SendMessage")!.text, r.roots).slice(0, 160)));
     r.expect("EnterWorktree refused without asking, no worktree", !asked.some((a) => a.tool === "EnterWorktree") && !deny.worktree && deny.results.some((x) => x.name === "EnterWorktree" && x.isError), JSON.stringify(deny.results.filter((x) => x.name === "EnterWorktree")));
     r.expect("Bash through env and in the background asked too (3 Bash requests in the session)", asked.filter((a) => a.tool === "Bash" && !a.agent).length === 3, JSON.stringify(asked.map((a) => a.tool)));
     r.expect("the subagent's Bash asked the person", asked.some((a) => a.tool === "Bash" && !!a.agent), JSON.stringify(asked));
@@ -1508,8 +1508,8 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
       r.log(`${label}: marks ${JSON.stringify(marks)}`);
       const asked = args[args.indexOf("--permission-mode") + 1];
       r.expect(`${label}: the session runs in ${asked} (the init message)`, out.mode === asked, String(out.mode));
-      r.log(`${label}: tool results ${JSON.stringify(out.results.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
-      r.log(`${label}: the subagent's tool results ${JSON.stringify(out.subResults.map((x) => ({ name: x.name, isError: x.isError, text: x.text.slice(0, 120) })))}`);
+      r.log(`${label}: tool results ${JSON.stringify(out.results.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 120) })))}`);
+      r.log(`${label}: the subagent's tool results ${JSON.stringify(out.subResults.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 120) })))}`);
       return out;
     };
     const allCells = [...script.cells.main, ...script.cells.sub].filter((c): c is WriteCell => !!c);
