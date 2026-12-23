@@ -1587,15 +1587,18 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
         p.onData((d) => (buf += d));
         let shown = "";
         let written = false;
+        let notices = 0;
         for (let i = 0; i < 120 && !shown && !written; i++) {
           await sleep(1000);
           const screen = screenText(buf);
-          if (/enter to continue/i.test(screen) && !buf.includes("\u0000n")) {
-            p.write("\r");
-            buf += "\u0000n";
-          }
           const at = screen.search(/Do you want to/);
-          if (at >= 0) shown = screen.slice(Math.max(0, at - 400), at + 200);
+          if (at >= 0) shown = screen.slice(at, at + 220);
+          // A notice ("enter to continue"), each one once; never at the request itself (Enter would approve it).
+          const n = (screen.match(/enter to continue/gi) ?? []).length;
+          if (!shown && n > notices) {
+            p.write("\r");
+            notices = n;
+          }
           written = rewritten();
         }
         if (shown) {
@@ -1607,7 +1610,9 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
         await sleep(1500);
         written ||= rewritten();
         restore();
-        const text = (shown || screenText(buf).slice(-1500)).replace(/[─╌]+/g, "-").replace(/\s+/g, " ").trim();
+        const screen = screenText(buf);
+        const allowed = screen.match(/Allowed by [^\n]{0,40}/)?.[0];
+        const text = (shown || (allowed ? `(no request) … ${allowed}` : `(no request) … ${screen.slice(-300)}`)).replace(/[─╌]+/g, "-").replace(/\s+/g, " ").trim();
         r.log(`${label}: on the screen: ${scrub(text, r.roots)}`);
         r.log(`${label}: tool results ${JSON.stringify(api.results.map((x) => ({ name: x.name, isError: x.isError, text: scrub(x.text, r.roots).slice(0, 120) })))}`);
         return { shown, written };
