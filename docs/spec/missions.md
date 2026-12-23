@@ -140,6 +140,9 @@ Every ticket respects them. They are numbered as in the epic.
 7. **Permission ceiling, read-only by default**, whatever the project's setting: Claude `plan`, Codex and Grok in a
    read-only sandbox. The person widens it afterwards, locally, inside the session. Never `auto`, `acceptEdits`,
    `bypassPermissions`, `DangerFullAccess`, sandbox `off` or `--always-approve`. Profile `extraArgs` are ignored.
+   Claude Code's plan mode alone is not what keeps a file from being written without the person (it may hand a write
+   to its permission classifier): without Francois, every file edit asks the person, in plan and in the modes they
+   widen to, `acceptEdits` included ([matrix](missions-launch-matrix.md#every-command-and-every-file-edit-asks-claude-code-v3)).
 8. **Only one's own machines (V1).** The server refuses to target a machine that is not the requester's. The daemon
    compares the request's `requester` with the owner it pinned. This only protects against an honest but buggy
    server; the real barrier is the local confirmation.

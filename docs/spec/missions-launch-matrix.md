@@ -284,6 +284,9 @@ that answers `allow`.
 Probed besides (2.1.357, print mode, the `claude-code-v2` rule for commands): the rule held in `default`,
 `acceptEdits` and `auto` for a command, and the person's allow rules are live without it.
 
+Plan mode is not what keeps a file from being written without the person (see `Edit` above): the rule is, in every
+mode the person can switch to, so widening to `acceptEdits` no longer skips the question for an edit.
+
 Limits, stated: a command or an edit the person approves runs with their rights and can do anything they can, a
 rewrite of a file under `.git` included; the rule covers the tools of the version proved (a later version's new tool
 is not covered until classified; `DISABLE_AUTOUPDATER=1` and the tool's file in the fingerprint keep the version the
