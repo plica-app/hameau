@@ -275,8 +275,9 @@ that answers `allow`.
 - File edits ([every-edit-asks.txt](../../conformance/traps/evidence/windows/every-edit-asks.txt)), in the mission's
   linked worktree, in `plan`, `default`, `acceptEdits` and `auto`: the agent and a subagent each `Edit` and `Write`
   the worktree's `.git` file, `Edit` an ordinary file and create one; the agent edits a notebook. Control (no
-  `--settings`): in `plan`, the `.git` file is written by the agent and by the subagent without anybody asked; in the
-  other modes, the ordinary files are. With the launcher's argv: every one of these writes asks the person (the
+  `--settings`): in `plan`, the `.git` file is written by the agent and by the subagent without anybody asked; in
+  `default` and `acceptEdits`, the ordinary files are (Claude Code asks for `.git` itself there); in `auto`, all of
+  them are. With the launcher's argv: every one of these writes asks the person (the
   agent's and the subagent's); refused, or without an answer, no file changes; approved, each is written; `Read`,
   `Grep`, `Glob` answer without asking; `EnterWorktree` and `ExitWorktree` are not offered; the person's hooks on the
   events Hameau's use (`SessionStart`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `SubagentStop`) fire.
