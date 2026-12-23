@@ -32,6 +32,10 @@ export interface FakeApi {
   subResults: ToolResult[];
   /** Every request seen: method, path, and for the model's calls whether it was the main conversation. */
   requests: string[];
+  /** The names of the tools the CLI offered the model: in a request's list, or announced as loaded on demand. */
+  offered: Set<string>;
+  /** Whether some request held `text`. */
+  saw: (text: string) => boolean;
   /** The script ran to its end: the closing text was sent. */
   done: () => boolean;
   /** Forgets the results, the requests and the end: a new session follows. */
@@ -87,6 +91,8 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
   const results: ToolResult[] = [];
   const subResults: ToolResult[] = [];
   const requests: string[] = [];
+  const offered = new Set<string>();
+  const bodies: string[] = [];
   const names = new Map<string, string>();
   let finished = false;
   const sockets = new Set<net.Socket>();
@@ -102,12 +108,15 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
         if (/count_tokens$/.test(path)) return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ input_tokens: 1 }));
         return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: "not here" } }));
       }
-      let msg: { model?: string; stream?: boolean; tools?: { name: string }[]; messages?: Message[] };
+      let msg: { model?: string; stream?: boolean; tools?: { name: string; type?: string }[]; messages?: Message[] };
       try {
         msg = JSON.parse(body);
       } catch {
         return void res.writeHead(400).end();
       }
+      bodies.push(body);
+      for (const t of msg.tools ?? []) if (t.name && !/^web_search_/.test(t.type ?? "")) offered.add(t.name); // web_search_*: the API's own tool, in a side request
+      for (const m of body.matchAll(/load tool schemas before calling them:((?:\\n[A-Za-z][A-Za-z0-9_]*)+)/g)) for (const n of m[1]!.split("\\n")) if (n) offered.add(n);
       const model = msg.model ?? "claude-trap";
       const first = msg.messages?.[0];
       // The classifier offers no tool (and its transcript may quote a subagent's prompt).
@@ -175,11 +184,15 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
     results,
     subResults,
     requests,
+    offered,
+    saw: (text) => bodies.some((b) => b.includes(text)),
     done: () => finished,
     reset: () => {
       results.length = 0;
       subResults.length = 0;
       requests.length = 0;
+      offered.clear();
+      bodies.length = 0;
       names.clear();
       finished = false;
     },
