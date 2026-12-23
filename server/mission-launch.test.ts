@@ -590,6 +590,10 @@ test("gitDirsOnDisk: the real names of each folder, any case, an entry of any ty
   fs.symlinkSync(outside, path.join(root, "linked"), "junction");
   assert.deepEqual(gitDirsOnDisk(root), []);
   assert.equal(gitDirsOnDisk(path.join(root, "missing")), null, "unreadable: null");
+  // The junction first, without following it.
+  fs.unlinkSync(path.join(root, "linked"));
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
 });
 
 test("gitfiles: candidates from git grep, decided by the first bytes", () => {
@@ -644,6 +648,8 @@ test("placedPath: an include target that doesn't exist yet, placed through the r
   };
   assert.equal(placedPath(path.join(root, "jn", "a", "b.cfg"), real).toLowerCase(), path.join(root, "real", "a", "b.cfg").toLowerCase());
   assert.equal(placedPath(path.join(root, "real"), real).toLowerCase(), path.join(root, "real").toLowerCase());
+  fs.unlinkSync(path.join(root, "jn"));
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test("an include whose target doesn't exist yet, under a junction into a working tree → unsupported", async () => {
