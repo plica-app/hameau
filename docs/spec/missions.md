@@ -582,7 +582,7 @@ It shows, from local data only:
 | Tool, account, model | Resolved locally |
 | Effective mode | Read-only (`plan`, or the tool's read-only sandbox) |
 | What is disabled | Repository hooks, settings, MCP servers; "`CLAUDE.md` / `AGENTS.md` will be read" (R1) |
-| Your own rules | Without Francois: "Every command will ask you in the session, even if one of your rules allows it", and "Your allow rules in `~/.claude` apply" for the other tools (R4); with the tool's equivalent otherwise |
+| Your own rules | Without Francois: "Every command and every file edit will ask you in the session, even if one of your rules allows it; switching to another worktree is refused", and "Your allow rules in `~/.claude` apply" for the other tools (R4); with the tool's equivalent otherwise |
 | Ticket text | Without Francois: none, the template holds the key only. With Francois: the text Francois read, in a block titled "Untrusted data from Jira", with its author and last-modified date |
 | Time | Local time of receipt, and the time left before expiry |
 
