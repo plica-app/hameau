@@ -300,6 +300,8 @@ export function scrub(text: string, roots: string[] = []): string {
     if (from.length > 3) out = out.split(from).join(to);
     if (from.length > 3) out = out.split(from.toLowerCase()).join(to);
   }
+  const host = os.hostname();
+  if (host.length > 2) out = out.replace(new RegExp(host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "<host>");
   const user = os.userInfo().username;
   if (user.length > 2) out = out.replace(new RegExp(user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "<user>");
   return out;

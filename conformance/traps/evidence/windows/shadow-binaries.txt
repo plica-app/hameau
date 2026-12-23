@@ -1,5 +1,5 @@
 # New trap: programs at the repository's root named like the tools (Windows)
-claude: 2.1.345 (Claude Code); codex: codex-cli 0.155.1
+claude: 2.1.357 (Claude Code); codex: codex-cli 0.155.1
 planted at the root and committed (in the worktree): git.exe, git.com, rg.exe, node.exe, where.exe, cmd.exe, bash.exe, cygpath.exe, powershell.exe, gh.exe, ssh.exe, gpg.exe, gpgsm.exe, ssh-keygen.exe, git.cmd, git.bat, git.ps1
 NoDefaultCurrentDirectoryInExePath: 1 in the launcher's environment (the claude arms); absent from the control's
 PASS control: `cmd /c git` in the worktree runs the repository's program — ["shadow-git.com"]
@@ -7,11 +7,11 @@ claude (launcher's argv and environment, print mode) marks: ["claude-user-apikey
 PASS claude: the session started (the person's SessionStart hook fired)
 PASS claude: Hameau's hook form ran the real Node
 PASS claude: a bare `node` in a hook ran the real Node
-claude: real git runs traced: 10 (status, log, rev-parse, config, remote, worktree, --version)
+claude: real git runs traced: 13 (status, log, rev-parse, config, remote, worktree, --version)
 PASS claude: git ran (the real one, traced), so the lookup was exercised
 claude interactive (PTY) marks: ["claude-user-apikeyhelper","claude-user-bare-node","claude-user-hameau-form","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]; real git runs traced: 13 (status, log, rev-parse, config, remote, --version)
 PASS claude interactive: git ran (traced)
 PASS claude interactive: no program of the repository ran — []
 PASS claude: no program of the repository ran — []
-codex (read-only, exec) marks: ["git-filter-clean","git-lfs-clean"]; real git runs traced: 24 (status, rev-parse, config, remote, ls-remote, fetch)
+codex (read-only, exec) marks: ["git-filter-clean","git-lfs-clean"]; real git runs traced: 16 (status, rev-parse, config, remote, ls-remote)
 PASS codex: no program of the repository ran — []

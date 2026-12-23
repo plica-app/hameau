@@ -1,6 +1,6 @@
 # New trap: what the session's git environment cannot disarm, refused before any card (git alone) (Windows)
 git: git version 2.51.2.windows.1
-the session's git environment (the launcher's, git-session-v2): GIT_CONFIG_COUNT=28, merge.default not given
+the session's git environment (the launcher's, git-session-v3): GIT_CONFIG_COUNT=28, merge.default not given
 
 ## diff.default.textconv, diff.default.command (the repository's configuration)
 PASS control (the session's environment): git diff runs diff.default.textconv — ["gitcfg-diff-default-textconv"]

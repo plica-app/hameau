@@ -989,7 +989,7 @@ test("paths the file system joins, gitfiles, git archive: live under the session
       const h = handoff(t.repo, "claude", "m-r83");
       w.clear();
       const plan = await resolvePlan(h, d);
-      r.expect("the plan, read from the tree's paths, doesn't see it (they differ as written)", plan.ok, JSON.stringify(plan));
+      r.expect("the plan, read from the tree's paths, doesn't see it (they differ as written)", plan.ok, JSON.stringify(plan.ok ? { ok: true, head: plan.plan.head } : plan));
       if (plan.ok) {
         const reports: unknown[] = [];
         const before = opened.length;
