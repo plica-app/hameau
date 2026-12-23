@@ -1383,7 +1383,7 @@ function editScript(cwd: string, pointer: string): { main: ToolCall[]; sub: Tool
   return { main: main.map(([c]) => c), sub: sub.map(([c]) => c), cells: { main: main.map(([, w]) => w), sub: sub.map(([, w]) => w) } };
 }
 
-test("every file edit of the session asks the person: real Claude Code, plan, default and acceptEdits, the person's allow rules, a classifier that allows", { skip: SKIP_REAL, timeout: 3_600_000 }, async () => {
+test("every file edit of the session asks the person: real Claude Code, plan, default, acceptEdits and auto, the person's allow rules, a classifier that allows", { skip: SKIP_REAL, timeout: 3_600_000 }, async () => {
   const claude = which("claude");
   assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
   const root = tempRoot("every-edit-asks", true);
@@ -1511,7 +1511,7 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
     const wrote = (a: Arm, c: WriteCell) => a.landed.some((l) => l.cell === c);
     const spawnOnly = (a: Asked) => (a.tool === "Task" || a.tool === "Agent" ? "allow" : "deny");
 
-    for (const mode of ["plan", "default", "acceptEdits"]) {
+    for (const mode of ["plan", "default", "acceptEdits", "auto"]) {
       r.section(`${mode}: control, the launcher's argv without --settings`);
       const ctl = await arm(`${mode} control`, asArgs(mode, false), script, spawnOnly);
       for (const c of allCells) r.log(`${mode} control (observation): ${c.label}: ${wrote(ctl, c) ? "written" : "not written"}${askedFor(ctl.asked, c) ? ", asked" : ""}`);

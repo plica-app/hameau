@@ -38,6 +38,13 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
+- Missions: every file edit of a session started without Francois asks you too, and switching to another worktree
+  is refused (`claude-code-v3`). The launcher's "ask" rule now also covers Edit, Write and NotebookEdit (without it,
+  in plan mode, Claude Code may let its permission classifier approve a write to a file it holds sensitive, the
+  worktree's own `.git` among them), and the tools that start more work (Skill, Agent/Task, Workflow, SendMessage);
+  EnterWorktree and ExitWorktree get a "deny" rule. Proved in plan, default, acceptEdits and auto, for the agent and a
+  subagent; Read, Grep and Glob still run without asking, your hooks still fire. The card says so. New trap with the
+  real CLI; evidence committed.
 - Missions: every command of a session started without Francois asks you first (`claude-code-v2`). The launcher gives
   Claude Code, on the command line (`--settings`, in the card's argv and the fingerprint), an "ask" rule for each of
   its tools that runs a command (Bash, PowerShell, Monitor, EnterWorktree, ExitWorktree); it wins over your own allow

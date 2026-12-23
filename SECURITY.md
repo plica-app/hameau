@@ -41,16 +41,20 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   missions folders and limits take a Bureau session only. That session protects against forging (the token file
   can't make one), not against theft by a program of your account: one can get it through the socket, or read it
   from the browser's storage. A Claude Code mission session has no system sandbox, and two barriers stand between the
-  repository and a program that runs. First, **every command asks you**: the launcher gives Claude Code, on the
-  command line, an "ask" rule for each of its tools that runs a command (Bash, PowerShell, a background monitor, the
-  worktree tools), which wins over your own allow rules, over a hook that allows, and over the permission classifier;
-  a subagent's commands ask too, and nothing runs without your answer. Second, git: in a mission session git starts no
+  repository and a program that runs. First, **every command and every file edit asks you**: the launcher gives
+  Claude Code, on the
+  command line, an "ask" rule for each of its tools that runs a command (Bash, PowerShell, a background monitor), that
+  edits a file (Edit, Write, NotebookEdit) or that starts more work (subagents, workflows, skills, messages), which wins
+  over your own allow rules, over a hook that allows, and over the permission classifier; a subagent's commands and
+  edits ask too, and nothing runs and no file changes without your answer. Switching to another worktree is refused.
+  Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped
   like a git directory (checked again on the disk once extracted) or a file pointing to one (`gitdir:`), is refused.
   The repository is read when the card is built and again at Start; what the session brings in later (a pull, a
-  checkout) is not read again. A command you approve runs with your rights and can do anything you can, a command that
-  gives git another configuration (an option, a variable) included; read it before you approve. Turning on again a
+  checkout) is not read again. A command or an edit you approve runs with your rights and can do anything you can, a
+  command that gives git another configuration (an option, a variable) or an edit of a file under `.git` included; read
+  it before you approve. Turning on again a
   tool whose sandbox reads your profile and reaches the loopback would need a capability for Start that is never
   stored, and the socket closed to it. Starting an agent does run code on your machine, and some risks remain by
   design: a ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent toward a command you may
