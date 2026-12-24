@@ -38,6 +38,13 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
+- Missions: the memory Claude Code keeps for a repository no longer reaches a session started without Francois, and its
+  files are refused to the reading tools (`claude-code-v5`). ScheduleWakeup is refused, no longer asked. Claude Code older
+  than 2.1.357 starts no mission. Nor does a repository you haven't trusted yet in Claude Code: answering its question from
+  a mission would have trusted the whole repository for good, so the card asks you to decide in a session of your own
+  first; Hameau only reads that record. In both cases the card says what to do and updates once done. The card also says
+  that the repository's `CLAUDE.md` isn't loaded by itself, what the request in the terminal doesn't show, what "don't ask
+  again" leaves behind, and to keep the session out of the background. New traps with the real CLI; evidence committed.
 - Missions: only a short list of tools runs without asking in a session started without Francois (`claude-code-v4`).
   The launcher now gives Claude Code the list of tools the session has (`--tools`): a tool nobody classified is not
   there. WebFetch, WebSearch and ScheduleWakeup ask you, a subagent's too; Read, Grep and Glob are refused outside the

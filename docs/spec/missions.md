@@ -136,15 +136,15 @@ Every ticket respects them. They are numbered as in the epic.
 6. **The repository runs nothing at launch.** For every session of remote origin: git with hooks neutralised
    (`core.hooksPath` pointing to an empty folder), no filters, no LFS smudge, no submodules; no fetch, the local
    commit shown on the card is used; an existing branch is refused; the repository's settings, hooks and MCP
-   servers are disabled for each tool (exact list per tool: MI-6). `CLAUDE.md` and `AGENTS.md` are still read as
-   text (R1). This is about **launch**: once the session runs, the agent works under the ceiling of invariant 7.
+   servers are disabled for each tool (exact list per tool: MI-6). `CLAUDE.md` and `AGENTS.md` can still be read as
+   text (R1; without Francois, Claude Code doesn't load them by itself). This is about **launch**: once the session runs, the agent works under the ceiling of invariant 7.
 7. **Permission ceiling, read-only by default**, whatever the project's setting: Claude `plan`, Codex and Grok in a
    read-only sandbox. The person widens it afterwards, locally, inside the session. Never `auto`, `acceptEdits`,
    `bypassPermissions`, `DangerFullAccess`, sandbox `off` or `--always-approve`. Profile `extraArgs` are ignored.
    Claude Code's plan mode alone is not what keeps a file from being written without the person (it may hand a write
    to its permission classifier): without Francois, every file edit asks the person, in plan and in the modes they
    widen to, `acceptEdits` included; so does every web access, and Claude Code's reading tools stay in the worktree
-   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v4)).
+   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v5)).
 8. **Only one's own machines (V1).** The server refuses to target a machine that is not the requester's. The daemon
    compares the request's `requester` with the owner it pinned. This only protects against an honest but buggy
    server; the real barrier is the local confirmation.
@@ -181,8 +181,9 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
 - **R4, the person's own rules, and the commands they approve.** Without Francois, a session has only the Claude Code
   tools the launcher lists. Those that run a command, edit a file, reach the web or start more work (a subagent, a
   workflow, a skill) ask the person each time, whatever their own allow rules or hooks say; the worktree tools and
-  those that reach another session or a service are refused; Read, Grep and Glob are held to the worktree (rules the
-  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v4)). What the
+  those that reach another session or a service, or run something later, are refused; Read, Grep and Glob are held to the
+  worktree and the session's own files, and Claude Code's memory of the repository is off (rules the
+  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v5)). What the
   session reads in the worktree still goes to the model's provider, as in any session. A command or an edit the person approves runs with their rights and can do anything they
   can, a command that gives git another configuration or an edit of a file under `.git` included: the session's git environment is a second barrier, not a promise
   about approved commands. A tool a later version of the CLI adds, or a managed policy that keeps only its own
@@ -191,7 +192,8 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
 - **R5, a session resumed by hand.** The launcher's rules are arguments and an environment of the process it starts;
   Claude Code doesn't keep them with the conversation. `claude --resume` typed by the person (the command Claude Code
   itself prints when it exits), or a new `claude` in the worktree, is an ordinary session, outside the mission's frame:
-  their allow rules apply, and the repository's settings and hooks load
+  their allow rules apply (one saved with "don't ask again" during the mission included), and the repository's settings and
+  hooks load without a question, since the person trusts this repository: a mission starts only where they already do
   ([matrix](missions-launch-matrix.md#resumed-by-hand)). Not prevented, stated on the card.
 
 ## Versions and negotiation
@@ -455,6 +457,10 @@ The id is written to the store **before** any status is sent and any card shown,
 decided for it. The daemon posts `received`, then `pending` when the card is up (or when Francois acknowledged the
 offer).
 
+Without Francois, two things the person can settle don't refuse the request: they haven't decided yet whether Claude
+Code trusts this repository, or the Claude Code installed is older than the version proved. The card says what to do and
+offers no Start; the plan is resolved again while the card is open, and Start comes with it. Neither reason is sent.
+
 ### Redelivery and replay
 
 A `GET` doesn't consume a mission: the server lists it again until a status for it reaches the server. So an id the
@@ -592,8 +598,8 @@ It shows, from local data only:
 | Branch and worktree | Derived locally ([launching](#launching)) |
 | Tool, account, model | Resolved locally |
 | Effective mode | Read-only (`plan`, or the tool's read-only sandbox) |
-| What is disabled | Repository hooks, settings, MCP servers; "`CLAUDE.md` / `AGENTS.md` will be read" (R1) |
-| Your own rules | Without Francois: every command, file edit, web access, subagent and skill will ask in the session, even if one of the person's rules allows it; the reading tools stay in the working folder; reaching other sessions, switching worktree, scheduling, notifying, publishing and MCP tools are refused; the person's "allow" rules lift none of these questions (R4); resumed by hand, it is an ordinary session (R5). With the tool's equivalent otherwise |
+| What is disabled | Repository hooks, settings, MCP servers; `CLAUDE.md` / `AGENTS.md` are not loaded by themselves, the agent can read them (R1) |
+| Your own rules | Without Francois: every command, file edit, web access, subagent and skill will ask in the session, even if one of the person's rules allows it; the reading tools stay in the working folder; reaching other sessions, switching worktree, scheduling, notifying, publishing and MCP tools are refused; the person's "allow" rules lift none of these questions (R4); what the request in the terminal doesn't show; sent to the background, the git protection may be lost; resumed by hand, it is an ordinary session (R5). With the tool's equivalent otherwise |
 | Ticket text | Without Francois: none, the template holds the key only. With Francois: the text Francois read, in a block titled "Untrusted data from Jira", with its author and last-modified date |
 | Time | Local time of receipt, and the time left before expiry |
 

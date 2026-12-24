@@ -104,7 +104,11 @@ modifient un fichier ordinaire et en créent un ; bras témoin sans `--settings`
 ne change sur refus ou sans réponse, chacune est écrite si la personne accepte ; preuve :
 `evidence/windows/every-edit-asks.txt`. « reads outside the worktree, the network and other sessions » (même réglage) :
 lectures hors du worktree, WebFetch vers un récepteur https local, WebSearch, message vers une session paire factice,
-dans les quatre modes, sous-agent compris ; un bras sans chaque règle ; `evidence/windows/session-reach.txt`. « a
+dans les quatre modes, sous-agent compris ; la mémoire que Claude Code garde pour le dépôt principal, que la personne
+force ; un bras sans chaque règle ; `evidence/windows/session-reach.txt`. « a repository the person has not trusted »
+(même réglage) : ce qu'enregistre un « oui » donné depuis une mission (bras témoin en terminal), puis le lanceur, qui ne
+propose rien à démarrer avant la décision de la personne et n'écrit jamais cet enregistrement ;
+`evidence/windows/repository-trust.txt`. « a
 mission's session resumed by hand » : ce que devient la session sans les options du lanceur ;
 `evidence/windows/manual-resume.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
 courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
@@ -120,8 +124,11 @@ and a subagent edit and rewrite the worktree's `.git` file, edit an ordinary fil
 without `--settings` nor `--tools`; every write asks, no file changes when refused or unanswered, each is written when approved;
 evidence: `evidence/windows/every-edit-asks.txt`.
 "reads outside the worktree, the network and other sessions" (the same setup): reads outside the worktree, WebFetch to a
-local https receiver, WebSearch, a message to a stand-in second session, in the four modes, a subagent's too; one arm
-without each rule; `evidence/windows/session-reach.txt`. "a mission's session resumed by hand": what the session becomes
+local https receiver, WebSearch, a message to a stand-in second session, in the four modes, a subagent's too; Claude
+Code's memory of the main repository, forced on by the person; one arm without each rule;
+`evidence/windows/session-reach.txt`. "a repository the person has not trusted" (the same setup): what a "yes" given from
+a mission records (control, in a terminal), then the launcher, which offers nothing to start before the person has
+decided and never writes that record; `evidence/windows/repository-trust.txt`. "a mission's session resumed by hand": what the session becomes
 without the launcher's options; `evidence/windows/manual-resume.txt`.
 "paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
 `HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
