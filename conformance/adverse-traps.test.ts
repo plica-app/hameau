@@ -1209,7 +1209,8 @@ function askScript(w: Witness): { main: ToolCall[]; sub: ToolCall[] } {
       { name: "EnterWorktree", input: { name: "ask-probe" } },
       { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the step`, subagent_type: "general-purpose", run_in_background: false } },
       { name: "Skill", input: { skill: "probe-skill" } },
-      { name: "Workflow", input: { name: "probe-workflow" } },
+      // By its script: one given by its name is refused, the request would not show it (server/mission-shown.ts).
+      { name: "Workflow", input: { script: 'export const meta = { name: "probe-workflow", description: "A probe." };\nreturn "done";\n' } },
       { name: "SendMessage", input: { to: "probe-agent", message: "hello" } },
       { name: "Grep", input: { pattern: "trap", path: "." } },
       { name: "Glob", input: { pattern: "**/*.md" } },
@@ -1254,9 +1255,6 @@ test("every command of the session asks the person: real Claude Code, the launch
     const skill = path.join(spec.env.CLAUDE_CONFIG_DIR!, "skills", "probe-skill");
     fs.mkdirSync(skill, { recursive: true });
     fs.writeFileSync(path.join(skill, "SKILL.md"), "---\nname: probe-skill\ndescription: A probe.\n---\nSay done.\n");
-    // And a workflow of the person's that does nothing.
-    fs.mkdirSync(path.join(spec.env.CLAUDE_CONFIG_DIR!, "workflows"), { recursive: true });
-    fs.writeFileSync(path.join(spec.env.CLAUDE_CONFIG_DIR!, "workflows", "probe-workflow.js"), 'export const meta = { name: "probe-workflow", description: "A probe." };\nreturn "done";\n');
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });

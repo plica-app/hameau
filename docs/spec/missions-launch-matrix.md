@@ -370,7 +370,7 @@ would have stopped ordinary work.
 
 **Ordinary requests now refused, and what to do**: a long commit message or script on the command line (write it to a file, or
 enlarge the window); a file of more than 400 lines written or replaced at once (several edits); `replace_all` in several places
-(one edit for each); a commit message of 14 lines in a window of 80 x 24 (it passes at 120 x 30); a new file that starts with a byte order mark; a symbol with the text-style selector (U+FE0E); Khmer text with its invisible word separator; a file in the temporary folder; minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
+(one edit for each); a workflow launched by its name (by its script); a commit message of 14 lines in a window of 80 x 24 (it passes at 120 x 30); a new file that starts with a byte order mark; a symbol with the text-style selector (U+FE0E); Khmer text with its invisible word separator; a file in the temporary folder; minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
 worktree (the person does it). The reason given to the agent says so.
 
 Otherwise the hook says nothing, and the request asks the person as before. It is Node, by its real absolute path (in the plan's files),
