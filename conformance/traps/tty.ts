@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { buildClaudeTrap, claudeArgsFor, seedClaudeUser } from "./claude.ts";
+import { startFakeApi, turnMark, type ToolCall } from "./fake-api.ts";
 import { GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { isolatedEnv, LOOPBACK_ONLY, Report, run, tempRoot, versionOf, which, witness } from "./lib.ts";
 
@@ -169,4 +170,76 @@ export async function proveCodexTty(): Promise<Report> {
   r.log(`result: ${r.failures.length === 0 ? "PROVED (header only; trust prompt needs a login)" : `NOT PROVED (${r.failures.length} failure(s))`}`);
   if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true });
   return r;
+}
+
+interface XtermLine {
+  translateToString(trim: boolean): string;
+}
+interface Xterm {
+  write(d: string): void;
+  dispose(): void;
+  buffer: { active: { viewportY: number; length: number; getLine(i: number): XtermLine | undefined } };
+}
+
+/** A terminal without a window: what a person sees in it (`window`), and what they find when they scroll up too (`all`). */
+export function terminal(cols: number, rows: number): { write: (d: string) => void; window: () => string[]; all: () => string[]; close: () => void } {
+  // The browser terminal of the Bureau, never opened: its buffer needs no page, only the name of one.
+  const g = globalThis as Record<string, unknown>;
+  g.window ??= globalThis;
+  g.self ??= globalThis;
+  const { Terminal } = createRequire(import.meta.url)("@xterm/xterm") as { Terminal: new (o: object) => Xterm };
+  const t = new Terminal({ cols, rows, scrollback: 9001, allowProposedApi: true });
+  const lines = (from: number, n: number) => Array.from({ length: n }, (_, i) => t.buffer.active.getLine(from + i)?.translateToString(true) ?? "");
+  return { write: (d) => t.write(d), window: () => lines(t.buffer.active.viewportY, rows), all: () => lines(0, t.buffer.active.length), close: () => t.dispose() };
+}
+
+/** Lines of a request joined again where the CLI wrapped them: its margins, line numbers and spaces out. */
+export const unwrapped = (lines: string[]): string => lines.map((l) => l.replace(/^[\s│]*(\d+ )?[-+]?/, "")).join("").replace(/\s/g, "");
+
+export interface Shot {
+  /** The person was asked. */
+  asked: boolean;
+  window: string[];
+  all: string[];
+  /** The call's result; null when none came. */
+  result: { isError: boolean; text: string } | null;
+}
+
+/** One session in a terminal of that size; the person answers Yes to each request, whatever it shows. */
+export async function askInTerminal(spawn: Spawn, argv: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }, size: { cols: number; rows: number }, calls: ToolCall[]): Promise<Shot[]> {
+  const api = await startFakeApi({ one: calls });
+  const screen = terminal(size.cols, size.rows);
+  const [file, ...args] = argv;
+  let last = Date.now();
+  const p = spawn(file!, [...args, turnMark("one")], { name: "xterm-256color", ...size, cwd: opts.cwd, env: { ...opts.env, ANTHROPIC_BASE_URL: api.url, TERM: "xterm-256color" } });
+  p.onData((d) => {
+    last = Date.now();
+    screen.write(d);
+  });
+  const until = async (ok: () => boolean, ms: number) => {
+    for (const t = Date.now(); !ok() && Date.now() - t < ms; ) await sleep(80);
+    return ok();
+  };
+  const question = () => /Do you want|❯ 1\. Yes/.test(screen.window().join("\n"));
+  const shots: Shot[] = [];
+  try {
+    for (let i = 0; i < calls.length; i++) {
+      await until(() => api.results.length > i || question(), 60_000);
+      const asked = api.results.length <= i && question();
+      // The screen at rest: nothing written for half a second.
+      if (asked) await until(() => Date.now() - last > 500, 8_000);
+      const shot: Shot = { asked, window: screen.window(), all: screen.all(), result: null };
+      if (asked) p.write("1");
+      await until(() => api.results.length > i, 30_000);
+      const r = api.results[i];
+      shots.push({ ...shot, result: r ? { isError: r.isError, text: r.text } : null });
+      if (!r) break;
+    }
+  } finally {
+    p.kill();
+    await sleep(500);
+    screen.close();
+    await api.close();
+  }
+  return shots;
 }

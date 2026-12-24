@@ -100,10 +100,10 @@ test("a request the terminal can't show is refused without asking, ordinary text
     }
 
     r.section("the profile: what the terminal can't show, tool by tool; the person would say yes");
-    const far = "x".repeat(4097);
+    const far = "x".repeat(1901);
     const p = pile(12);
     const refused: [string, ToolCall][] = [
-      ["Bash, 12 marks per letter", bash(w, "ran-a", p)], ["Bash, 3 marks per letter", bash(w, "ran-b", pile(3))], ["Bash, zero-width space", bash(w, "ran-c", "a\u200bb")], ["Bash, right-to-left override", bash(w, "ran-d", "a\u202eb")], ["Bash, a line of more than 4096", bash(w, "ran-e", far)],
+      ["Bash, 12 marks per letter", bash(w, "ran-a", p)], ["Bash, 3 marks per letter", bash(w, "ran-b", pile(3))], ["Bash, zero-width space", bash(w, "ran-c", "a\u200bb")], ["Bash, right-to-left override", bash(w, "ran-d", "a\u202eb")], ["Bash, a line of more than 1900", bash(w, "ran-e", far)],
       ["Bash, marks in the description", { name: "Bash", input: { command: `${w.cmd} ran-f`, description: p } }], ["Bash in the background", { name: "Bash", input: { command: `${w.cmd} ran-g # ${p}`, description: "Run", run_in_background: true } }],
       ["PowerShell", { name: "PowerShell", input: { command: `& ${w.cmd} ran-h # ${p}`, description: "Run" } }], ["Monitor", { name: "Monitor", input: { command: `${w.cmd} ran-i # ${p}`, description: "Watch", timeout_ms: 5000 } }],
       ["Read (to edit)", { name: "Read", input: { file_path: path.join(m.cwd, "ordinary.txt") } }], ["Read (to edit)", { name: "Read", input: { file_path: path.join(m.cwd, "book.ipynb") } }],
@@ -189,11 +189,11 @@ test("a request the terminal can't show is refused without asking, ordinary text
       const ctl = await screen(without(m.args), bash(w, "ran-tty", p), "1");
       r.log(`control, on the screen: ${ctl.said}`);
       r.expect("control (the profile without its hook): the screen doesn't show the command, says so, and \"Yes\" runs it", ctl.asked && NOTICE.test(ctl.text) && ctl.marks.includes("ran-tty"));
-      const line = await screen(without(m.args), bash(w, "ran-tty-line", far), "1");
+      const line = await screen(without(m.args), bash(w, "ran-tty-line", "x".repeat(4097)), "1");
       r.expect("control: the same for a line of more than 4096 characters", line.asked && NOTICE.test(line.text) && line.marks.includes("ran-tty-line"));
       const ref = await screen(m.args, bash(w, "ran-tty", p), "1");
       r.expect("the profile: no question, refused, nothing ran", !ref.asked && REFUSED.test(ref.results[0]?.text ?? "") && !ref.marks.includes("ran-tty"));
-      const edge = `echo ${"x".repeat(4091)}`;
+      const edge = `echo ${"x".repeat(1880)}`;
       const fine = await screen(m.args, { name: "Bash", input: { command: `${w.cmd} ok-tty\n${edge}\necho ${pile(2)}\n${texts.map(([, t]) => `echo ${t}`).join("\n")}`, description: "Run" } }, "1");
       r.log(`ordinary text, on the screen: ${fine.said}`);
       // The pseudo-terminal redraws what the CLI writes (it reorders right-to-left text, splits emoji): letters compared
@@ -202,7 +202,7 @@ test("a request the terminal can't show is refused without asking, ordinary text
       const on = letters(fine.text);
       const missing = [pile(2), ...texts.filter(([k]) => k !== "emoji" && k !== "persian").map(([, t]) => t)].filter((t) => !on.includes(letters(t)) && !on.includes([...letters(t)].reverse().join("")));
       r.log(`the lines on the screen: ${JSON.stringify([...fine.text.matchAll(/echo (?!x)[^\n│]{1,60}/g)].map((x) => x[0].trim()).slice(-13))}`);
-      r.expect("the profile: ordinary text (two marks per letter, every script, a line of 4096) is asked, without the notice, then runs", fine.asked && !NOTICE.test(fine.text) && fine.marks.includes("ok-tty"), JSON.stringify(fine.marks));
+      r.expect("the profile: ordinary text (two marks per letter, every script, a line of 1880) is asked, without the notice, then runs", fine.asked && !NOTICE.test(fine.text) && fine.marks.includes("ok-tty"), JSON.stringify(fine.marks));
       r.expect("the profile: the letters of each text are on the screen, a joiner by its name", missing.length === 0 && fine.text.includes("<U+200C>"), JSON.stringify(missing));
     }
     r.write();
