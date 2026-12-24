@@ -384,8 +384,10 @@ mode the person can switch to, so widening to `acceptEdits` no longer skips the 
 Limits, stated: a command or an edit the person approves runs with their rights and can do anything they can, a
 rewrite of a file under `.git` included; a command the person approves is not held by the read block and reaches the network as they can;
 what the session reads in the worktree goes to the model's provider, as in any session; the proofs use a key that is not
-one, so the tools offered only with an account signed in were not seen live: `--tools` leaves out those it doesn't
-name; the rules cover the tools of the version proved (a later version's behaviour
+one, so the tools offered only with an account signed in were not seen live, and they reach no remote service, so neither were
+those Claude Code switches on from one (offline it doesn't offer `Artifact` or `PushNotification`, among others; the version of
+`session-reach.txt` recorded online, `git show d132503:conformance/traps/evidence/windows/session-reach.txt`, has them, all classified):
+`--tools` leaves out those it doesn't name; the rules cover the tools of the version proved (a later version's behaviour
 is not covered until proved; `DISABLE_AUTOUPDATER=1` and the tool's file in the fingerprint keep the version the
 card names); a managed policy that keeps only its own permission rules would drop the launcher's (not probed: it
 needs the machine's policy).
