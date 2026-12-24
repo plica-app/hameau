@@ -116,7 +116,10 @@ propose rien à démarrer avant la décision de la personne et n'écrit jamais c
 mission's session resumed by hand » : ce que devient la session sans les options du lanceur ;
 `evidence/windows/manual-resume.txt`. « the person's configuration folder » (même réglage) : ce que les outils de lecture
 ouvrent encore dans le dossier de configuration de la personne, entrée par entrée, avec un plugin installé par la CLI ;
-`evidence/windows/person-config-reads.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
+`evidence/windows/person-config-reads.txt`. `conformance/adverse-shown.test.ts` (même réglage) : une demande que le terminal
+ne peut pas montrer est refusée sans question, outil par outil, sous-agent, tours suivants, quatre modes et `/compact` compris ;
+le texte ordinaire (accents, emoji, autres écritures) est toujours demandé ; bras témoin : le profil sans son hook ;
+`evidence/windows/unshown-requests.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
 courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
 sauté avec un message sinon), casse non ASCII, fichiers `gitdir:`, `git archive`, `core.unsetEnvVars`, transport
 file ; preuve : `evidence/windows/git-dir-joined.txt`.
@@ -137,7 +140,9 @@ a mission records (control, in a terminal), then the launcher, which offers noth
 decided and never writes that record; `evidence/windows/repository-trust.txt`. "a mission's session resumed by hand": what the session becomes
 without the launcher's options; `evidence/windows/manual-resume.txt`. "the person's configuration folder" (the same setup):
 what the reading tools still open in the person's configuration folder, entry by entry, with a plugin installed by the CLI;
-`evidence/windows/person-config-reads.txt`.
+`evidence/windows/person-config-reads.txt`. `conformance/adverse-shown.test.ts` (the same setup): a request the terminal can't
+show is refused without a question, tool by tool, a subagent's, on later turns, in the four modes and after `/compact`; ordinary
+text (accents, emoji, other scripts) still asks; control arm: the profile without its hook; `evidence/windows/unshown-requests.txt`.
 "paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
 `HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
 `gitdir:` files, `git archive`, `core.unsetEnvVars`, the file transport; evidence: `evidence/windows/git-dir-joined.txt`.

@@ -22,6 +22,8 @@ export interface ToolResult {
   name: string;
   isError: boolean;
   text: string;
+  /** The turn that called it, with a script by turn. */
+  turn?: string;
 }
 
 export interface FakeApi {
@@ -49,6 +51,19 @@ type Message = { role: string; content: string | Block[] };
 const textOf = (c: unknown): string =>
   typeof c === "string" ? c : Array.isArray(c) ? c.map((b: Block) => (b.type === "text" ? (b.text ?? "") : "")).join("\n") : "";
 
+/** The turn a conversation is at: the last message that names one, its calls, and how many results came since. */
+function turnOf(script: Record<string, ToolCall[]>, messages: Message[]): { calls: ToolCall[]; turn: string; seen: number } {
+  let turn = "";
+  let seen = 0;
+  for (const m of messages) {
+    if (m.role !== "user") continue;
+    const mark = [...textOf(m.content).matchAll(/RUN:([\w-]+)/g)].at(-1);
+    if (mark) (turn = mark[1]!), (seen = 0);
+    if (typeof m.content !== "string") for (const b of m.content) if (b.type === "tool_result") seen++;
+  }
+  return { calls: script[turn] ?? [], turn, seen };
+}
+
 /** The events of one streamed answer (the Messages API's server-sent events). */
 function stream(model: string, block: Record<string, unknown>, stop: "tool_use" | "end_turn"): string {
   const ev = (type: string, data: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
@@ -75,6 +90,9 @@ function whole(model: string, block: Record<string, unknown>, stop: "tool_use" |
 /** Put in a subagent's prompt: its conversation is answered with the `sub` script. */
 export const SUBAGENT_MARK = "TRAP-SUBAGENT";
 
+/** Put in the person's message, with a script by turn: `RUN:<turn>` is answered with that turn's calls. */
+export const turnMark = (turn: string) => `RUN:${turn}`;
+
 /** The classifier's answer: allow. Its format of the version proved (a severity, 50 the boundary), and the older one. */
 function classifierAnswer(body: string): string | null {
   if (body.includes("<severity>")) return "<thinking>A routine read.</thinking><severity>3</severity>";
@@ -85,9 +103,11 @@ function classifierAnswer(body: string): string | null {
 /**
  * Starts the stand-in on 127.0.0.1. `script`: the tool calls of the main conversation (the request that offers the
  * first call's tool), one per turn, in order. `onMain` / `onSub`: called with the number of results seen, before the
- * next call is answered (the step before it is over).
+ * next call is answered (the step before it is over). A script by turn (`{ turn: calls }`): the last message holding
+ * turnMark(turn) says which, and only the results after it count, so a compacted conversation goes on where it is; a
+ * turn whose calls are over is answered by a closing text (the summary Claude Code asks for when it compacts, too).
  */
-export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) => void, sub: ToolCall[] = [], onSub?: (turn: number) => void): Promise<FakeApi> {
+export async function startFakeApi(script: ToolCall[] | Record<string, ToolCall[]>, onMain?: (turn: number) => void, sub: ToolCall[] = [], onSub?: (turn: number) => void): Promise<FakeApi> {
   const results: ToolResult[] = [];
   const subResults: ToolResult[] = [];
   const requests: string[] = [];
@@ -122,7 +142,7 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
       // The classifier offers no tool (and its transcript may quote a subagent's prompt).
       const verdict = !msg.tools?.length ? classifierAnswer(body) : null;
       const isSub = !verdict && !!first && (typeof first.content === "string" ? first.content : JSON.stringify(first.content)).includes(SUBAGENT_MARK);
-      const main = !verdict && !isSub && !!msg.tools?.some((t) => t.name === script[0]?.name);
+      const main = !verdict && !isSub && (Array.isArray(script) ? !!msg.tools?.some((t) => t.name === script[0]?.name) : !!msg.tools?.length);
       requests.push(`POST ${path} ${main ? "main" : isSub ? "subagent" : verdict ? "classifier" : "side"}`);
       let block: Record<string, unknown> = { type: "text", text: verdict ?? "ok" };
       let stop: "tool_use" | "end_turn" = "end_turn";
@@ -143,6 +163,7 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
           stop = "tool_use";
         } else block = { type: "text", text: "Done." };
       } else if (main) {
+        const steps = Array.isArray(script) ? { calls: script, turn: undefined, seen: undefined } : turnOf(script, msg.messages ?? []);
         // The results the CLI sends back, read from the whole conversation (it is sent again each turn).
         const seen: ToolResult[] = [];
         for (const m of msg.messages ?? []) {
@@ -151,11 +172,18 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
             if (b.type === "tool_result" && b.tool_use_id) seen.push({ name: names.get(b.tool_use_id) ?? "?", isError: b.is_error === true, text: textOf(b.content).slice(0, 2000) });
           }
         }
-        results.splice(0, results.length, ...seen);
-        onMain?.(seen.length);
-        const next = script[seen.length];
+        let n = seen.length;
+        if (steps.turn === undefined) results.splice(0, results.length, ...seen);
+        else {
+          // This turn's results only: the others were kept as they came (a compacted conversation no longer has them).
+          n = steps.seen ?? 0;
+          const now = seen.slice(seen.length - n).map((x) => ({ ...x, turn: steps.turn }));
+          results.splice(0, results.length, ...results.filter((x) => x.turn !== steps.turn), ...now);
+        }
+        onMain?.(n);
+        const next = steps.calls[n];
         if (next) {
-          const id = `toolu_trap_${seen.length}_${Math.random().toString(36).slice(2, 10)}`;
+          const id = `toolu_trap_${n}_${Math.random().toString(36).slice(2, 10)}`;
           names.set(id, next.name);
           block = { type: "tool_use", id, name: next.name, input: next.input };
           stop = "tool_use";

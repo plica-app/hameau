@@ -247,9 +247,10 @@ export interface Asked {
 /**
  * Starts Claude Code in print mode with its control channel (`--input-format stream-json`, `--permission-prompt-tool
  * stdio`: what an SDK host does), sends `prompt`, and answers each permission request with `answer` ("silent": never,
- * as a person who doesn't answer). Stops `graceMs` after the result, or at `timeoutMs`.
+ * as a person who doesn't answer). Stops `graceMs` after the result, or at `timeoutMs`. Several turns: each message is
+ * sent once the turn before it is over; `{ mode }` switches the permission mode first, as the person can.
  */
-export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, answer: (a: Asked) => "allow" | "deny" | "silent", graceMs = 5_000, timeoutMs = 300_000): Promise<Run & { asked: Asked[]; tools: string[]; stopped: boolean }> {
+export function runAsking(argv: string[], opts: SpawnOptions, prompt: string | (string | { mode: string })[], answer: (a: Asked) => "allow" | "deny" | "silent", graceMs = 5_000, timeoutMs = 300_000): Promise<Run & { asked: Asked[]; tools: string[]; stopped: boolean }> {
   const [prog, ...args] = argv;
   if (!prog) throw new Error("argv vide");
   return new Promise((resolve) => {
@@ -264,6 +265,18 @@ export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, an
     const stop = () => {
       stopped = true;
       p.kill();
+    };
+    const turns = typeof prompt === "string" ? [prompt] : [...prompt];
+    /** Sends the next message (and the mode switches before it); false when there is none left. */
+    const next = (): boolean => {
+      for (let t; (t = turns.shift()) !== undefined; ) {
+        if (typeof t === "string") {
+          p.stdin!.write(JSON.stringify({ type: "user", message: { role: "user", content: t } }) + "\n");
+          return true;
+        }
+        p.stdin!.write(JSON.stringify({ type: "control_request", request_id: `mode-${turns.length}`, request: { subtype: "set_permission_mode", mode: t.mode } }) + "\n");
+      }
+      return false;
     };
     const hard = setTimeout(stop, timeoutMs);
     p.stdout!.on("data", (d) => {
@@ -288,7 +301,7 @@ export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, an
           const response = how === "allow" ? { behavior: "allow", updatedInput: a.input } : { behavior: "deny", message: "Refused by the person." };
           if (how !== "silent") p.stdin!.write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: o.request_id, response } }) + "\n");
         }
-        if (o.type === "result" && !grace) grace = setTimeout(stop, graceMs);
+        if (o.type === "result" && !next() && !grace) grace = setTimeout(stop, graceMs);
       }
     });
     p.stderr!.on("data", (d) => (stderr += d));
@@ -298,7 +311,7 @@ export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, an
       if (grace) clearTimeout(grace);
       resolve({ argv, status, stdout, stderr, stopped, asked, tools });
     });
-    p.stdin!.write(JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n");
+    next();
   });
 }
 

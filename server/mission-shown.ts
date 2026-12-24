@@ -8,7 +8,7 @@
  * The hook, for `node -e`. It reads the call on stdin, looks at every string of the tool's input (keys included) and
  * - refuses it (`deny`, with the reason; the text itself is never repeated, only code points) when one holds
  *   - three combining marks or more in a row. Two are ordinary (Vietnamese decomposed); a letter of a script that writes
- *     its own marks may carry four of that script's (`own`: Hindi, Hebrew, Arabic, Thai…);
+ *     its own marks may carry three of that script's (`own`: Hindi, Hebrew, Arabic, Thai…);
  *   - a character the terminal doesn't show as itself: control characters (but tab and line break, CRLF included),
  *     format and other invisible characters, line separators, the blank braille cell. Not refused: a joiner between two
  *     letters of a script that needs it (`join`: Persian…), what makes up an emoji (`emoji`), no-break spaces;
@@ -23,7 +23,7 @@ export const CLAUDE_SHOWN_HOOK = String.raw`
 process.on('uncaughtException',e=>{console.error('Hameau could not check this request: refused.');process.exit(2)});
 const S='Arab Hebr Syrc Thaa Nkoo Deva Beng Guru Gujr Orya Taml Telu Knda Mlym Sinh Thai Laoo Tibt Mymr Khmr Mong'.split(' ');
 const all=f=>new RegExp(S.map(f).join('|'),'gv');
-const own=all(s=>'[\\p{L}&&\\p{scx='+s+'}][[\\p{M}&&\\p{scx='+s+'}]--[\\p{DI}\\u0300-\\u036f]]{1,4}(?!\\p{M})');
+const own=all(s=>'[\\p{L}&&\\p{scx='+s+'}][[\\p{M}&&\\p{scx='+s+'}]--[\\p{DI}\\u0300-\\u036f]]{1,3}(?!\\p{M})');
 const join=all(s=>'(?<=[[\\p{L}\\p{M}]&&\\p{scx='+s+'}])[\\u200c\\u200d](?=[\\p{L}&&\\p{scx='+s+'}])');
 const emoji=/\p{RGI_Emoji}|\p{ExtPict}[\ufe0e\ufe0f]?\p{EMod}?(?:\u200d\p{ExtPict}\ufe0f?\p{EMod}?)*/gv;
 const bad=/\p{M}{3}|[[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{DI}\u2800]--[\t\n]]/v;

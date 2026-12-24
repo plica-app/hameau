@@ -23,7 +23,7 @@ Ce qui est prouvé, sur une machine Windows 11 :
 - **Git** : la séquence du lanceur (`core.hooksPath` vide, `--attr-source=<arbre vide>`, fsmonitor, sous-modules et
   transports coupés, `GIT_NO_LAZY_FETCH`) crée la branche et le worktree sans aucun hook, filtre, LFS,
   sous-module ni fetch ; un clone partiel échoue au lieu de télécharger.
-- **Seuls les outils listés tournent sans demander** (`claude-code-v6`) : le lanceur donne à Claude Code, sur la ligne
+- **Seuls les outils listés tournent sans demander** (`claude-code-v7`) : le lanceur donne à Claude Code, sur la ligne
   de commande, la liste des outils que la session possède (`--tools`) et ses règles (`--settings`). Libres : lire dans
   le worktree (Read, Grep, Glob), poser une question, le mode plan, arrêter une tâche, charger un outil. Demandés :
   chaque commande, chaque modification de fichier, chaque accès au web (WebFetch, WebSearch), les sous-agents,
@@ -36,7 +36,12 @@ Ce qui est prouvé, sur une machine Windows 11 :
   « autoriser » au classifieur de permissions, en mode plan, default, acceptEdits et auto, sous-agents compris : la
   demande prime sur les règles « autoriser » de la personne et sur un hook qui autorise ; sans réponse ou sur refus,
   rien ne s'exécute, rien n'est écrit, rien ne sort. Détail :
-  [2](#only-the-listed-tools-run-without-asking-claude-code-v6).
+  [2](#only-the-listed-tools-run-without-asking-claude-code-v7).
+- **Ce que le terminal ne peut pas montrer est refusé d'office** : accents empilés, caractères de contrôle ou invisibles,
+  ligne de plus de 4 096 caractères. Claude Code remplace parfois la commande par un avertissement, et « Yes » l'exécute
+  quand même ; un hook donné par le lanceur refuse avant la question. Les accents ordinaires, les emoji et les autres
+  écritures sont toujours demandés. Si le terminal dit « cannot be shown in full », répondre No
+  ([détail](#a-request-the-terminal-cant-show)).
 - **Reprise à la main** : `claude --resume` sans les options du lanceur ouvre une session ordinaire, sans ces règles, et
   charge les réglages et hooks du dépôt ([détail](#resumed-by-hand)).
 - **Claude Code 2.1.357 au moins**, et un **dépôt auquel la personne fait déjà confiance** dans Claude Code : sinon la
@@ -155,7 +160,7 @@ template holding the ticket key; the working directory is `<wt>`. Two statuses p
 
 | Tool × OS | Exact argv (program by absolute path) | Neutralisation (profile id) | Sandbox | Without Francois | With Francois |
 |---|---|---|---|---|---|
-| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan --tools <list> --settings <rules> <brief>` | `claude-code-v6`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept; only the listed tools run without asking ([detail](#only-the-listed-tools-run-without-asking-claude-code-v6), [every-command-asks.txt](../../conformance/traps/evidence/windows/every-command-asks.txt), [every-edit-asks.txt](../../conformance/traps/evidence/windows/every-edit-asks.txt), [session-reach.txt](../../conformance/traps/evidence/windows/session-reach.txt), [person-config-reads.txt](../../conformance/traps/evidence/windows/person-config-reads.txt)). The repository's own settings off, replayed on `claude-code-v6`: **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
+| **Claude Code × Windows** | `<abs>\claude.exe --setting-sources user --strict-mcp-config --permission-mode plan --tools <list> --settings <rules> <brief>` | `claude-code-v7`: project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents, commands), `.mcp.json` off; user settings and hooks kept; only the listed tools run without asking ([detail](#only-the-listed-tools-run-without-asking-claude-code-v7), [every-command-asks.txt](../../conformance/traps/evidence/windows/every-command-asks.txt), [every-edit-asks.txt](../../conformance/traps/evidence/windows/every-edit-asks.txt), [session-reach.txt](../../conformance/traps/evidence/windows/session-reach.txt), [person-config-reads.txt](../../conformance/traps/evidence/windows/person-config-reads.txt)). The repository's own settings off, replayed on `claude-code-v7`: **Proved**, print mode and interactive ([claude.txt](../../conformance/traps/evidence/windows/claude.txt), [claude-tty.txt](../../conformance/traps/evidence/windows/claude-tty.txt)) | No OS sandbox: the ceiling is `plan`. Not affected by R3 | **Autorisé (MI-7)**: visible launch proved ([6](#6-interactive-session-without-francois)); argv frozen by `server/mission-launch.test.ts`; trap repository against the shipped launcher in `conformance/mission-launch.test.ts` | **Autorisé sous réserve** of MI-9 applying the profile (Francois uses print mode, the mode proved) |
 | **Codex × Windows** (profile kept for later; not launched in V1) | `<abs>\codex.exe -c "projects={ '<wt>' = { trust_level = \"untrusted\" }, '<main>' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request <brief>`, keys in the exact form of `codexProjectKey()` | `codex-v1`: both folders explicitly untrusted, so `.codex/` (config, MCP, notify, profiles, hooks, rules) and `AGENTS.md` are not loaded; project skills still listed to the model (R1). **Proved** in `exec` and in the TUI header ([codex.txt](../../conformance/traps/evidence/windows/codex.txt), [codex-tty.txt](../../conformance/traps/evidence/windows/codex-tty.txt)); the TUI's trust prompt needs a login, **not proved** | **Proved** for writes (read-only, workspace-write). **Network not enforced** | **Exclu en V1** (Antoine's decision): the read-only sandbox lets a session read the person's files and reach the loopback; the signed-in TUI's trust prompt is **not proved** | **Exclu en V1** (Antoine's decision) |
 | **Grok × Windows** | none | cannot be met: no flag forces a folder untrusted, a worktree inherits trust ([grok.txt](../../conformance/traps/evidence/windows/grok.txt)) | **None**: "this build has no sandbox enforcement for this platform" | **Exclu en V1** | **Exclu en V1** |
 | **Claude Code × Linux** | `<abs>/claude --setting-sources user --strict-mcp-config --permission-mode plan <brief>` | same flags expected; not proved | not applicable (plan) | **Non prouvé — exclu en V1 tant qu'aucune preuve** | same |
@@ -242,11 +247,11 @@ No Grok session could start without a real login, so these are discoveries (`gro
 
 | Tool | Mechanism kept | Keeps `~/.claude` hooks (Hameau) | Rejected alternatives, and why |
 |---|---|---|---|
-| Claude Code | `--setting-sources user` + `--strict-mcp-config` + `--permission-mode plan` + `--tools <list>` + `--settings '{"permissions":{…}}'` ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v6)). In print mode `--setting-sources user` alone already kept `.mcp.json` out (proved); `--strict-mcp-config` is kept as defence in depth, not because a proof needed it | **yes** (proved: user SessionStart and UserPromptSubmit fire, user `apiKeyHelper` used) | `--safe-mode`: drops user hooks **and still runs the project's `apiKeyHelper`**. `--bare`: drops user hooks and OAuth. `--restricted`: drops user settings (and the login). `--settings '{"disableAllHooks":true}'`: drops user hooks, still spawns `.mcp.json` and runs the project `apiKeyHelper` |
+| Claude Code | `--setting-sources user` + `--strict-mcp-config` + `--permission-mode plan` + `--tools <list>` + `--settings '{"permissions":{…}}'` ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v7)). In print mode `--setting-sources user` alone already kept `.mcp.json` out (proved); `--strict-mcp-config` is kept as defence in depth, not because a proof needed it | **yes** (proved: user SessionStart and UserPromptSubmit fire, user `apiKeyHelper` used) | `--safe-mode`: drops user hooks **and still runs the project's `apiKeyHelper`**. `--bare`: drops user hooks and OAuth. `--restricted`: drops user settings (and the login). `--settings '{"disableAllHooks":true}'`: drops user hooks, still spawns `.mcp.json` and runs the project `apiKeyHelper` |
 | Codex | `-c projects={ '<wt>' = {trust_level="untrusted"}, '<main>' = {...} }` + `--sandbox read-only` + `--ask-for-approval on-request`. The keys must be in the exact form Codex compares: a trailing separator, forward slashes or a lowercase drive letter **fail open** (proved); `codexProjectKey()` builds the right one (real path, native separators, uppercase drive, no trailing separator) | n/a (Hameau doesn't observe Codex by hooks); the person's own `CODEX_HOME` config, hooks and rules still apply (R4) | `-c projects={}`: merged with the person's table, trust kept. No trust entry: a worktree of a trusted repository **inherits** the trust (proved). `--ignore-user-config`: drops the person's config, not the project's |
 | Grok | none found | — | `GROK_FOLDER_TRUST` only turns the gate *off*; the `GROK_CONFIG` overlay can't change trust (Grok guide). A worktree inherits trust (proved). A `git clone --shared` checkout is untrusted and loads nothing (proved): a possible V2 path on OSes with a sandbox |
 
-### Only the listed tools run without asking (`claude-code-v6`)
+### Only the listed tools run without asking (`claude-code-v7`)
 
 The rule is a list of what is **free**, not of what is dangerous: a tool is free only if it sends nothing off the
 machine, writes nothing, runs nothing and reads nothing outside the mission's worktree. Every tool of the version
@@ -256,7 +261,8 @@ the plan, the card and the fingerprint; `server/mission-profiles.ts`, `CLAUDE_FR
 
 - `--tools <free and asked tools>`: the built-in tools the session has at all. One the list doesn't name is not there,
   whether or not this inventory knows it (some are offered only with an account signed in);
-- `--settings '{"permissions":{"ask":[…],"deny":[…],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}'`.
+- `--settings '{"permissions":{"ask":[…],"deny":[…],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"},"disableAllHooks":false,"hooks":{…}}'`
+  (the hook: [below](#a-request-the-terminal-cant-show)).
   Whole tools, never a pattern such as `Bash(git *)` or `Edit(.git)`: a pattern is matched against the command's text or
   a path, which `env`, `cmd /c`, a variable, another spelling of the path or a script gets around. The rules' source is
   the command line (`flagSettings`), which `--setting-sources user` doesn't drop.
@@ -326,6 +332,33 @@ description, not the instructions it is given; for a skill, not its arguments. W
 "Yes, and don't ask again" has no effect in the mission's session (the `ask` rule wins), but Claude Code writes the
 allow rule in the worktree's `.claude/settings.local.json`: it applies once the session is resumed by hand. The card
 says both.
+
+<a id="a-request-the-terminal-cant-show"></a>**A request the terminal can't show.** Claude Code 2.1.357 replaces a command by "(value cannot be shown in full — approval withheld;
+one-time options only)" when a letter carries more than 8 combining marks in a row, or when a line is longer than 4,096 characters (measured; a tab
+counts for 8); a file's content gets a similar notice. "Yes" is still offered, and runs it. Below that, in the window a
+mission opens (Windows Terminal), 8 marks per letter cover the next line of the command, without any notice (seen on pictures
+of the window; two marks per letter leave it readable, so do three of a script's own). So the launcher gives, in the same `--settings`, a `PreToolUse`
+hook on every tool that asks (`server/mission-shown.ts`). It answers `deny`, with the code points as the reason, when a
+string of the call holds:
+
+- three combining marks or more in a row; a letter of a script that writes its own marks (Hindi, Arabic, Hebrew, Thai, Tibetan…) may carry
+  three of them (`पढ़ें`, `ٱللَّٰهِ`);
+- a control character other than a tab or a line break (CRLF included), a format or other invisible character, a line separator. Joiners inside
+  an emoji or between two letters of a script that uses them, and no-break spaces, are ordinary text;
+- a line of more than 4,096 characters, but in a subagent's instructions and a skill's arguments, which the request never shows.
+
+Otherwise it says nothing, and the request asks the person as before. The hook is Node, by its real absolute path (in the plan's files),
+with its code as an argument: no file is written, no shell is used, the whole is in the argv and the fingerprint. The person's own hooks still
+run; a refusal wins over one that allows. Proved with the real CLI, on each of these tools, for a subagent, on later turns, in
+`default`, `acceptEdits`, `auto` and `plan`, and after `/compact`:
+[unshown-requests.txt](../../conformance/traps/evidence/windows/unshown-requests.txt).
+
+Limits. If the hook can't start or doesn't answer within 60 s, the request asks the person, as without it; so does a file too
+large to show: hence the sentence on the card and in `SECURITY.md`, *answer No*. `disableAllHooks` in the person's
+settings would turn it off: the launcher then starts nothing (`blocked`: `hooks`), and gives `disableAllHooks: false` for a
+change made during the session. A managed policy that allows only its own hooks was not tried, nor a session sent to
+the background. A few very large glyphs (cuneiform, Javanese ornaments) bite into the next line without hiding it: not refused. The agent can't edit
+a file's line that holds such characters, nor write one longer than 4,096: the person does it.
 
 <a id="a-subagent-with-its-own-worktree"></a>**A subagent with its own worktree.** `EnterWorktree` is refused, so the session itself stays in the mission's worktree. But
 the agent can ask for a subagent with `isolation: "worktree"`: once the person approves, Claude Code makes a worktree
@@ -586,7 +619,7 @@ session changes afterwards (a pull, a checkout, a command that writes `.git/conf
 session's git environment still holds for everything it lists, not for a key added later that it doesn't. And the
 environment holds for git as the session's tools and hooks start it: a command that gives git another configuration
 (an option such as `-c` or `--git-dir`, a variable such as `GIT_CONFIG_*` or `GIT_DIR`) runs what that configuration
-names: every command asks the person first ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v6)), and once
+names: every command asks the person first ([only the listed tools run without asking](#only-the-listed-tools-run-without-asking-claude-code-v7)), and once
 approved it runs (R4). Functional limits: at the card and again at Start the launcher lists the whole tree, searches
 every blob (`git grep -a`) and reads each tracked `config` with one git call; on a very large repository this takes
 time, and a call past its limits (60 s, 64 MiB of output) refuses the plan (it fails closed).
@@ -672,7 +705,7 @@ the proofs run on the shipped values; launch helper in `server/windows-launch.ts
   `codexProjectKey()`, read-only, on-request.
 - Grok: `unsupported`.
 - Windows launch: **find and prove** a way to open a visible terminal from the service ([6](#6-interactive-session-without-francois)); absolute `.exe`; refuse `%`, CR, LF, NUL in any argument if conhost is involved; no `wt.exe`, no shell, no `.cmd`. **Done** (the helper; conhost isn't involved, so only NUL is refused).
-- Plan fields: `neutralisation` = `["git-v1", "git-session-v3", "claude-code-v6"]`, `argv` as above,
+- Plan fields: `neutralisation` = `["git-v1", "git-session-v3", "claude-code-v7"]`, `argv` as above,
   `env` = the git variables plus removed `GROK_FOLDER_TRUST`, and the session's git environment in `env.set`.
 - Session's git environment: `git-session-v3` ([5](#the-sessions-git-environment-git-session-v3)); refuse what it
   can't switch off; after the worktree is extracted, check its folders on the disk before the agent starts, and refuse a

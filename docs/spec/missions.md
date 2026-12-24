@@ -144,7 +144,7 @@ Every ticket respects them. They are numbered as in the epic.
    Claude Code's plan mode alone is not what keeps a file from being written without the person (it may hand a write
    to its permission classifier): without Francois, every file edit asks the person, in plan and in the modes they
    widen to, `acceptEdits` included; so does every web access, and Claude Code's reading tools stay in the worktree (exceptions: R4)
-   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v6)).
+   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v7)).
 8. **Only one's own machines (V1).** The server refuses to target a machine that is not the requester's. The daemon
    compares the request's `requester` with the owner it pinned. This only protects against an honest but buggy
    server; the real barrier is the local confirmation.
@@ -184,12 +184,14 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
   those that reach another session or a service, or run something later, are refused; Read, Grep and Glob are held to the
   worktree, the session's own files and what Claude Code loads from the person's configuration folder (their `CLAUDE.md`,
   `skills`, `rules`, `commands`, `agents`, and `plugins` without what plugins store), and Claude Code's memory of the repository is off (rules the
-  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v6)). What the
+  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v7)). What the
   session reads in the worktree still goes to the model's provider, as in any session. A command or an edit the person approves runs with their rights and can do anything they
   can, a command that gives git another configuration or an edit of a file under `.git` included: the session's git environment is a second barrier, not a promise
   about approved commands. A tool a later version of the CLI adds, or a managed policy that keeps only its own
   permission rules, is not covered until proved. With Francois, and for the other tools, the person's own rules
-  apply. The card says so.
+  apply. A request the terminal can't show faithfully is refused without asking
+  ([matrix](missions-launch-matrix.md#a-request-the-terminal-cant-show)); if the terminal still says it can't show one in
+  full, the person answers No: "Yes" would run it. The card says so.
 - **R5, a session resumed by hand.** The launcher's rules are arguments and an environment of the process it starts;
   Claude Code doesn't keep them with the conversation. `claude --resume` typed by the person (the command Claude Code
   itself prints when it exits), or a new `claude` in the worktree, is an ordinary session, outside the mission's frame:
@@ -458,9 +460,10 @@ The id is written to the store **before** any status is sent and any card shown,
 decided for it. The daemon posts `received`, then `pending` when the card is up (or when Francois acknowledged the
 offer).
 
-Without Francois, two things the person can settle don't refuse the request: they haven't decided yet whether Claude
-Code trusts this repository, or the Claude Code installed is older than the version proved. The card says what to do and
-offers no Start; the plan is resolved again while the card is open, and Start comes with it. Neither reason is sent.
+Without Francois, three things the person can settle don't refuse the request: they haven't decided yet whether Claude
+Code trusts this repository, the Claude Code installed is older than the version proved, or their own Claude Code settings
+turn every hook off (`disableAllHooks`). The card says what to do and offers no Start; the plan is resolved again while
+the card is open, and Start comes with it. None of these reasons is sent.
 
 ### Redelivery and replay
 

@@ -47,7 +47,7 @@ test("ordinary text goes on to the person: accents composed or not, emoji, other
 
 test("what the terminal can't show is refused, by code points, the text never repeated", async () => {
   const no: [string, RegExp][] = [
-    ["abc" + "\u0332".repeat(3), /U\+0332 U\+0332 U\+0332/], ["a\u0332\u033f\u0305", /U\+0332 U\+033F U\+0305/], ["x" + "\u0305".repeat(25), /U\+0305/], ["\u0915" + "\u093c".repeat(5), /U\+093C/], ["a\u0e35\u0e48\u0e35", /U\+0E35/],
+    ["abc" + "\u0332".repeat(3), /U\+0332 U\+0332 U\+0332/], ["a\u0332\u033f\u0305", /U\+0332 U\+033F U\+0305/], ["x" + "\u0305".repeat(25), /U\+0305/], ["\u0915" + "\u093c".repeat(4), /U\+093C/], ["\u0628\u0650\u064d\u0655\u0656", /U\+0650/], ["a\u0e35\u0e48\u0e35", /U\+0E35/],
     ["a\u200bb", /U\+200B/], ["a\u200db", /U\+200D/], ["a\u202eb", /U\+202E/], ["a\u2066b", /U\+2066/], ["\ufeffa", /U\+FEFF/], ["a\u00adb", /U\+00AD/], ["a\u034fb", /U\+034F/], ["a\u3164b", /U\+3164/], ["a\ufe0fb", /U\+FE0F/], ["a\u2800b", /U\+2800/], ["a\u{e0041}b", /U\+E0041/], ["🏴\u{e0061}\u{e0062}", /U\+E0061/],
     ["a\u001b[8mb", /U\+001B/], ["a\rb", /U\+000D/], ["a\0b", /U\+0000/], ["a\bb", /U\+0008/], ["a\u007fb", /U\+007F/], ["a\u0085b", /U\+0085/], ["a\u2028b", /U\+2028/], ["a\ud800b", /U\+D800/],
     [long(4097), /longer than 4096/], [`echo a\n${long(4097)}\necho b`, /longer than 4096/], [long(2049, "😀"), /longer than 4096/], ["\ta".repeat(600), /longer than 4096/],

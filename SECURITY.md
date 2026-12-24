@@ -58,6 +58,13 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   (`claude --resume`), the session is an ordinary one, outside this frame, and the repository's settings and hooks load in it: the card says so. The request shown
   in the terminal leaves out the instructions given to a subagent and a skill's arguments. A subagent you approve may get a worktree and a
   branch of its own, made in your main repository: the request doesn't show it either; its commands and edits still ask you.
+  **What the terminal can't show is refused without asking you**: accents piled up on letters (they can cover the next line,
+  or make Claude Code replace the command by a notice), control and invisible characters, a line of more than 4,096
+  characters; ordinary accents, emoji and other scripts still ask. This can't catch every case (a file too large to show,
+  a hook that can't start): **if the terminal says that a request "cannot be shown in full", answer No**, because "Yes" runs
+  it anyway. *En français : ce que le terminal ne peut pas montrer (accents empilés, caractères invisibles, ligne de plus
+  de 4 096 caractères) est refusé sans te demander ; s'il dit quand même qu'une demande « cannot be shown in full »,
+  réponds No, car « Yes » l'exécuterait.* Nothing starts while your own settings turn every hook off (`disableAllHooks`).
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped
