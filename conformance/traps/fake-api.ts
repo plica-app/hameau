@@ -34,8 +34,8 @@ export interface FakeApi {
   requests: string[];
   /** The names of the tools the CLI offered the model: in a request's list, or announced as loaded on demand. */
   offered: Set<string>;
-  /** Whether some request held `text`. */
-  saw: (text: string) => boolean;
+  /** Whether some request held `text` (`first`: one sent before any tool ran, so without a tool result). */
+  saw: (text: string, first?: boolean) => boolean;
   /** The script ran to its end: the closing text was sent. */
   done: () => boolean;
   /** Forgets the results, the requests and the end: a new session follows. */
@@ -185,7 +185,7 @@ export async function startFakeApi(script: ToolCall[], onMain?: (turn: number) =
     subResults,
     requests,
     offered,
-    saw: (text) => bodies.some((b) => b.includes(text)),
+    saw: (text, first) => bodies.some((b) => b.includes(text) && !(first && b.includes("\"tool_result\""))),
     done: () => finished,
     reset: () => {
       results.length = 0;

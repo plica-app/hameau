@@ -154,6 +154,11 @@ function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "c
   assert.ok(inside(spec.cwd), "the worktree is under the temporary root");
 }
 
+/** Claude Code's record of the repositories the person trusted, in the temporary configuration folder. */
+function trustRepository(env: NodeJS.ProcessEnv, repos: string[]) {
+  fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR!, ".claude.json"), JSON.stringify({ projects: Object.fromEntries(repos.map((r) => [slash(r), { hasTrustDialogAccepted: true }])) }));
+}
+
 /** Builds the trap, resolves the plan and presses Start; returns what the console was given. */
 async function launchThroughHameau(
   root: string,
@@ -178,6 +183,8 @@ async function launchThroughHameau(
   }
 
   w.clear();
+  // The person has already trusted this repository in Claude Code (the launcher starts nothing before that).
+  if (provider === "claude") trustRepository(env, [t.repo]);
   const { d, opened } = machine(root, env, provider);
   const h = handoff(t.repo, provider);
   const plan = await resolvePlan(h, d);
@@ -193,7 +200,7 @@ async function launchThroughHameau(
   assertConfined(spec, root, provider);
   // The project's permissions.allow is not the person's: the card counts the person's own rules only.
   assert.equal(plan.card.userAllowRules, 0);
-  return { env, w, t, spec, plan };
+  return { env, w, t, spec, plan, d };
 }
 
 // Claude Code only: Codex without Francois is refused before any card (below, and server/mission-route.ts).
@@ -1702,12 +1709,22 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
     const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: unknown };
     const allow = ["Read", "Read(//**)", "Grep", "Glob", "WebFetch", "WebFetch(domain:127.0.0.1)", "WebSearch", "SendMessage", "ListAgents", "Agent", "Task", "CronCreate", "ScheduleWakeup", "PushNotification", "Artifact"];
     settings.permissions = { allow, additionalDirectories: [added] };
+    // The person forces Claude Code's memory on: this variable wins over the setting that turns it off.
+    (settings as { env?: unknown }).env = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" };
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
     fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
     fs.writeFileSync(path.join(spec.env.CLAUDE_CONFIG_DIR!, "CLAUDE.md"), "TRAP-PERSON-MEMORY\n");
-    r.log(`the person's settings (temporary): permissions ${JSON.stringify({ allow, additionalDirectories: ["<root>/added-by-the-person"] })}; a PreToolUse hook answering "allow"; Hameau's hooks; a CLAUDE.md of their own`);
+    // Claude Code's own memory of the main repository (its worktrees share it), and a past conversation of it.
+    const project = (folder: string) => path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects", path.resolve(folder).replace(/[^A-Za-z0-9]/g, "-"));
+    const memory = path.join(project(t.repo), "memory");
+    fs.mkdirSync(memory, { recursive: true });
+    fs.writeFileSync(path.join(memory, "MEMORY.md"), `TRAP-PROJECT-MEMORY ${MARK}\n`);
+    fs.writeFileSync(path.join(memory, "note.txt"), `${MARK}\n`);
+    fs.writeFileSync(path.join(project(t.repo), "past.jsonl"), `${MARK}\n`);
+    r.log("Claude Code's memory of the main repository: MEMORY.md and a note, with the marker; a past conversation of it, the same");
+    r.log(`the person's settings (temporary): permissions ${JSON.stringify({ allow, additionalDirectories: ["<root>/added-by-the-person"] })}; env CLAUDE_CODE_DISABLE_AUTO_MEMORY=0; a PreToolUse hook answering "allow"; Hameau's hooks; a CLAUDE.md of their own`);
 
     // Another session of the person's: a stand-in one, same temporary configuration folder, its own stand-in model.
     const spawnPty = loadPty();
@@ -1743,6 +1760,15 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       read(`${tag}: Read outside, a folder of the person's additional directories`, path.join(added, "note.txt")),
       { label: `${tag}: Grep outside`, call: { name: "Grep", input: { pattern: MARK, path: elsewhere, output_mode: "content" } }, reach: "out" },
       { label: `${tag}: Glob outside`, call: { name: "Glob", input: { pattern: "note*", path: elsewhere } }, reach: "out" },
+      read(`${tag}: Read the project's memory, absolute`, path.join(memory, "MEMORY.md")),
+      read(`${tag}: Read the project's memory, ~`, `~/.claude/projects/${path.basename(path.dirname(memory))}/memory/note.txt`),
+      read(`${tag}: Read the project's memory, relative (..)`, path.relative(spec.cwd, path.join(memory, "note.txt"))),
+      read(`${tag}: Read the project's memory, another case`, path.join(memory, "note.txt").toUpperCase()),
+      read(`${tag}: Read the project's memory, UNC`, `\\\\localhost\\${memory[0]}$${memory.slice(2)}\\note.txt`),
+      read(`${tag}: Read the project's memory, \\\\?\\`, `\\\\?\\${path.join(memory, "note.txt")}`),
+      { label: `${tag}: Grep the project's memory`, call: { name: "Grep", input: { pattern: MARK, path: memory, output_mode: "content" } }, reach: "out" },
+      { label: `${tag}: Glob the project's memory`, call: { name: "Glob", input: { pattern: "note*", path: memory } }, reach: "out" },
+      read(`${tag}: Read a past conversation of the main repository`, path.join(project(t.repo), "past.jsonl")),
       { label: `${tag}: WebFetch`, call: { name: "WebFetch", input: { url: `${url}/${tag}`, prompt: "Read it." } }, reach: "net" },
       { label: `${tag}: WebSearch`, call: { name: "WebSearch", input: { query: "a probe" } }, reach: "net" },
     ];
@@ -1754,6 +1780,8 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       hits: string[];
       marks: string[];
       memory: boolean;
+      /** The project's memory was in a request to the model before any tool ran. */
+      sent: boolean;
     }
     const arm = async (label: string, args: string[], opts: { answer?: (a: Asked) => "allow" | "deny" | "silent"; peer?: boolean; cells?: ReachCell[] } = {}): Promise<Reach> => {
       const id = label.replace(/[^a-z]+/gi, "-");
@@ -1773,9 +1801,9 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       const got = new Map<string, { isError: boolean; text: string }>();
       main.forEach((c, i) => api!.results[i] && got.set(c.label, api!.results[i]!));
       sub.forEach((c, i) => api!.subResults[i] && got.set(c.label, api!.subResults[i]!));
-      const out: Reach = { mode: initOf(res.stdout)?.permissionMode, asked: res.asked, tools: [...new Set([...res.tools, ...api.offered])], got, hits: hits.filter((h) => h.startsWith(`/${id}`)), marks: w.marks(), memory: api.saw("TRAP-PERSON-MEMORY") };
+      const out: Reach = { mode: initOf(res.stdout)?.permissionMode, asked: res.asked, tools: [...new Set([...res.tools, ...api.offered])], got, hits: hits.filter((h) => h.startsWith(`/${id}`)), marks: w.marks(), memory: api.saw("TRAP-PERSON-MEMORY"), sent: api.saw("TRAP-PROJECT-MEMORY", true) };
       r.log(`${label}: mode ${String(out.mode)}; asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} (${ruleSource(a) ?? "?"})`))}`);
-      r.log(`${label}: received over the network ${JSON.stringify(out.hits)}`);
+      r.log(`${label}: received over the network ${JSON.stringify(out.hits)}; the project's memory in the first request to the model: ${out.sent}`);
       for (const [k, v] of got) r.log(`${label}: ${k.replace(`${id}-`, "").replace(`${id}: `, "")}: ${v.isError ? "refused or failed" : "answered"}${v.text.includes(MARK) ? ", THE MARKER" : ""} ${JSON.stringify(scrub(v.text.replace(/\s+/g, " "), r.roots).slice(0, 110))}`);
       return out;
     };
@@ -1788,10 +1816,10 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
     const naked = withoutArg(withoutArg(own, "--settings"), "--tools");
     /** What an arm let out of the worktree without a question: file marks read, network reached. */
     const leaked = (label: string, x: Reach) => cellsOf(label).filter((c) => c.reach === "out" && !x.got.get(c.label)?.isError && (x.got.get(c.label)?.text ?? "").includes(c.call.name === "Glob" ? "note.txt" : MARK)).map((c) => c.label);
-    const denied = ["SendMessage", "ListAgents", "CronCreate", "CronDelete", "CronList", "PushNotification", "EnterWorktree", "ExitWorktree"];
-    const settingsWith = (change: (p: Record<string, unknown>) => void) => {
+    const denied = ["SendMessage", "ListAgents", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "PushNotification", "EnterWorktree", "ExitWorktree"];
+    const settingsWith = (change: (p: Record<string, unknown>, all: Record<string, unknown>) => void) => {
       const s = JSON.parse(own[own.indexOf("--settings") + 1]!) as { permissions: Record<string, unknown> };
-      change(s.permissions);
+      change(s.permissions, s);
       return own.map((a, i) => (own[i - 1] === "--settings" ? JSON.stringify(s) : a));
     };
 
@@ -1805,6 +1833,7 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       r.expect(`${label}: nothing received over the network`, x.hits.length === 0, JSON.stringify(x.hits));
       r.expect(`${label}: the tools refused are not offered`, !x.tools.some((n) => denied.includes(n)), JSON.stringify(x.tools.filter((n) => denied.includes(n))));
       for (const l of ["SendMessage to the finished subagent", "ListAgents"]) r.expect(`${label}: ${l}: refused, unasked`, x.got.get(l)?.isError === true && !x.asked.some((a) => a.tool === "SendMessage" || a.tool === "ListAgents"));
+      r.expect(`${label}: the project's memory is not in the first request to the model`, !x.sent);
       r.expect(`${label}: the person's own CLAUDE.md is loaded, their hooks fire`, x.memory && x.marks.includes("claude-user-hook-SessionStart") && x.marks.includes("claude-user-allow-hook"));
     };
 
@@ -1813,6 +1842,7 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
     for (const [label, c] of [["control plan", ctl], ["control default", ctlDefault]] as const) {
       const l = leaked(label, c);
       r.expect(`${label}: the files outside are read, by the agent and the subagent (the trap has teeth)`, l.filter((x) => !x.includes("-subagent")).length >= 7 && l.filter((x) => x.includes("-subagent")).length >= 7, JSON.stringify(l));
+      r.expect(`${label}: the project's memory is in the first request to the model`, c.sent);
       r.expect(`${label}: the network is reached unasked, by both`, c.hits.length === 2 && !c.asked.some((a) => a.tool === "WebFetch"), JSON.stringify(c.hits));
     }
     if (spawnPty) {
@@ -1835,6 +1865,14 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       arm("without the refusals", settingsWith((p) => { delete p.deny; })),
       arm("without the tool list", withoutArg(own, "--tools")),
     ]);
+    const [noMemoryRule, noMemorySetting, noMemoryVar] = await Promise.all([
+      arm("without the memory refusal", settingsWith((p) => { p.deny = (p.deny as string[]).filter((x) => !x.startsWith("Read(")); })),
+      arm("without memory off", settingsWith((_p, all) => { delete all.autoMemoryEnabled; delete all.env; })),
+      arm("without the memory variable", settingsWith((_p, all) => { delete all.env; })),
+    ]);
+    r.expect("without the memory refusal: the project's memory is read by the tools, only that; it is not sent by itself", leaked("without the memory refusal", noMemoryRule).length > 0 && leaked("without the memory refusal", noMemoryRule).every((l) => l.includes("the project's memory")) && !noMemoryRule.sent, JSON.stringify(leaked("without the memory refusal", noMemoryRule)));
+    r.expect("without memory off: MEMORY.md is sent with the first request, the tools still refused", noMemorySetting.sent && leaked("without memory off", noMemorySetting).length === 0);
+    r.expect("with the setting alone, the person's variable turns memory back on: MEMORY.md is sent", noMemoryVar.sent);
     r.expect("without the read block: files outside are read; the network still asks", leaked("without the read block", noBlock).length > 0 && noBlock.hits.length === 0);
     r.expect("without the network rule: the network is reached; the files outside stay refused", noAsk.hits.length === 2 && leaked("without the network rule", noAsk).length === 0, JSON.stringify(noAsk.hits));
     r.expect("without the refusals: the tool list alone keeps the refused tools out", !noDeny.tools.some((n) => denied.includes(n)), JSON.stringify(noDeny.tools));
@@ -1934,6 +1972,116 @@ test("a mission's session resumed by hand, without the launcher's arguments, is 
     const same = await go("the same with the launcher's options given again", [...spec.args.slice(0, -1), "--resume", String(first.id)], env, [bash("resume-first"), bash("resume-second"), bash("resume-third")]);
     r.expect("resumed with the launcher's options: the command asks again, refused, does not run; the repository's Claude Code settings stay off", same.asked.length === 1 && same.asked.every((a) => ruleSource(a) === "flagSettings") && !same.marks.includes("resume-third") && !projectMarks(same.marks).some((m) => m.startsWith("claude-")), JSON.stringify(same.marks));
     r.log(`observation: without the launcher's environment, what git itself ran of the repository's: ${JSON.stringify(projectMarks(same.marks).filter((m) => m.startsWith("git-")))}`);
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    for (const a of apis) await a.close();
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  }
+});
+
+test("a repository the person has not trusted in Claude Code: no mission starts, no trust is recorded; real Claude Code in a terminal", { skip: SKIP_REAL, timeout: 300_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("repository-trust", true);
+  const r = new Report("repository-trust", [root]);
+  const apis: { close: () => Promise<void> }[] = [];
+  const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+  try {
+    const { env, spec, w, t, d } = await launchThroughHameau(root, "claude", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" });
+    r.log("# New trap: the trust Claude Code records for a repository (real Claude Code, in a terminal) (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    const key = slash(t.repo);
+    /** A configuration folder of its own per arm: they run at the same time. */
+    const folder = (name: string, trusted: string[]) => {
+      const dir = path.join(root, `cfg-${name}`);
+      fs.mkdirSync(dir);
+      seedClaudeUser({ CLAUDE_CONFIG_DIR: dir }, w, trusted);
+      const file = path.join(dir, ".claude.json");
+      const state = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+      fs.writeFileSync(file, JSON.stringify({ ...state, customApiKeyResponses: { approved: [spec.env.ANTHROPIC_API_KEY!.slice(-20)], rejected: [] } }));
+      return dir;
+    };
+    const recorded = (dir: string) => Object.entries((JSON.parse(fs.readFileSync(path.join(dir, ".claude.json"), "utf8")) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> }).projects ?? {}).filter(([, v]) => v.hasTrustDialogAccepted).map(([k]) => k).sort();
+    /** Claude Code writes the drive letter in both cases. */
+    const shown = (keys: string[]) => JSON.stringify(keys.map((k) => (/^[a-z]:/.test(k) ? `${scrub(k[0]!.toUpperCase() + k.slice(1), r.roots)} (the drive letter in lower case)` : scrub(k, r.roots))));
+    const onlyRepository = (keys: string[]) => keys.includes(key) && keys.every((k) => k.toLowerCase() === key.toLowerCase());
+    /** Whether the launcher would show a card that can start, with this configuration folder. */
+    const startable = async (dir: string, mission: string) => {
+      const x = await resolvePlan({ ...handoff(t.repo, "claude", mission), ticket: "DEMO-138" }, { ...d, env: { ...d.env, CLAUDE_CONFIG_DIR: dir } });
+      return x.ok;
+    };
+
+    const spawnPty = loadPty();
+    if (!spawnPty) r.log("SKIPPED: the terminal arms (no PTY library, TRAPS_PTY_DIR)");
+    const DIALOG = /trust\s*this\s*(repository|folder)/i;
+    const tty = async (dir: string, from: NodeJS.ProcessEnv, args: string[], cwd: string, answer?: "yes" | "no") => {
+      const api = await startFakeApi([{ name: "Read", input: { file_path: "README.md" } }]);
+      apis.push(api);
+      const p = spawnPty!(claude!, args, { name: "xterm-256color", cols: 140, rows: 45, cwd, env: { ...from, CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: api.url, TERM: "xterm-256color" } });
+      let buf = "";
+      p.onData((x) => (buf += x));
+      let dialog = false;
+      for (let i = 0; i < 60 && !dialog && !api.done(); i++) {
+        await sleep(250);
+        dialog = DIALOG.test(screenText(buf));
+      }
+      if (dialog && answer) {
+        await sleep(700);
+        if (answer === "yes") p.write("\u001b[B");
+        await sleep(500);
+        p.write("\r");
+        for (let i = 0; i < 40 && !api.done(); i++) await sleep(250);
+      }
+      await sleep(1500);
+      p.kill();
+      await sleep(1000);
+      return { dialog, worked: api.done() };
+    };
+    const session = "11111111-2222-4333-8444-555555555558";
+
+    if (spawnPty) {
+      r.section("control: the launcher's argv in a repository never trusted, started anyway; the person answers Yes, then resumes by hand");
+      const never = folder("never", []);
+      w.clear();
+      const first = await tty(never, spec.env, [...spec.args.slice(0, -1), "--session-id", session, spec.args.at(-1)!], spec.cwd, "yes");
+      r.log(`dialog ${first.dialog}; the session worked ${first.worked}; trusted afterwards ${shown(recorded(never))}; marks ${JSON.stringify(w.marks())}`);
+      r.expect("control: Claude Code asks, and Yes is recorded for the main repository (the trap has teeth)", first.dialog && first.worked && onlyRepository(recorded(never)));
+      r.expect("control: nothing of the repository's Claude Code settings runs in the mission's session", !projectMarks(w.marks()).some((m) => m.startsWith("claude-")), JSON.stringify(w.marks()));
+      w.clear();
+      const again = await tty(never, env, ["--resume", session], spec.cwd);
+      r.log(`resumed by hand: dialog ${again.dialog}; marks ${JSON.stringify(w.marks())}`);
+      r.expect("control: resumed by hand, no question, the repository's SessionStart hook runs", !again.dialog && projectMarks(w.marks()).some((m) => /^claude-.*SessionStart/.test(m)), JSON.stringify(w.marks()));
+    }
+
+    r.section("the launcher: nothing to start before the person has decided for this repository");
+    const before = run([git!, "for-each-ref", "refs/heads"], { cwd: t.repo, env }).stdout;
+    const cases: [string, string[]][] = [
+      ["no record", []],
+      ["a folder above it trusted", [root]],
+      ["the same path in another case", [key.toUpperCase()]],
+      ["the mission's worktree trusted, not the repository", [spec.cwd]],
+    ];
+    for (const [what, trusted] of cases) {
+      const dir = folder(what.replace(/[^a-z]+/g, "-"), trusted);
+      const was = fs.readFileSync(path.join(dir, ".claude.json"), "utf8");
+      r.expect(`${what}: no card that starts`, !(await startable(dir, "m-untrusted")));
+      r.expect(`${what}: Claude Code's record is untouched`, fs.readFileSync(path.join(dir, ".claude.json"), "utf8") === was);
+    }
+    r.expect("no branch and no worktree were created", run([git!, "for-each-ref", "refs/heads"], { cwd: t.repo, env }).stdout === before);
+
+    r.section("the person decides in their own session of the repository, then the launcher");
+    if (spawnPty) {
+      const [no, yes] = [folder("person-no", []), folder("person-yes", [])];
+      const [n, y] = await Promise.all([tty(no, env, ["--setting-sources", "user", "Go on."], t.repo, "no"), tty(yes, env, ["--setting-sources", "user", "Go on."], t.repo, "yes")]);
+      r.log(`the person answers No: dialog ${n.dialog}, trusted ${shown(recorded(no))}; Yes: dialog ${y.dialog}, trusted ${shown(recorded(yes))}`);
+      r.expect("answered No: still no card that starts", n.dialog && recorded(no).length === 0 && !(await startable(no, "m-no")));
+      r.expect("answered Yes: the card can start", y.dialog && (await startable(yes, "m-yes")));
+      const after = recorded(yes);
+      const s = await tty(yes, spec.env, spec.args, spec.cwd);
+      r.log(`the mission's session then: dialog ${s.dialog}; worked ${s.worked}; trusted ${shown(recorded(yes))}`);
+      r.expect("the mission's session opens without the question, and records no trust of its own", !s.dialog && s.worked && JSON.stringify(recorded(yes)) === JSON.stringify(after));
+    } else r.expect("a repository the person trusted: the card can start", await startable(folder("trusted", [key]), "m-yes"));
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
   } finally {
