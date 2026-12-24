@@ -435,13 +435,14 @@ export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monit
  *   session starts a new one instead;
  * - prompts run later (Cron*, which may outlive the session, and ScheduleWakeup), notifications, cloud triggers, other projects, files
  *   and pages published to an account: a service off the machine, or work after the mission;
- * - every MCP tool: `--strict-mcp-config` already leaves the person's servers out, this covers the built-in ones.
+ * - every MCP tool, and the one that follows an MCP server's background task: `--strict-mcp-config` already leaves
+ *   the person's servers out, this covers the built-in ones.
  * Some of these are offered only with an account signed in, or in a terminal; a name the version doesn't know is
  * ignored.
  */
 export const CLAUDE_DENY_TOOLS: readonly string[] = [
   "EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "PushNotification", "RemoteTrigger",
-  "SendToProject", "SendToProjectContext", "SendUserFile", "Artifact", "ArtifactComments", "ArtifactData", "ArtifactCheck", "mcp__*",
+  "SendToProject", "SendToProjectContext", "SendUserFile", "Artifact", "ArtifactComments", "ArtifactData", "ArtifactCheck", "McpTaskCheck", "mcp__*",
 ];
 
 /**

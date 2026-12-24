@@ -144,7 +144,7 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v5, plan mode,
   const projects = path.join(m.home, ".claude", "projects").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
   const rules =
     '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow"],' +
-    '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","mcp__*",' +
+    '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","McpTaskCheck","mcp__*",' +
     `"Read(/${projects}/*/memory/**)"],` +
     '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}';
   const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";

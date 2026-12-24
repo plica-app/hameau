@@ -272,7 +272,7 @@ the plan, the card and the fingerprint; `server/mission-profiles.ts`, `CLAUDE_FR
 | **deny** | `SendMessage`, `ListAgents` | reach the person's other sessions, which act under their own rules |
 | **deny** | `ScheduleWakeup` | runs a prompt later in the session |
 | **deny** | `CronCreate`, `CronDelete`, `CronList`, `PushNotification`, `RemoteTrigger`, `SendToProject`, `SendToProjectContext`, `SendUserFile`, `Artifact`, `ArtifactComments`, `ArtifactData`, `ArtifactCheck` | scheduled prompts that may outlive the session, notifications, work and pages on an account's services |
-| **deny** | `mcp__*` | every MCP tool. `--strict-mcp-config` already leaves the person's and the repository's servers out; this covers the built-in ones |
+| **deny** | `mcp__*`, `McpTaskCheck` | every MCP tool, and the one that follows an MCP server's background task. `--strict-mcp-config` already leaves the person's and the repository's servers out; this covers the built-in ones |
 
 `EndConversation` and `DeferredToolPlaceholder` are offered whatever `--tools` says; they do nothing outside the
 conversation. A refused tool isn't offered to the session, and a call to it fails without a question.

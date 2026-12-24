@@ -290,6 +290,9 @@ export function runAsking(argv: string[], opts: SpawnOptions, prompt: string, an
   });
 }
 
+/** The spelling permission rules use for an absolute Windows path: E:\x is /e/x. */
+const posixDrive = (p: string): string => slash(p).replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
+
 /**
  * Removes what identifies the machine or the person from a captured output before it is committed:
  * the temporary root, the home folder, the user name. Order matters: longest first.
@@ -299,7 +302,7 @@ export function scrub(text: string, roots: string[] = []): string {
   for (const r of roots) pairs.push([r, "<root>"]);
   pairs.push([os.tmpdir(), "<tmp>"], [os.homedir(), "<home>"]);
   let out = text;
-  for (const [from, to] of pairs.flatMap(([f, t]) => [[f, t], [slash(f), t], [f.replace(/\\/g, "\\\\"), t]] as [string, string][]).sort((a, b) => b[0].length - a[0].length)) {
+  for (const [from, to] of pairs.flatMap(([f, t]) => [[f, t], [slash(f), t], [posixDrive(f), t], [f.replace(/\\/g, "\\\\"), t]] as [string, string][]).sort((a, b) => b[0].length - a[0].length)) {
     if (from.length > 3) out = out.split(from).join(to);
     if (from.length > 3) out = out.split(from.toLowerCase()).join(to);
   }
