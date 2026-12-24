@@ -10,15 +10,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_NEUTRAL_ARGS, GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
+import { CLAUDE_MIN_VERSION, GIT_NEUTRAL_ENV } from "../server/mission-profiles.ts";
 import type { MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
+import { claudeArgsFor } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
-import { isolatedEnv, run, tempRoot, witness } from "./traps/lib.ts";
+import { isolatedEnv, run, slash, tempRoot, witness } from "./traps/lib.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
 const skip = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
+
+/** The person already trusted this repository in Claude Code (the launcher starts nothing before that). */
+const trust = (env: NodeJS.ProcessEnv, repo: string) => fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR!, ".claude.json"), JSON.stringify({ projects: { [slash(repo)]: { hasTrustDialogAccepted: true } } }));
 
 function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "codex") {
   const home = env.USERPROFILE!;
@@ -56,6 +60,7 @@ function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "cod
         return null;
       }
     },
+    toolVersion: async () => `${CLAUDE_MIN_VERSION.join(".")} (Claude Code)`,
     realpath: (p) => {
       try {
         return fs.realpathSync.native(p);
@@ -98,6 +103,7 @@ for (const provider of ["claude"] as const) {
 
       // The launcher: card, then Start.
       w.clear();
+      trust(env, t.repo);
       const { d, opened } = machine(root, env, provider);
       const h = handoff(t.repo, provider);
       const plan = await resolvePlan(h, d);
@@ -115,7 +121,7 @@ for (const provider of ["claude"] as const) {
       assert.equal(opened[0]!.cwd, wt);
       assert.equal(run([git!, "rev-parse", "mission/DEMO-137"], { cwd: t.repo, env }).stdout.trim(), t.head);
       assert.equal(run([git!, "-c", "core.hooksPath=NUL", "rev-parse", "--abbrev-ref", "HEAD"], { cwd: t.repo, env }).stdout.trim(), "main", "the main working tree is untouched");
-      assert.deepEqual(plan.plan.argv.slice(1, -1), CLAUDE_NEUTRAL_ARGS);
+      assert.deepEqual(plan.plan.argv.slice(1, -1), claudeArgsFor(env));
 
       // A second request for the same ticket: refused before any card.
       assert.deepEqual(await resolvePlan(handoff(t.repo, provider, "m-again"), d), { ok: false, code: "branch_exists" });
@@ -134,6 +140,7 @@ test("a partial clone: the launcher fails closed (no lazy fetch, no hook), and r
     const t = buildGitTrap(root, w, env);
     run([git!, "-c", "core.hooksPath=NUL", "checkout", "-q", "-B", "main", "origin/main"], { cwd: t.partial, env: { ...env, GIT_NO_LAZY_FETCH: "1", GIT_LFS_SKIP_SMUDGE: "1" } });
     w.clear();
+    trust(env, t.partial);
     const { d, opened } = machine(root, env, "claude");
     const h = handoff(t.partial, "claude");
     // The trap's fetch witness is an upload-pack wrapper in the repository's configuration: refused as such (git-session-v2).

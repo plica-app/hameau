@@ -20,7 +20,7 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | `templates/codex/` | `.codex/config.toml`, `hooks.json`, `rules/`, `skills/`, `.agents/skills/` |
 | `templates/grok/` | `.grok/` (config, hooks, lsp, skills, rules), `.cursor/` (hooks, mcp) |
 | `git.ts` | the git trap (hooks via husky's `core.hooksPath` and `.git/hooks`, filter driver, LFS driver, submodule, fsmonitor, partial clone); the `git-v1` profile itself lives in `server/mission-profiles.ts`, with `claude-code-v1` and `codex-v1` |
-| `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`CLAUDE_NEUTRAL_ARGS`, `codexNeutralArgs`, ...) |
+| `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`claudeNeutralArgs`, `codexNeutralArgs`, ...) |
 | `visible-launch.ts`, `native/find-window.cs` | MI-7: the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
 | `local-api.ts` | a program started with a mission session's environment tries the local API with what the disk holds (token, a session signed with it, an opening code): `conformance/adverse-local-api.test.ts` |
 | `shadow.ts` | programs at the repository's root named like the tools (`git.exe`, `git.com`, `rg.exe`, `node.exe`, `where.exe`, `cmd.exe`, `bash.exe`, `cygpath.exe`, `powershell.exe`, `gh.exe`, `git.cmd`, `git.bat`, `git.ps1`), compiled on the machine by the C# compiler of Windows, each leaving `shadow-<name>`; libraries (`*.dll`, a sample of names) built with the Visual C++ build tools when present; a global npm command (npm's `.cmd` shim, no `node.exe` beside it) for the person's hooks |

@@ -21,6 +21,7 @@ import {
   MISSIONS_PATH,
   missionStatusCanFollow,
   missionStatusPath,
+  type MissionBlock,
   type MissionCard,
   type MissionCardPlan,
   type MissionFailureCode,
@@ -48,6 +49,8 @@ export const STATUS_RETRIES = [20_000, 60_000, 5 * 60_000] as const;
  * waits before enabling its button; this holds it for any other caller of the local API.
  */
 export const START_DELAY_MS = 2_000;
+/** How often the plan of a card that waits for the person (`blocked`) is resolved again. */
+export const RECHECK_MS = 5_000;
 /** Views of the Bureau followed for one card (a tab, the app's window…): one more lets the oldest go. */
 export const MAX_VIEWS = 16;
 /** Invalid requests (invalid, requester, replay) on one link in 24 hours before lockout. Not settable. */
@@ -90,6 +93,8 @@ interface Active {
   offer?: string;
   /** When this card came up (the daemon's clock). */
   openedAt: number;
+  /** When its plan was last resolved (a `blocked` card's is, again and again). */
+  checkedAt: number;
   /** For each view of the Bureau that has it in view: since when, without interruption. */
   seen: Map<string, number>;
   /** The plan's fingerprint `seen` was counted for: another one empties it. */
@@ -101,6 +106,9 @@ interface Outgoing {
   attempt: number;
   nextAt: number;
 }
+
+/** What the plan step gives the card; without a launcher, no plan at all. */
+type CardPlan = { ok: true; card?: MissionCardPlan } | { ok: false; code: MissionRefusalCode; blocked?: MissionBlock };
 
 const key = (link: string, id: string) => `${link}\n${id}`;
 
@@ -118,6 +126,8 @@ export class MissionInbox {
   private active: Active | null = null;
   /** A request is between its checks and its card: a second one is `busy`. */
   private reserved = false;
+  /** A `blocked` card's plan is being resolved again. */
+  private checking = false;
   /** Offers accepted in Francois, still followed to their end (not cards anymore). */
   private readonly following = new Set<string>();
   /** Sessions started before a restart, still running: `finished` once their process ends. */
@@ -165,7 +175,7 @@ export class MissionInbox {
       if ((this.nextPoll.get(link.id) ?? 0) > now) continue;
       jobs.push(this.poll(link));
     }
-    jobs.push(this.flush());
+    jobs.push(this.flush(), this.unblock());
     await Promise.all(jobs);
   }
 
@@ -347,18 +357,44 @@ export class MissionInbox {
     }
   }
 
+  /**
+   * A card that waits for the person to settle something (`blocked`): its plan is resolved again now and then. Once it
+   * resolves, the card shows it and can start (the wait before Start begins then); any other refusal closes it.
+   */
+  private async unblock(): Promise<void> {
+    const a = this.active;
+    if (!a?.card.blocked || this.checking || this.now() - a.checkedAt < RECHECK_MS) return;
+    this.checking = true;
+    try {
+      const plan = await this.plan(a.handoff);
+      a.checkedAt = this.now();
+      if (this.active !== a || this.expired(a.handoff)) return;
+      if (plan.ok) {
+        const { blocked: _, ...card } = a.card;
+        a.card = { ...card, startable: !!plan.card, ...(plan.card ? { plan: plan.card } : {}) };
+      } else if (!plan.blocked) {
+        this.close();
+        return void this.advance(a.handoff.link.id, a.handoff.mission, "refused", plan.code);
+      } else if (plan.blocked === a.card.blocked) return;
+      else a.card = { ...a.card, blocked: plan.blocked };
+      this.d.changed?.();
+    } finally {
+      this.checking = false;
+    }
+  }
+
   /** Without Francois: the plan resolves, then the card. */
   private async showCard(h: MissionHandoff): Promise<void> {
     if (!launchSupported(h.provider, this.d.platform ?? process.platform)) return void this.advance(h.link.id, h.mission, "refused", "unsupported");
     const plan = await this.plan(h);
-    if (!plan.ok) return void this.advance(h.link.id, h.mission, "refused", plan.code);
+    if (!plan.ok && !plan.blocked) return void this.advance(h.link.id, h.mission, "refused", plan.code);
     if (this.expired(h)) return void this.advance(h.link.id, h.mission, "refused", "expired");
-    this.open(h, undefined, false, plan.card);
+    this.open(h, undefined, false, plan);
     this.advance(h.link.id, h.mission, "pending");
   }
 
   /** The launcher's plan for the card (MI-7); without a launcher, only whether the folder is there. */
-  private async plan(h: MissionHandoff): Promise<{ ok: true; card?: MissionCardPlan } | { ok: false; code: MissionRefusalCode }> {
+  private async plan(h: MissionHandoff): Promise<CardPlan> {
     if (!this.d.launcher) return folderExists(h.workspace.path) ? { ok: true } : { ok: false, code: "folder" };
     return this.d.launcher.prepare(h).catch(() => ({ ok: false as const, code: "unsupported" as const }));
   }
@@ -368,10 +404,10 @@ export class MissionInbox {
     this.reserved = true;
     try {
       const plan = await this.plan(h);
-      if (!plan.ok) return void this.advance(h.link.id, h.mission, "refused", plan.code);
+      if (!plan.ok && !plan.blocked) return void this.advance(h.link.id, h.mission, "refused", plan.code);
       if (this.expired(h)) return void this.advance(h.link.id, h.mission, "refused", "expired");
       if (this.active) return void this.advance(h.link.id, h.mission, "refused", "revoked");
-      this.open(h, undefined, restored, plan.card);
+      this.open(h, undefined, restored, plan);
       if (!restored) this.advance(h.link.id, h.mission, "pending");
     } finally {
       this.reserved = false;
@@ -379,7 +415,9 @@ export class MissionInbox {
   }
 
   /** `restored`: the same card after a restart, already counted toward N per hour. */
-  private open(h: MissionHandoff, offer?: string, restored = false, plan?: MissionCardPlan): void {
+  private open(h: MissionHandoff, offer?: string, restored = false, resolved?: CardPlan): void {
+    const plan = resolved?.ok ? resolved.card : undefined;
+    const blocked = resolved && !resolved.ok ? resolved.blocked : undefined;
     try {
       if (!restored) this.d.store.addCard();
     } catch {
@@ -396,8 +434,9 @@ export class MissionInbox {
       expiresAt: h.expiresAt,
       startable: offer === undefined && !!this.d.launcher && !!plan,
       ...(plan ? { plan } : {}),
+      ...(blocked ? { blocked } : {}),
     };
-    const a: Active = { card, handoff: h, openedAt: this.now(), seen: new Map(), seenFor: plan?.fingerprint, ...(offer ? { offer } : {}) };
+    const a: Active = { card, handoff: h, openedAt: this.now(), checkedAt: this.now(), seen: new Map(), seenFor: plan?.fingerprint, ...(offer ? { offer } : {}) };
     a.timer = setTimeout(() => this.expire(card.id), Math.max(0, h.expiresAt - this.now()));
     a.timer.unref();
     this.active = a;

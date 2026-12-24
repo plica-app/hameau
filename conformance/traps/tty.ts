@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { buildClaudeTrap, CLAUDE_NEUTRAL_ARGS, seedClaudeUser } from "./claude.ts";
+import { buildClaudeTrap, claudeArgsFor, seedClaudeUser } from "./claude.ts";
 import { GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { isolatedEnv, Report, run, tempRoot, versionOf, which, witness } from "./lib.ts";
 
@@ -102,7 +102,7 @@ export async function proveClaudeTty(): Promise<Report> {
   const other = buildClaudeTrap(root, w, env, "never-trusted");
   const fresh = await arm("Contrôle / control 1: a repository the person never trusted, no flag", [], other);
   const ctl = await arm("Contrôle / control 2: mission worktree of the trusted repository, no flag", [], wt);
-  const neu = await arm("NEUTRALISED: mission worktree, " + CLAUDE_NEUTRAL_ARGS.join(" "), CLAUDE_NEUTRAL_ARGS, wt);
+  const neu = await arm("NEUTRALISED: mission worktree, " + claudeArgsFor(env).join(" "), claudeArgsFor(env), wt);
 
   r.section("Verdict");
   const project = (m: string[]) => m.filter((x) => !x.startsWith("claude-user-"));

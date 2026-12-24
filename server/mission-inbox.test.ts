@@ -10,10 +10,10 @@ import os from "node:os";
 import path from "node:path";
 import { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import type { MissionCardPlan, MissionStatusBody } from "../shared/protocol.ts";
-import { MissionInbox, INVALID_LOCKOUT, MAX_VIEWS, START_DELAY_MS, type InboxDeps } from "./mission-inbox.ts";
+import { MissionInbox, RECHECK_MS, INVALID_LOCKOUT, MAX_VIEWS, START_DELAY_MS, type InboxDeps } from "./mission-inbox.ts";
 import { MissionJournal } from "./mission-journal.ts";
 import type { LinkMissions } from "./mission-links.ts";
-import type { FrancoisProbe, FrancoisRoute, MissionLauncher, OfferAnswer } from "./mission-route.ts";
+import type { FrancoisProbe, FrancoisRoute, MissionLauncher, PreparedPlan, OfferAnswer } from "./mission-route.ts";
 import { SeenStore } from "./mission-seen.ts";
 import type { CloudLink } from "./publish.ts";
 
@@ -451,6 +451,55 @@ test("MI-7: a plan refused before the card (branch_exists, busy, unsupported) is
     assert.equal(t.inbox.state().card, null);
     assert.deepEqual(t.statusOf(r.id), ["received", `refused:${code}`]);
   }
+});
+
+test("a plan the person can unblock: the card says why and can't start, shows the plan once it resolves, and Start's wait begins then", async () => {
+  let answer: PreparedPlan = { ok: false, code: "unsupported", blocked: "trust" };
+  let prepared = 0;
+  const started: string[] = [];
+  const t = setup({ launcher: { prepare: async () => (prepared++, answer), start: async (_h, fp) => void started.push(fp) } });
+  const r = req();
+  await t.list(r);
+  const card = t.inbox.state().card!;
+  assert.equal(card.blocked, "trust");
+  assert.equal(card.startable, false);
+  assert.equal(card.plan, undefined);
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending"], "nothing of the reason is sent");
+  t.inbox.seen(card.id, V, true);
+  t.clock.now += 2_000;
+  assert.equal(t.inbox.confirm(card.id, "f".repeat(64), V), false, "no plan: nothing starts");
+  const before = prepared;
+  await t.inbox.tick();
+  assert.equal(prepared, before, "not at every tick");
+  t.clock.now += RECHECK_MS;
+  answer = { ok: false, code: "unsupported", blocked: "version" };
+  await t.inbox.tick();
+  assert.equal(t.inbox.state().card!.blocked, "version");
+  t.clock.now += RECHECK_MS;
+  answer = { ok: true, card: cardPlan() };
+  await t.inbox.tick();
+  const open = t.inbox.state().card!;
+  assert.equal(open.id, card.id);
+  assert.equal(open.blocked, undefined);
+  assert.ok(open.startable && open.plan);
+  assert.equal(t.inbox.confirm(card.id, "f".repeat(64), V), false, "seen before the plan was shown: doesn't count");
+  t.inbox.seen(card.id, V, true);
+  t.clock.now += 2_000;
+  assert.ok(t.inbox.confirm(card.id, "f".repeat(64), V));
+  assert.deepEqual(started, ["f".repeat(64)]);
+});
+
+test("a blocked card whose plan is then refused for another reason closes with that code", async () => {
+  let answer: PreparedPlan = { ok: false, code: "unsupported", blocked: "trust" };
+  const t = setup({ launcher: { prepare: async () => answer, start: async () => {} } });
+  const r = req();
+  await t.list(r);
+  answer = { ok: false, code: "branch_exists" };
+  t.clock.now += RECHECK_MS;
+  await t.inbox.tick();
+  await t.inbox.flush();
+  assert.equal(t.inbox.state().card, null);
+  assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:branch_exists"]);
 });
 
 test("MI-7: a launcher whose prepare throws refuses `unsupported`, never shows a card", async () => {

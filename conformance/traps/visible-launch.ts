@@ -18,7 +18,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { cscPath, ensureLauncher } from "../../server/windows-launch.ts";
 import { missionBrief } from "../../server/mission-launch.ts";
-import { CLAUDE_NEUTRAL_ARGS, codexNeutralArgs } from "../../server/mission-profiles.ts";
+import { claudeNeutralArgs, codexNeutralArgs } from "../../server/mission-profiles.ts";
 import { runPowerShell } from "../../server/private.ts";
 import { HOSTILE_ARGS, PERCENT_ARG } from "./launch.ts";
 import { Report, tempRoot } from "./lib.ts";
@@ -138,7 +138,7 @@ export async function proveVisibleLaunch(): Promise<Report> {
     for (let i = 1; i <= REPEAT; i++) add(`helper-${i}`, HOSTILE_ARGS);
     add("helper-tricky", TRICKY_ARGS);
     // The real shapes of the two allowed cells (the stand-in receives them instead of the tool).
-    add("argv-claude", [...CLAUDE_NEUTRAL_ARGS, missionBrief("DEMO-137", "fr")]);
+    add("argv-claude", [...claudeNeutralArgs([path.join(root, "home", ".claude", "projects")])!, missionBrief("DEMO-137", "fr")]);
     add("argv-codex", [...codexNeutralArgs([cwd, spaced]), missionBrief("DEMO-137", "en")]);
 
     const parent = path.join(root, "parent.mjs");

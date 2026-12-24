@@ -21,11 +21,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MISSION_PROVIDERS, type Lang, type MissionCardPlan, type MissionFailureCode, type MissionProvider } from "../shared/protocol.ts";
+import { MISSION_PROVIDERS, type Lang, type MissionBlock, type MissionCardPlan, type MissionFailureCode, type MissionProvider } from "../shared/protocol.ts";
 import { tildePath } from "../shared/scope.ts";
 import {
-  CLAUDE_NEUTRAL_ARGS,
   CLAUDE_PROFILE,
+  claudeNeutralArgs,
+  claudeVersionOk,
   CODEX_PROFILE,
   codexProjectKey,
   codexProjectsOverride,
@@ -212,6 +213,8 @@ export interface LaunchDeps {
   helper: () => Promise<string | null>;
   open: (helper: string, spec: ConsoleSpec) => ConsoleSession;
   stat: (p: string) => FileId | null;
+  /** What the tool answers to `--version` (this very file), or null. */
+  toolVersion: (exe: FileId) => Promise<string | null>;
   realpath: (p: string) => string | null;
   sessions: MissionSessions;
   /** Sessions of remote origin allowed at once (the local limit). */
@@ -274,6 +277,29 @@ export function userAllowRules(provider: MissionProvider, configDir: string): nu
   }
 }
 
+/**
+ * Whether the person already trusted this repository in Claude Code. Asked at the start of a session in a terminal, a
+ * "yes" is recorded for the main repository, for good: from then on its hooks and settings load in every ordinary
+ * session there. A mission must not be what brings that about, and Claude Code documents no way to open a terminal
+ * session without the question or without the record: so the launcher only reads the record (never writes it), and
+ * starts nothing until the person has decided in a session of their own.
+ * The record: `projects[<main repository>].hasTrustDialogAccepted` in Claude Code's state file (`.config.json` of the
+ * configuration folder when there is one, else `.claude.json` there, or in the home folder without CLAUDE_CONFIG_DIR).
+ * Only this exact key counts for Claude Code (real path, forward slashes: proved; another case or a folder above
+ * doesn't), so only this one does here.
+ */
+export function claudeRepositoryTrusted(repository: string, configDir: string, home: string, env: NodeJS.ProcessEnv): boolean {
+  try {
+    const older = path.join(configDir, ".config.json");
+    const file = fs.existsSync(older) ? older : path.join(env.CLAUDE_CONFIG_DIR ? configDir : home, ".claude.json");
+    const projects = (JSON.parse(fs.readFileSync(file, "utf8")) as { projects?: Record<string, { hasTrustDialogAccepted?: unknown } | null> } | null)?.projects;
+    const key = repository.replace(/\\/g, "/");
+    return !!projects && Object.hasOwn(projects, key) && projects[key]?.hasTrustDialogAccepted === true;
+  } catch {
+    return false;
+  }
+}
+
 const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, max);
 
 /** The token of the session started for a mission (HAMEAU_AGENT_ID=mission:<token>): derived, so a re-resolved plan is equal. */
@@ -286,7 +312,7 @@ function worktreeName(ticket: string, link: string, mission: string): string {
   return `${ticket}-${crypto.createHash("sha256").update(`${link}\n${mission}`).digest("hex").slice(0, 8)}`;
 }
 
-export type Resolved = { ok: true; plan: MissionPlan; card: MissionCardPlan; spec: ConsoleSpec; git: string; hooks: string } | { ok: false; code: PlanRefusal };
+export type Resolved = { ok: true; plan: MissionPlan; card: MissionCardPlan; spec: ConsoleSpec; git: string; hooks: string } | { ok: false; code: PlanRefusal; blocked?: MissionBlock };
 
 /**
  * Resolves the plan from scratch, from local data only. Called once before the card, and again just
@@ -421,8 +447,17 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   // The argv: constants, local values, and the validated key inside the fixed brief.
   const brief = missionBrief(h.ticket, d.lang());
   let flags: string[];
-  if (h.provider === "claude") flags = [...CLAUDE_NEUTRAL_ARGS];
-  else {
+  const configDir = toolConfigDir(h.provider, d.home, d.env);
+  if (h.provider === "claude") {
+    // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can
+    // settle themselves is said on the card, which starts nothing meanwhile.
+    if (!claudeVersionOk(await d.toolVersion(files[0]!))) return { ok: false, code: "unsupported", blocked: "version" };
+    if (!claudeRepositoryTrusted(realFolder, configDir, d.home, d.env)) return { ok: false, code: "unsupported", blocked: "trust" };
+    const projects = path.join(configDir, "projects");
+    const neutral = claudeNeutralArgs([projects, placedPath(projects, d.realpath)]);
+    if (!neutral) return { ok: false, code: "unsupported" };
+    flags = neutral;
+  } else {
     // Codex: both folders explicitly untrusted, in the exact form Codex compares (fails open otherwise).
     const keys = [codexProjectKey(worktree, d.platform), codexProjectKey(folder, d.platform)];
     if (!keys.every(tomlLiteralOk)) return { ok: false, code: "unsupported" };
@@ -435,7 +470,6 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const token = missionSessionToken(h.link.id, h.mission);
   const set = missionSet(token, d.socket, gitSessionEnv(hooks, attributes, local.settings));
   const { env, kept } = sessionEnv(d.env, h.provider, set);
-  const configDir = toolConfigDir(h.provider, d.home, d.env);
   const allowRules = userAllowRules(h.provider, configDir);
 
   const plan: MissionPlan = {
@@ -563,6 +597,7 @@ export const worktreesFolder = (home = os.homedir()) => path.join(home, "hameau-
 export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () => Lang; sessions: MissionSessions; maxSessions: () => number; helper: () => Promise<string | null>; open: LaunchDeps["open"] }): LaunchDeps {
   const env = process.env;
   const home = os.homedir();
+  const versions = new Map<string, string>();
   return {
     platform: process.platform,
     home,
@@ -579,6 +614,16 @@ export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () =>
           resolve({ status: code, stdout: String(stdout ?? "") });
         }),
       ),
+    // `--version` runs no hook and writes nothing (seen with 2.1.357). Asked once per file (path, size, time).
+    toolVersion: async (exe) => {
+      const id = `${exe.path}\n${exe.size}\n${exe.mtimeMs}`;
+      const known = versions.get(id);
+      if (known) return known;
+      const session = sessionEnv(env, "claude", { NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1" }).env;
+      const text = await new Promise<string | null>((resolve) => execFile(exe.path, ["--version"], { cwd: o.dataDir, env: session, encoding: "utf8", windowsHide: true, timeout: 20_000, shell: false }, (e, stdout) => resolve(e ? null : stdout.trim())));
+      if (text) versions.set(id, text);
+      return text;
+    },
     helper: o.helper,
     open: o.open,
     stat: (p) => {

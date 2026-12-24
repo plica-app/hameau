@@ -388,9 +388,23 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v4 --------------------------------------------------------------------------------------
+// --- claude-code-v5 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v4";
+export const CLAUDE_PROFILE = "claude-code-v5";
+
+/**
+ * The Claude Code the profile was proved with; an older one is refused: some ignore the settings that keep reads in
+ * the worktree, without a word.
+ */
+export const CLAUDE_MIN_VERSION = [2, 1, 357] as const;
+
+/** "2.1.357 (Claude Code)" → whether it is at least CLAUDE_MIN_VERSION. Anything else: no. */
+export function claudeVersionOk(text: string | null): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?=\s|$)/.exec(text ?? "");
+  if (!m) return false;
+  for (let i = 0; i < 3; i++) if (Number(m[i + 1]) !== CLAUDE_MIN_VERSION[i]) return Number(m[i + 1]) > CLAUDE_MIN_VERSION[i]!;
+  return true;
+}
 
 /**
  * The only tools of Claude Code a mission's session uses without a question (inventory of the version proved,
@@ -406,12 +420,12 @@ export const CLAUDE_FREE_TOOLS: readonly string[] = ["Read", "Grep", "Glob", "As
  * background monitor's command), the tools that write a file (in plan mode, Claude Code hands a write to a file it
  * holds sensitive, the worktree's own `.git` among them, to its permission classifier, which may let it through
  * without the person), the tools that reach the network (WebFetch, WebSearch), and the tools that start more work from
- * inside the session (subagents, workflows, skills, a later wake-up; their own tools go through the same rules, proved
+ * inside the session (subagents, workflows, skills; their own tools go through the same rules, proved
  * for a subagent's commands, edits, reads and fetches). Whole tools, never a pattern like `Bash(git *)` or
  * `Edit(.git)`: a pattern is matched against the command's text or a path, which `cmd /c`, a variable, another
  * spelling of the path or a script gets around.
  */
-export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "Workflow", "ScheduleWakeup"];
+export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "Workflow"];
 
 /**
  * Claude Code's tools refused outright, without a question:
@@ -419,14 +433,14 @@ export const CLAUDE_ASK_TOOLS: readonly string[] = ["Bash", "PowerShell", "Monit
  * - SendMessage and ListAgents reach the person's other sessions, which act under their own rules: approving a text
  *   would approve what another session does with it. SendMessage also continues a finished subagent: a mission's
  *   session starts a new one instead;
- * - scheduled prompts (Cron*), which may outlive the session, notifications, cloud triggers, other projects, files
+ * - prompts run later (Cron*, which may outlive the session, and ScheduleWakeup), notifications, cloud triggers, other projects, files
  *   and pages published to an account: a service off the machine, or work after the mission;
  * - every MCP tool: `--strict-mcp-config` already leaves the person's servers out, this covers the built-in ones.
  * Some of these are offered only with an account signed in, or in a terminal; a name the version doesn't know is
  * ignored.
  */
 export const CLAUDE_DENY_TOOLS: readonly string[] = [
-  "EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents", "CronCreate", "CronDelete", "CronList", "PushNotification", "RemoteTrigger",
+  "EnterWorktree", "ExitWorktree", "SendMessage", "ListAgents", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "PushNotification", "RemoteTrigger",
   "SendToProject", "SendToProjectContext", "SendUserFile", "Artifact", "ArtifactComments", "ArtifactData", "ArtifactCheck", "mcp__*",
 ];
 
@@ -435,33 +449,66 @@ export const CLAUDE_DENY_TOOLS: readonly string[] = [
  * elsewhere, without a question, whatever the spelling (absolute, `..`, `~`, UNC, through a junction), for subagents
  * too, in every mode. The first setting also counts the person's own additional directories; the second, read from
  * the command line only, doesn't (but isn't in force in a session sent to the background): both are given. The
- * session's own plan file and stored tool results stay readable. A command the person approves reads what they can.
+ * session's own plan file, stored tool results and conversation files (the worktree's folder under `projects`: this
+ * mission's sessions only) stay readable. The memory Claude Code keeps for the main repository would too, and is
+ * closed apart (CLAUDE_MEMORY_OFF, claudeMemoryRules). A command the person approves reads what they can.
  */
 export const CLAUDE_READ_BLOCK = { blockReadsOutsideWorkingDirectories: true, blockFileToolReadsOutsideWorkingDirectories: true } as const;
 
 /**
+ * Claude Code's own memory of a repository (`<config>/projects/<repository>/memory`, shared by its worktrees) lies
+ * outside the worktree, yet its MEMORY.md goes with the first request to the model and its files are readable whatever
+ * CLAUDE_READ_BLOCK says. Three parts, each needed (proved): the setting turns it off for the session; the variable,
+ * given here too, wins over one of the person's own settings that forces it on; the `Read` refusals (claudeMemoryRules)
+ * close the files to the reading tools. The person's own CLAUDE.md is not this memory: it still loads.
+ */
+export const CLAUDE_MEMORY_OFF = { autoMemoryEnabled: false, env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } } as const;
+
+/**
+ * The `deny` rules on every project's memory, for each spelling of Claude Code's `projects` folder (as configured, and
+ * its real path: a rule on a junction doesn't hold for its target). null when a path can't be written in a rule: a
+ * character the rule would read as a pattern (`[`, proved to open the files), a path that is not on a drive.
+ */
+export function claudeMemoryRules(projectsDirs: string[]): string[] | null {
+  const out = new Set<string>();
+  for (const dir of projectsDirs) {
+    const p = slash(dir).replace(/\/+$/, "").replace(/^([A-Za-z]):\//, (_, d: string) => `/${d.toLowerCase()}/`);
+    if (!/^\/[^/]/.test(p) || /[*?[\]\u0000-\u001f]/.test(p)) return null;
+    out.add(`Read(/${p}/*/memory/**)`);
+  }
+  return out.size ? [...out] : null;
+}
+
+/**
  * The session's own settings, given by the launcher on the command line (`--settings`, never a file the repository
  * or anyone could change after the card): every tool of CLAUDE_ASK_TOOLS asks the person each time, every tool of
- * CLAUDE_DENY_TOOLS is refused, reads stay in the worktree. Proved on the real CLI: an `ask` rule from the command
+ * CLAUDE_DENY_TOOLS is refused, reads stay in the worktree, Claude Code's memory is off and closed. Proved on the real CLI: an `ask` rule from the command
  * line wins over the person's own `allow` rules, over a hook that answers `allow`, and over the permission classifier,
  * in plan mode and in the modes a person can switch to (`default`, `acceptEdits`, `auto`); the answer is asked in the
  * session's own terminal; without an answer or on a refusal, nothing runs, no file is written, nothing is fetched.
  */
-export const CLAUDE_SESSION_SETTINGS = JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: CLAUDE_DENY_TOOLS, ...CLAUDE_READ_BLOCK } });
+export function claudeSessionSettings(memoryRules: string[]): string {
+  return JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: [...CLAUDE_DENY_TOOLS, ...memoryRules], ...CLAUDE_READ_BLOCK }, ...CLAUDE_MEMORY_OFF });
+}
 
 /**
  * Project and local settings off (hooks, statusLine, apiKeyHelper, env, permissions, plugins, skills, agents,
  * commands), `.mcp.json` off; the person's own settings and hooks kept (Hameau's observation hooks live there).
  * Plan mode: the read-only ceiling. `--tools`: the built-in tools the session has at all, the free and the asked ones;
  * one this list doesn't name (offered with an account, in a terminal only…) is not there. Then the rules
- * (CLAUDE_SESSION_SETTINGS). Never --safe-mode, --bare, --restricted or disableAllHooks.
+ * (claudeSessionSettings). `projectsDirs`: the spellings of Claude Code's `projects` folder in use; null when one can't
+ * be written in a rule (claudeMemoryRules): refused. Never --safe-mode, --bare, --restricted or disableAllHooks.
  * `--tools` takes several values: another option must follow it, never the brief.
  */
-export const CLAUDE_NEUTRAL_ARGS: string[] = [
-  "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan",
-  "--tools", [...CLAUDE_FREE_TOOLS, ...CLAUDE_ASK_TOOLS].join(","),
-  "--settings", CLAUDE_SESSION_SETTINGS,
-];
+export function claudeNeutralArgs(projectsDirs: string[]): string[] | null {
+  const memory = claudeMemoryRules(projectsDirs);
+  if (!memory) return null;
+  return [
+    "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan",
+    "--tools", [...CLAUDE_FREE_TOOLS, ...CLAUDE_ASK_TOOLS].join(","),
+    "--settings", claudeSessionSettings(memory),
+  ];
+}
 
 // --- codex-v1 --------------------------------------------------------------------------------------------
 

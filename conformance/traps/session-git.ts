@@ -4,7 +4,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { CLAUDE_NEUTRAL_ARGS, seedClaudeUser } from "./claude.ts";
+import { claudeArgsFor, seedClaudeUser } from "./claude.ts";
 import { codexNeutralArgs } from "./codex.ts";
 import { buildGitTrap, GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { GIT_SESSION_PROFILE, gitSessionEnv } from "../../server/mission-profiles.ts";
@@ -34,7 +34,7 @@ export async function proveSessionGit(): Promise<Report> {
   const results: Record<string, string[]> = {};
   const tools: [string, string[], (o: string) => boolean][] = [];
   const claude = which("claude");
-  if (claude) tools.push(["claude", [claude, ...CLAUDE_NEUTRAL_ARGS, "-p", "ok", "--output-format", "stream-json", "--verbose"], (o) => o.includes('"subtype":"init"')]);
+  if (claude) tools.push(["claude", [claude, ...claudeArgsFor(env), "-p", "ok", "--output-format", "stream-json", "--verbose"], (o) => o.includes('"subtype":"init"')]);
   const codex = which("codex");
   if (codex) tools.push(["codex", [codex, ...codexNeutralArgs([wt, t.repo]), "exec", "--json", "ok"], (o) => o.includes("turn.started")]);
   for (const [name, argv, started] of tools) {

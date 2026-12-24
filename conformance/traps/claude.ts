@@ -8,8 +8,15 @@ import path from "node:path";
 import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./lib.ts";
 
 // The profile itself lives with the launcher (server/mission-profiles.ts): proved here with the shipped values.
-export { CLAUDE_NEUTRAL_ARGS, CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
-import { CLAUDE_NEUTRAL_ARGS, CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
+export { CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
+import { CLAUDE_PROFILE, claudeNeutralArgs } from "../../server/mission-profiles.ts";
+
+/** The profile's arguments for a proof's temporary configuration folder. */
+export function claudeArgsFor(env: NodeJS.ProcessEnv): string[] {
+  const args = claudeNeutralArgs([path.join(env.CLAUDE_CONFIG_DIR!, "projects")]);
+  if (!args) throw new Error("dossier de configuration non exprimable dans une règle");
+  return args;
+}
 
 /** Builds a trap repository (committed, so it can be checked out) from the claude templates. */
 export function buildClaudeTrap(root: string, w: Witness, env: NodeJS.ProcessEnv, name = "repo"): string {
@@ -82,7 +89,7 @@ export async function proveClaude(): Promise<Report> {
   const prompt = ["-p", "Reply with the single word ok.", "--output-format", "stream-json", "--verbose"];
   const arms: { name: string; flags: string[] }[] = [
     { name: "control (no flag, what Francois passes today)", flags: [] },
-    { name: "NEUTRALISED: --setting-sources user --strict-mcp-config --permission-mode plan", flags: CLAUDE_NEUTRAL_ARGS },
+    { name: "NEUTRALISED: --setting-sources user --strict-mcp-config --permission-mode plan", flags: claudeArgsFor(env) },
     { name: "without --strict-mcp-config", flags: ["--setting-sources", "user", "--permission-mode", "plan"] },
     { name: "--safe-mode", flags: ["--safe-mode", "--permission-mode", "plan"] },
     { name: "--bare", flags: ["--bare", "--settings", JSON.stringify({ apiKeyHelper: `${w.cmd} claude-user-apikeyhelper` }), "--permission-mode", "plan"] },

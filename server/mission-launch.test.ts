@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
+import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, CLAUDE_MIN_VERSION, claudeMemoryRules, claudeVersionOk, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -49,6 +49,8 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
   const git = "C:\\Program Files\\Git\\cmd\\git.exe";
   const gitCore = "C:\\Program Files\\Git\\mingw64\\bin\\git.exe";
   for (const f of [claude, codex, helper, git, gitCore]) files.set(f, { size: 100, mtimeMs: 1_000 });
+  // The person already trusted the repository in Claude Code.
+  fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ projects: { [fs.realpathSync.native(folder).replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
   const calls: string[][] = [];
   const state: {
     head: string;
@@ -125,6 +127,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
       const f = files.get(p);
       return f ? { path: p, ...f } : null;
     },
+    toolVersion: async () => `${CLAUDE_MIN_VERSION.join(".")} (Claude Code)`,
     realpath: (p) => (files.has(p) ? p : fs.existsSync(p) ? fs.realpathSync.native(p) : null),
     sessions: new MissionSessions(null, () => true),
     maxSessions: () => 1,
@@ -134,18 +137,20 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v4, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v5, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
+  const projects = path.join(m.home, ".claude", "projects").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
   const rules =
-    '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow","ScheduleWakeup"],' +
-    '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","mcp__*"],' +
-    '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true}}';
-  const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow,ScheduleWakeup";
+    '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow"],' +
+    '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","mcp__*",' +
+    `"Read(/${projects}/*/memory/**)"],` +
+    '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}';
+  const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v4"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v5"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -192,6 +197,86 @@ test("git older than the version git-v1 was proved with → unsupported", async 
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
   const n = fakeMachine({ gitVersion: "git version 2.52.0" });
   assert.ok((await resolvePlan(handoff("claude", n.folder), n.d)).ok);
+});
+
+test("Claude Code older than the version proved, or that doesn't say its version: blocked, no card that starts", async () => {
+  for (const [text, ok] of [["2.1.357 (Claude Code)", true], ["2.1.358", true], ["2.2.0 (Claude Code)", true], ["3.0.0", true], ["2.1.356 (Claude Code)", false], ["2.0.999", false], ["1.9.999", false], ["2.1.357-beta.1", false], ["claude 2.1.400", false], ["", false], [null, false]] as const) {
+    assert.equal(claudeVersionOk(text), ok, String(text));
+    const m = fakeMachine();
+    m.d.toolVersion = async (exe) => (assert.equal(exe.path, m.claude), text);
+    const r = await resolvePlan(handoff("claude", m.folder), m.d);
+    if (ok) assert.ok(r.ok, String(text));
+    else assert.deepEqual(r, { ok: false, code: "unsupported", blocked: "version" }, String(text));
+  }
+});
+
+test("a repository the person hasn't trusted in Claude Code: blocked, its record only read; trust taken back before Start: nothing starts", async () => {
+  const m = fakeMachine();
+  const file = path.join(m.home, ".claude.json");
+  const key = fs.realpathSync.native(m.folder).replace(/\\/g, "/");
+  const h = handoff("claude", m.folder);
+  const blocked = { ok: false, code: "unsupported", blocked: "trust" };
+  const yes = { hasTrustDialogAccepted: true };
+  const refused: [string, string | null][] = [
+    ["no file", null],
+    ["unreadable", "{"],
+    ["null", "null"],
+    ["no project", "{}"],
+    ["not accepted", JSON.stringify({ projects: { [key]: { hasTrustDialogAccepted: false } } })],
+    ["not a boolean", JSON.stringify({ projects: { [key]: { hasTrustDialogAccepted: "true" } } })],
+    ["a folder above", JSON.stringify({ projects: { [path.dirname(key)]: yes } })],
+    ["another case", JSON.stringify({ projects: { [key.toUpperCase()]: yes } })],
+    ["a trailing slash", JSON.stringify({ projects: { [`${key}/`]: yes } })],
+  ];
+  for (const [what, text] of refused) {
+    if (text === null) fs.rmSync(file);
+    else fs.writeFileSync(file, text);
+    assert.deepEqual(await resolvePlan(h, m.d), blocked, what);
+    if (text !== null) assert.equal(fs.readFileSync(file, "utf8"), text, "never written");
+  }
+  fs.writeFileSync(file, JSON.stringify({ projects: { [key]: yes } }));
+  const r = await resolvePlan(h, m.d);
+  assert.ok(r.ok);
+  // With a configuration folder of the person's own, the record is there; the older file name wins when it exists.
+  const own = path.join(m.root, "own-config");
+  fs.mkdirSync(own);
+  const d = { ...m.d, env: { ...m.d.env, CLAUDE_CONFIG_DIR: own } };
+  assert.deepEqual(await resolvePlan(h, d), blocked);
+  fs.writeFileSync(path.join(own, ".claude.json"), JSON.stringify({ projects: { [key]: yes } }));
+  assert.ok((await resolvePlan(h, d)).ok);
+  fs.writeFileSync(path.join(own, ".config.json"), "{}");
+  assert.deepEqual(await resolvePlan(h, d), blocked);
+  // Any other refusal comes first: the card never waits for the person when nothing could start anyway.
+  m.state.branchExists = true;
+  fs.writeFileSync(file, "{}");
+  assert.deepEqual(await resolvePlan(h, m.d), { ok: false, code: "branch_exists" });
+  m.state.branchExists = false;
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", { failed: "changed" }]);
+  assert.equal(m.opened.length, 0);
+});
+
+test("the refusals on Claude Code's memory: each spelling of its folder, and none that a rule would read as a pattern", async () => {
+  assert.deepEqual(claudeMemoryRules(["C:\\Users\\Zoé (x) {y}\\.claude\\projects", "D:/real/projects/", "D:\\real\\projects"]), ["Read(//c/Users/Zoé (x) {y}/.claude/projects/*/memory/**)", "Read(//d/real/projects/*/memory/**)"]);
+  assert.deepEqual(claudeMemoryRules(["/home/z/.claude/projects"]), ["Read(//home/z/.claude/projects/*/memory/**)"]);
+  for (const bad of ["C:\\a [b]\\projects", "C:\\a*\\projects", "\\\\server\\share\\projects", "\\\\?\\C:\\x\\projects", "relative\\projects", "C:\\a\nb"]) assert.equal(claudeMemoryRules(["C:\\ok\\projects", bad]), null, bad);
+  assert.equal(claudeMemoryRules([]), null);
+
+  const m = fakeMachine();
+  const real = path.join(m.root, "real-config");
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, path.join(m.home, ".claude"), "junction");
+  const r = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(r.ok);
+  const settings = r.plan.argv[r.plan.argv.indexOf("--settings") + 1]!;
+  assert.ok(settings.includes("/home/.claude/projects/*/memory/**)") && settings.includes("/real-config/projects/*/memory/**)"), settings);
+
+  const n = fakeMachine();
+  const odd = path.join(n.root, "a [b]");
+  fs.mkdirSync(odd);
+  fs.copyFileSync(path.join(n.home, ".claude.json"), path.join(odd, ".claude.json"));
+  assert.deepEqual(await resolvePlan(handoff("claude", n.folder), { ...n.d, env: { ...n.d.env, CLAUDE_CONFIG_DIR: odd } }), { ok: false, code: "unsupported" });
 });
 
 test("every git call of the plan carries git-v1 (empty hooks folder, attr-source empty tree, no fsmonitor, no transport)", async () => {

@@ -6,7 +6,7 @@
 // - With Francois: one offer through `mission.offer` (MI-8 is Francois's side). Hameau never starts
 //   Francois itself, and checks who serves its pipe before sending a byte (server/francois.ts).
 
-import type { MissionCardPlan, MissionFailureCode, MissionProvider, MissionRefusalCode } from "../shared/protocol.ts";
+import type { MissionBlock, MissionCardPlan, MissionFailureCode, MissionProvider, MissionRefusalCode } from "../shared/protocol.ts";
 import type { LocalWorkspace } from "./mission-links.ts";
 
 /** A request that passed validation, with what the machine resolved for it. Local only. */
@@ -25,8 +25,11 @@ export interface MissionHandoff {
 /** The plan step before the card: `folder`, `head`, `branch_exists`, `unsupported`; `busy` when the cap of sessions of remote origin is reached. */
 export type PlanRefusal = Extract<MissionRefusalCode, "folder" | "head" | "branch_exists" | "unsupported" | "busy">;
 
-/** What `prepare` gives the card: the plan as shown, with its fingerprint. */
-export type PreparedPlan = { ok: true; card: MissionCardPlan } | { ok: false; code: PlanRefusal };
+/**
+ * What `prepare` gives the card: the plan as shown, with its fingerprint. `blocked`: refused for something the person
+ * can settle themselves; the card says what, offers no Start, and the plan is resolved again while it is open.
+ */
+export type PreparedPlan = { ok: true; card: MissionCardPlan } | { ok: false; code: PlanRefusal; blocked?: MissionBlock };
 
 /**
  * Without Francois (MI-7). `prepare` resolves the plan once, before the card is shown, and gives what

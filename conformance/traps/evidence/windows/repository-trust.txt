@@ -1,0 +1,27 @@
+# New trap: the trust Claude Code records for a repository (real Claude Code, in a terminal) (Windows)
+claude: 2.1.357 (Claude Code)
+
+## control: the launcher's argv in a repository never trusted, started anyway; the person answers Yes, then resumes by hand
+dialog true; the session worked true; trusted afterwards ["<root>/repo","<root>/repo (the drive letter in lower case)"]; marks ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
+PASS control: Claude Code asks, and Yes is recorded for the main repository (the trap has teeth)
+PASS control: nothing of the repository's Claude Code settings runs in the mission's session — ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
+resumed by hand: dialog false; marks ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart","git-lfs-clean"]
+PASS control: resumed by hand, no question, the repository's SessionStart hook runs — ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart","git-lfs-clean"]
+
+## the launcher: nothing to start before the person has decided for this repository
+PASS no record: no card that starts
+PASS no record: Claude Code's record is untouched
+PASS a folder above it trusted: no card that starts
+PASS a folder above it trusted: Claude Code's record is untouched
+PASS the same path in another case: no card that starts
+PASS the same path in another case: Claude Code's record is untouched
+PASS the mission's worktree trusted, not the repository: no card that starts
+PASS the mission's worktree trusted, not the repository: Claude Code's record is untouched
+PASS no branch and no worktree were created
+
+## the person decides in their own session of the repository, then the launcher
+the person answers No: dialog true, trusted []; Yes: dialog true, trusted ["<root>/repo","<root>/repo (the drive letter in lower case)"]
+PASS answered No: still no card that starts
+PASS answered Yes: the card can start
+the mission's session then: dialog false; worked true; trusted ["<root>/repo","<root>/repo (the drive letter in lower case)"]
+PASS the mission's session opens without the question, and records no trust of its own

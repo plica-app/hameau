@@ -728,7 +728,15 @@ export interface MissionCard {
   startable: boolean;
   /** Without Francois: the plan the launcher resolved, as the card shows it (MI-7). Start sends its fingerprint. */
   plan?: MissionCardPlan;
+  /** Why nothing can start yet, when the person can settle it: the card says what to do, and has no plan meanwhile. */
+  blocked?: MissionBlock;
 }
+
+/**
+ * `trust`: the person hasn't decided yet, in a session of their own, whether Claude Code trusts this repository.
+ * `version`: the Claude Code installed is older than the one the missions were proved with.
+ */
+export type MissionBlock = "trust" | "version";
 
 /**
  * What the Bureau's card shows of a mission's plan (docs/spec/missions.md, "The card"). Built by the

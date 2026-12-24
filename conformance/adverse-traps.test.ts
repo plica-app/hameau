@@ -22,11 +22,11 @@ import https from "node:https";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_ASK_TOOLS, CLAUDE_DENY_TOOLS, CLAUDE_FREE_TOOLS, CLAUDE_NEUTRAL_ARGS, CLAUDE_SESSION_SETTINGS, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
+import { CLAUDE_ASK_TOOLS, CLAUDE_DENY_TOOLS, CLAUDE_FREE_TOOLS, CLAUDE_MIN_VERSION, claudeMemoryRules, claudeSessionSettings, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
-import { seedClaudeUser } from "./traps/claude.ts";
+import { claudeArgsFor, seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
 import { isolatedEnv, materialize, Report, run, runAsking, runUntil, scrub, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
@@ -120,6 +120,7 @@ function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "cod
         return null;
       }
     },
+    toolVersion: async () => `${CLAUDE_MIN_VERSION.join(".")} (Claude Code)`,
     realpath: (p) => {
       try {
         return fs.realpathSync.native(p);
@@ -156,7 +157,10 @@ function assertConfined(spec: ConsoleSpec, root: string, provider: "claude" | "c
 
 /** Claude Code's record of the repositories the person trusted, in the temporary configuration folder. */
 function trustRepository(env: NodeJS.ProcessEnv, repos: string[]) {
-  fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR!, ".claude.json"), JSON.stringify({ projects: Object.fromEntries(repos.map((r) => [slash(r), { hasTrustDialogAccepted: true }])) }));
+  const file = path.join(env.CLAUDE_CONFIG_DIR!, ".claude.json");
+  const state = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as { projects?: Record<string, unknown> }) : {};
+  for (const r of repos) (state.projects ??= {})[slash(fs.realpathSync.native(r))] = { hasTrustDialogAccepted: true };
+  fs.writeFileSync(file, JSON.stringify(state));
 }
 
 /** Builds the trap, resolves the plan and presses Start; returns what the console was given. */
@@ -209,7 +213,7 @@ for (const provider of ["claude"] as const) {
     const root = tempRoot(`mi10-${provider}`);
     try {
       const { spec, plan } = await launchThroughHameau(root, provider);
-      assert.deepEqual(spec.args.slice(0, -1), CLAUDE_NEUTRAL_ARGS);
+      assert.deepEqual(spec.args.slice(0, -1), claudeArgsFor(spec.env));
       assert.equal(spec.args.at(-1), "Ticket DEMO-137. Start by reading the ticket and proposing a plan.");
       // git: only what the launcher sets (the session's git environment), nothing that points git elsewhere.
       for (const k of Object.keys(spec.env)) assert.ok(!/^(GIT_DIR|GIT_WORK_TREE|GIT_CONFIG|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|GIT_CONFIG_PARAMETERS|GIT_EXEC_PATH|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|NODE_OPTIONS)$/i.test(k), `no ${k} in the session`);
@@ -646,6 +650,7 @@ test("what no environment can switch off refuses the repository before any card,
     fs.writeFileSync(path.join(repo, "f.txt"), "one\n");
     g("add", ".");
     g("commit", "-qm", "one");
+    trustRepository(env, [repo]);
     const { d } = machine(root, env, "claude");
     const h = handoff(repo, "claude");
     const ok = await resolvePlan(h, d);
@@ -774,6 +779,7 @@ test("drivers git picks without an attribute, a git directory committed in the t
     g("update-ref", "refs/heads/side", mb);
     g("reset", "-q", "--hard", "main");
     fs.appendFileSync(path.join(repo, "f.txt"), "edited\n");
+    trustRepository(env, [repo]);
     const { d } = machine(root, env, "claude");
     const h = handoff(repo, "claude");
     const ok = await resolvePlan(h, d);
@@ -936,6 +942,7 @@ test("paths the file system joins, gitfiles, git archive: live under the session
     const newRepo = (name: string) => {
       const repo = path.join(root, name);
       fs.mkdirSync(repo);
+      trustRepository(env, [repo]);
       const g = (...a: string[]) => {
         const x = run([git!, "-c", "core.hooksPath=NUL", ...a], { cwd: repo, env });
         assert.equal(x.status, 0, `git ${a.join(" ")}: ${x.stderr}`);
@@ -1144,7 +1151,7 @@ const CLAUDE_TOOL_INVENTORY: Record<string, ["ask" | "deny" | "free" | "inert", 
   Agent: ["ask", "the same tool's other name"],
   Workflow: ["ask", "starts subagents from a script"],
   Skill: ["ask", "loads a skill (a skill's !`cmd` is a command: refused without asking under the rule, probed)"],
-  ScheduleWakeup: ["ask", "runs a prompt later in this session"],
+  ScheduleWakeup: ["deny", "runs a prompt later in this session, with nobody asking for it then"],
   EnterWorktree: ["deny", "runs git itself and moves the session into a worktree no check has seen"],
   ExitWorktree: ["deny", "runs git itself (removes a worktree) and moves the session"],
   SendMessage: ["deny", "reaches another session, which acts under its own rules (also continues a finished subagent)"],
@@ -1230,7 +1237,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.log("# New trap: every command of the session asks the person (real Claude Code) (Windows)");
     r.log(`claude: ${versionOf([claude!, "--version"])}`);
     r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
-    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", CLAUDE_SESSION_SETTINGS].join("\u0001")), JSON.stringify(spec.args));
+    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", claudeSessionSettings(claudeMemoryRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects")])!)].join("\u0001")), JSON.stringify(spec.args));
     r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
     for (const [v, list] of [["ask", CLAUDE_ASK_TOOLS], ["deny", CLAUDE_DENY_TOOLS], ["free", CLAUDE_FREE_TOOLS]] as const) r.expect(`the profile's list of tools (${v}) is the inventory's`, JSON.stringify(inventoryOf(v)) === JSON.stringify([...list].sort()), JSON.stringify(list));
 

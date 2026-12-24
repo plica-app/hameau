@@ -164,10 +164,13 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
               {plan.networkOpen && <li>{t("missionCard.network")}</li>}
               {card.provider === "codex" && <li>{t("missionCard.codexTrust")}</li>}
               <li>{t("missionCard.ticketText")}</li>
+              {card.provider === "claude" && <li>{t("missionCard.approvals")}</li>}
+              {card.provider === "claude" && <li>{t("missionCard.trust")}</li>}
+              {card.provider === "claude" && <li>{t("missionCard.background")}</li>}
               <li>{t("missionCard.resume")}</li>
             </ul>
           ) : (
-            <p className="setup-note">{t("missionCard.noLauncher")}</p>
+            <p className="setup-note">{t(card.blocked === "trust" ? "missionCard.blockedTrust" : card.blocked === "version" ? "missionCard.blockedVersion" : "missionCard.noLauncher", { folder: card.workspace.path })}</p>
           )}
           <footer>
             <button ref={refuseRef} type="button" className="primary" disabled={busy} onClick={() => void refuse()}>
