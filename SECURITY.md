@@ -58,12 +58,17 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   (`claude --resume`), the session is an ordinary one, outside this frame, and the repository's settings and hooks load in it: the card says so. The request shown
   in the terminal leaves out the instructions given to a subagent and a skill's arguments. A subagent you approve may get a worktree and a
   branch of its own, made in your main repository: the request doesn't show it either; its commands and edits still ask you.
-  **What the terminal can't show is refused without asking you**: accents piled up on letters, control and invisible characters, a line of more than 4,096
-  characters; ordinary accents, emoji and other scripts still ask. This can't catch every case (a file too large to show,
-  a hook that can't start): **if the terminal says that a request "cannot be shown in full", answer No**, because "Yes" runs
-  it anyway. *En français : ce que le terminal ne peut pas montrer (accents empilés, caractères invisibles, ligne de plus
-  de 4 096 caractères) est refusé sans te demander ; s'il dit quand même qu'une demande « cannot be shown in full »,
-  réponds No, car « Yes » l'exécuterait.* Nothing starts while your own settings turn every hook off (`disableAllHooks`).
+  **What the terminal can't show in full is refused without asking you**: stacked accents, control, invisible and private use characters; a command, a
+  search or an address taller than the window; a text of more than 400 lines or with a line of more than 1,900 characters; a change to a
+  file that would not be shown whole, or to a file outside the worktree. Ordinary accents, emoji and other scripts still ask. A file
+  may be taller than the window: **scroll up to read all of it before you answer**. This can't catch every case (a hook
+  that can't start, a file changed meanwhile, options Claude Code never shows): **if the terminal says "cannot be shown in full", "not all shown", "places not
+  shown", "[+N chars]" or "↑ N more lines", scroll up to read the rest, or answer No**, because "Yes" runs it anyway.
+  *En français : ce que le terminal ne peut pas montrer en entier (accents empilés, caractères invisibles, commande plus haute que la
+  fenêtre, texte de plus de 400 lignes ou avec une ligne de plus de 1 900 caractères, fichier dont la modification ne se
+  verrait pas ou hors du worktree) est refusé sans te demander. Un fichier peut dépasser la fenêtre : remonte pour tout lire avant de répondre.
+  Tout n'est pas couvert : si le terminal dit « cannot be shown in full », « not all shown », « places not shown », « [+N chars] » ou
+  « ↑ N more lines », remonte lire le reste ou réponds No, car « Yes » l'exécuterait.* Nothing starts while your own settings turn every hook off (`disableAllHooks`).
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped

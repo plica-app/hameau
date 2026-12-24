@@ -38,14 +38,16 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
-- Missions: a request the terminal can't show faithfully is refused without asking you (`claude-code-v7`): three combining
-  marks or more in a row (three are kept on a letter of a script that writes them: Hindi, Arabic, Hebrew…), control and invisible
-  characters, a line of more than 4,096 characters. Claude Code replaces some of these by a notice while "Yes" still
-  runs them. A hook given on the command line
+- Missions: only a request the terminal was seen to show in full asks you; the rest is refused without asking (`claude-code-v8`): stacked
+  combining marks (three are kept on a letter of a script that writes them: Hindi, Arabic, Hebrew…), control, invisible and private use
+  characters; a command, a search or an address taller than the window; a text of more than 400 lines, or with a line of more than 1,900
+  characters; a change to a file already there that would not be shown whole (its text is read, within the worktree only), or made in several places
+  at once. Claude Code cuts these or replaces them by a notice while "Yes" still runs them. The agent is told why and splits its work. A file may
+  still be taller than the window: scroll up to read it. A hook given on the command line
   does it, for every tool that asks, subagents included; ordinary accents, emoji and other scripts still ask. Node, which
-  runs it, is in the plan and the fingerprint. The card and `SECURITY.md` say to answer No when the terminal says it can't
-  show a request. Nothing starts while your Claude Code settings turn every hook off (`disableAllHooks`): the card says so
-  (new value `hooks` of a card's `blocked`). New trap with the real CLI; evidence committed again on this profile.
+  runs it, is in the plan and the fingerprint. The card and `SECURITY.md` say to scroll up or answer No when the terminal says that something
+  isn't shown. Nothing starts while your Claude Code settings turn every hook off (`disableAllHooks`): the card says so
+  (new value `hooks` of a card's `blocked`). New traps with the real CLI, one read back from the terminal's screen; evidence committed again on this profile.
 - Missions: what your Claude Code plugins store (`plugins/data`, `plugins/store`), `plugins/marketplaces` and the `.json` files
   at the root of `plugins` are
   refused to the reading tools (`claude-code-v6`); your plugins' skills still work, with the files that come with them. The card and `SECURITY.md`
