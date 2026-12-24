@@ -342,7 +342,7 @@ says both.
 `--settings`, a `PreToolUse` hook on every tool that asks (`server/mission-shown.ts`). It lets through only what the terminal was
 seen to show in full, and answers `deny` to the rest, with the reason, before anyone is asked. The agent then splits its work.
 
-What was measured (real CLI in a pseudo-terminal, windows of 80 x 24, 120 x 30 and 200 x 55), and the limit set under it:
+What was measured (real CLI in a pseudo-terminal, windows of 40 x 24, 80 x 24, 120 x 30 and 200 x 55), and the limit set under it:
 
 | Request | Shown in full up to | Not shown | Limit of the hook |
 |---|---|---|---|
@@ -359,7 +359,7 @@ What was measured (real CLI in a pseudo-terminal, windows of 80 x 24, 120 x 30 a
   a tab or a line break (CRLF included); a format, invisible, private use or unassigned character, a line separator, U+FFFC. Joiners
   inside an emoji or between two letters of a script that uses them, and no-break spaces, are ordinary text.
 - **Rows** are counted wide: a mark takes a column, an emoji two for each of its characters, a tab ten. Claude Code and terminals count some of them differently.
-- **The window**: Claude Code gives the hook its size (`COLUMNS`, `LINES`), also after a resize; 120 x 30 is assumed without it. Under 40 columns, everything of this kind is refused; under 16 rows no command fits, under 21 no search. 120 x 30 or more suits ordinary work.
+- **The window**: Claude Code gives the hook its size (`COLUMNS`, `LINES`), also after a resize; 120 x 30 is assumed without it. Under 40 columns, every request is refused; under 16 rows no command fits, under 21 no search. 120 x 30 or more suits ordinary work.
 - **The file concerned** is read, never written: a regular file, UTF-8 or UTF-16 with its mark, on a drive path, in the worktree where the
   session or its subagent works, or in Claude Code's plans folder, links resolved. Outside, or not readable so: refused.
 - **A workflow given by its name** is refused: what the request shows of it was not measured. By its script or the script's path, it is held to the same limits; both at once are refused.
@@ -370,14 +370,14 @@ would have stopped ordinary work.
 
 **Ordinary requests now refused, and what to do**: a long commit message or script on the command line (write it to a file, or
 enlarge the window); a file of more than 400 lines written or replaced at once (several edits); `replace_all` in several places
-(one edit for each); a commit message of 14 lines in a window of 80 x 24 (it passes at 120 x 30); a new file that starts with a byte order mark; Khmer text with its invisible word separator; a file in the temporary folder; minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
+(one edit for each); a commit message of 14 lines in a window of 80 x 24 (it passes at 120 x 30); a new file that starts with a byte order mark; a symbol with the text-style selector (U+FE0E); Khmer text with its invisible word separator; a file in the temporary folder; minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
 worktree (the person does it). The reason given to the agent says so.
 
 Otherwise the hook says nothing, and the request asks the person as before. It is Node, by its real absolute path (in the plan's files),
 with its code as an argument: no file is written, no shell is used, the whole is in the argv and the fingerprint. The person's own hooks still
 run; a refusal wins over one that allows. Anything unexpected in it refuses, and so does reading files for more than 30 s. Proved with the real CLI, on each of these tools, for a subagent, on later turns, in
 `default`, `acceptEdits`, `auto` and `plan`, and after `/compact`:
-[unshown-requests.txt](../../conformance/traps/evidence/windows/unshown-requests.txt); at the limits, with ordinary work shown in full in the three windows:
+[unshown-requests.txt](../../conformance/traps/evidence/windows/unshown-requests.txt); at the limits, with ordinary work shown in full in these windows:
 [shown-in-full.txt](../../conformance/traps/evidence/windows/shown-in-full.txt).
 
 Limits. **Never shown by Claude Code, whatever their size**: a subagent's instructions, model and isolation, a skill's arguments, a command's timeout, background and sandbox

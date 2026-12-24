@@ -103,7 +103,7 @@ test("a command, a search, an address, a description: no taller than the window"
     ["Bash", cmd(12, long(900)), /too long/, { COLUMNS: "900", LINES: "90" }], ["Bash", cmd(5, "\ta".repeat(100)), /rows/],
     // Marks and emoji take room too; a window too narrow is refused at once.
     ["Bash", cmd(3, "का ".repeat(250)), /rows/], ["Bash", cmd(3, "\u25b6\ufe0f".repeat(300)), /rows/], ["Bash", cmd(3, "1\ufe0f\u20e3".repeat(300)), /rows/], ["Bash", cmd(3, "a\u0332\u0332".repeat(200)), /rows/],
-    ["Bash", cmd(1), /less than 40 columns/, { COLUMNS: "8" }], ["WebSearch", { query: "ab" }, /less than 40 columns/, { COLUMNS: "14" }],
+    ["Bash", cmd(1), /less than 40 columns/, { COLUMNS: "8" }], ["WebSearch", { query: "ab" }, /less than 40 columns/, { COLUMNS: "14" }], ["Write", { file_path: path.join(work, "n.txt"), content: "a" }, /less than 40 columns/, { COLUMNS: "39" }],
     ["WebSearch", { query: long(1300) }, /rows/], ["WebSearch", { query: `${long(1000)}\n${long(1000)}` }, /too long/, { COLUMNS: "300", LINES: "90" }], ["WebFetch", { url: `https://a.test/${long(1300)}`, prompt: "a" }, /rows/], ["Agent", { description: long(1300), prompt: "a" }, /rows/],
   ];
   await each(no, async ([t, i, why, e]) => assert.match(await call(t, i, e), why, `${t} ${JSON.stringify(i).slice(0, 80)}`));

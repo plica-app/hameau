@@ -17,7 +17,7 @@
  * - Size (`size`): 400 lines, 80,000 characters, 1,900 a line, 10,000 in all for the lines of more than 500 (Claude Code
  *   counts long lines apart). A tab or a joiner counts for ten.
  * - What asks in one block (a command, a search, an address, a subagent's description) takes no more rows than the window
- *   has left (`fit`): Claude Code gives the hook its COLUMNS and LINES; 120 x 30 without them, refused under 40 columns. At
+ *   has left (`fit`): Claude Code gives the hook its COLUMNS and LINES; 120 x 30 without them; under 40 columns every request is refused. At
  *   most 10,000 characters for a command, 1,900 for its description, for the others and for a workflow's arguments, which
  *   are shown as one line of JSON. An emoji counts for two columns for each of its characters, a
  *   mark for one: Claude Code and terminals don't agree on them.
@@ -74,7 +74,6 @@ const rows=(s,w)=>{
   return n;
 };
 const fit=(a,room,w,max)=>{
-  if(W<40)no('the window is less than 40 columns wide. Ask the person to enlarge it.');
   size(a.join('\n'),'it',max);
   const n=a.reduce((x,s)=>x+rows(s,W-w),0);
   if(n>room)no('it takes '+n+' rows and a window of '+W+' x '+H+' has room for '+Math.max(room,0)+'. Make it shorter or split it (a long script: write it to a file, then run it), or ask the person to enlarge the window.');
@@ -127,6 +126,7 @@ const keys=v=>v&&typeof v==='object'?Object.entries(v).flatMap(([k,x])=>[k,...ke
 const check=async c=>{
   const i=c.tool_input,t=c.tool_name;
   if(!i||typeof i!=='object')throw 0;
+  if(W<40)no('the window is less than 40 columns wide. Ask the person to enlarge it.');
   for(const s of [...keys(i),...values(i)])chars(s,'it');
   const old=async(p,f)=>{const o=await read(p,c);if(o!==null)f(o);return o};
   const whole=o=>text(o,'the file it replaces');

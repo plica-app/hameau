@@ -121,7 +121,7 @@ ne peut pas montrer est refusée sans question, outil par outil, sous-agent, tou
 le texte ordinaire (accents, emoji, autres écritures) est toujours demandé ; bras témoin : le profil sans son hook ;
 `evidence/windows/unshown-requests.txt`. `conformance/adverse-shown-in-full.test.ts` (même réglage, et `TRAPS_PTY_DIR`, sinon sauté) :
 l'écran est relu par un émulateur de terminal ; ce que Claude Code fait approuver sans tout le montrer est refusé, le travail
-ordinaire est demandé et montré en entier dans trois tailles de fenêtre ; bras témoin sans le hook ;
+ordinaire est demandé et montré en entier dans quatre tailles de fenêtre ; bras témoin sans le hook ;
 `evidence/windows/shown-in-full.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
 courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
 sauté avec un message sinon), casse non ASCII, fichiers `gitdir:`, `git archive`, `core.unsetEnvVars`, transport
@@ -148,7 +148,7 @@ show is refused without a question, tool by tool, a subagent's, on later turns, 
 text (accents, emoji, other scripts) still asks; control arm: the profile without its hook; `evidence/windows/unshown-requests.txt`.
 `conformance/adverse-shown-in-full.test.ts` (the same setup, and `TRAPS_PTY_DIR`, else skipped): the screen is read back by a terminal
 emulator; what Claude Code asks to approve without showing all of it is refused, ordinary work is asked and shown in full in
-three window sizes; control arm without the hook; `evidence/windows/shown-in-full.txt`.
+four window sizes; control arm without the hook; `evidence/windows/shown-in-full.txt`.
 "paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
 `HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
 `gitdir:` files, `git archive`, `core.unsetEnvVars`, the file transport; evidence: `evidence/windows/git-dir-joined.txt`.

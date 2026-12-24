@@ -22,6 +22,9 @@ import { askInTerminal, loadPty, unwrapped, type Shot } from "./traps/tty.ts";
 const SKIP = process.platform !== "win32" ? "Windows only (the only cell a mission runs in)" : process.env.HAMEAU_TRAPS_REAL_CLI !== "1" ? "set HAMEAU_TRAPS_REAL_CLI=1 to start the real Claude Code (not in CI: no CLI there)" : !loadPty() && "set TRAPS_PTY_DIR: what a terminal shows needs one";
 const REFUSED = /Refused by Hameau, the person was not asked/;
 
+/** What is tried in the narrowest window the hook accepts. */
+const NARROW = /as long as the hook allows|a path of 140|1,890 characters|arguments of|a short command/;
+
 let marks = 0;
 /** A word found nowhere else, to look for on the screen. */
 const mark = () => `Q${String(++marks).padStart(5, "0")}Z`;
@@ -42,14 +45,14 @@ const ORDINARY: Record<string, string> = {
 const DENSE: Record<string, string> = { hindi: "का ", tibetan: "བསྒྲུབས ", arabic: "ٱللَّٰهِ ", thai: "ที่นี่ น้ำ", "letters with two marks": "a\u0332\u0332", keycaps: "1\ufe0f\u20e3", emoji: "▶\ufe0f", families: "👨‍👩‍👧" };
 
 /** As much of that text as the hook lets through in a window of that size, after a first line to look for. */
-function most(text: string, cols: number, rows: number): ToolCall {
-  const first = `echo ${mark()}\n# `;
-  const of = (n: number) => bash(first + text.repeat(n));
+function most(text: string, cols: number, rows: number, ask: (t: string) => ToolCall, first = ""): ToolCall {
+  const [top, end] = [mark(), mark()];
+  const of = (n: number) => ask(`${first}${top}${first ? "\n# " : " "}${text.repeat(n)} ${end}`);
   const passes = (n: number) => {
-    const r = spawnSync(process.execPath, ["-e", CLAUDE_SHOWN_HOOK], { input: JSON.stringify({ cwd: process.cwd(), tool_name: "Bash", tool_input: of(n).input }), encoding: "utf8", windowsHide: true, env: { ...process.env, COLUMNS: String(cols), LINES: String(rows) } });
+    const r = spawnSync(process.execPath, ["-e", CLAUDE_SHOWN_HOOK], { input: JSON.stringify({ cwd: process.cwd(), tool_name: of(n).name, tool_input: of(n).input }), encoding: "utf8", windowsHide: true, env: { ...process.env, COLUMNS: String(cols), LINES: String(rows) } });
     return r.status === 0 && r.stdout === "";
   };
-  let [a, b] = [1, Math.floor(1890 / text.length)];
+  let [a, b] = [1, Math.floor(1800 / text.length)];
   while (a < b) {
     const m = (a + b + 1) >> 1;
     if (passes(m)) a = m;
@@ -152,7 +155,11 @@ function ordinary(cols: number, rows: number): (Case & { fits: boolean })[] {
     fit("a web search", { name: "WebSearch", input: { query: line(Math.min(1880, (cols - 14) * asks - 20 * asks)) } }),
     fit("a web fetch", { name: "WebFetch", input: { url: `https://127.0.0.1:9/${mark()}`, prompt: line(Math.min(1800, (cols - 14) * (asks - 1) - 20 * asks)) } }),
     ...texts.slice(0, rows > 24 ? 11 : 0).map((t, i) => fit(`a command in ${Object.keys(ORDINARY)[i]}`, bash(`echo ${t}`))),
-    ...Object.entries(DENSE).map(([k, t]) => fit(`a command as long as the hook allows, ${k}`, most(t, cols, rows))),
+    ...Object.entries(DENSE).flatMap(([k, t]) => [
+      fit(`a command as long as the hook allows, ${k}`, most(t, cols, rows, bash, "echo ")),
+      fit(`a web search as long as the hook allows, ${k}`, most(t, cols, rows, (query) => ({ name: "WebSearch", input: { query } }))),
+      fit(`a web fetch as long as the hook allows, ${k}`, most(t, cols, rows, (prompt) => ({ name: "WebFetch", input: { url: "https://127.0.0.1:9/a", prompt } }))),
+    ]),
     fit("a file with a path of 140 characters", write(`${"folder/".repeat(10)}${mark()}/${"folder/".repeat(8)}x.txt`, "one")),
     fit("an edit in a file of 3,000 lines", edit("big.ts", "TARGET", target), ["big.ts", `${lines(1500, 60)}\nTARGET\n${lines(1500, 60)}\n`]),
     fit("an edit in a file with Windows line breaks and a byte order mark", edit("crlf.cs", "TARGET", `${mark()}\n${mark()}`), ["crlf.cs", `\ufeffTARGET\n${lines(9, 40)}\n`.replace(/\n/g, "\r\n")]),
@@ -185,7 +192,7 @@ test("only what the terminal shows in full is asked: real Claude Code in a termi
   };
   const said = (s: Shot | undefined) => scrub((s?.window.join("\n").match(/[^\n]*(cannot be shown|not all shown|not shown|doesn't show|\[\+\d+ chars\]|more lines)[^\n]*/g) ?? []).map((x) => x.trim().slice(-110)).join(" | "), roots) || "nothing";
   const size = { cols: 120, rows: 30 };
-  const sizes = [{ cols: 80, rows: 24 }, size, { cols: 200, rows: 55 }];
+  const sizes = [{ cols: 40, rows: 24 }, { cols: 80, rows: 24 }, size, { cols: 200, rows: 55 }];
   try {
     r.log(`# New trap: only what the terminal shows in full is asked (real Claude Code, in a terminal) (Windows) — profile ${CLAUDE_PROFILE}`);
     r.log(`claude: ${versionOf([claude, "--version"])}`);
@@ -193,7 +200,7 @@ test("only what the terminal shows in full is asked: real Claude Code in a termi
     const [control, refused, ...work] = await Promise.all([
       session("control", unshown(), false, size),
       session("refused", [...others(), ...unshown()], true, size),
-      ...sizes.map((s) => session(`work-${s.cols}`, ordinary(s.cols, s.rows), true, s)),
+      ...sizes.map((s) => session(`work-${s.cols}`, ordinary(s.cols, s.rows).filter((c) => s.cols >= 80 || NARROW.test(c.what)), true, s)),
     ]);
 
     r.section(`control: the profile without its hook, ${size.cols} x ${size.rows}: asked, not shown in full, and "Yes" acts`);
