@@ -8,13 +8,13 @@ import { claudeArgsFor, seedClaudeUser } from "./claude.ts";
 import { codexNeutralArgs } from "./codex.ts";
 import { buildGitTrap, GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
 import { GIT_SESSION_PROFILE, gitSessionEnv } from "../../server/mission-profiles.ts";
-import { isolatedEnv, Report, run, runUntil, tempRoot, which, witness } from "./lib.ts";
+import { isolatedEnv, LOOPBACK_ONLY, Report, run, runUntil, tempRoot, which, witness } from "./lib.ts";
 
 export async function proveSessionGit(): Promise<Report> {
   const root = tempRoot("session-git", true);
   const r = new Report("session-git", [root]);
   r.log("# Git lancé par l'outil au démarrage / git run by the tool at session start (PLIC-26 Q5, after launch)");
-  const env = isolatedEnv(root, { CODEX_API_KEY: "sk-trap-not-a-real-key", TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp") });
+  const env = isolatedEnv(root, { ...LOOPBACK_ONLY, CODEX_API_KEY: "sk-trap-not-a-real-key", TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp") });
   fs.mkdirSync(path.join(root, "tmp"));
   const w = witness(root);
   const t = buildGitTrap(root, w, env);

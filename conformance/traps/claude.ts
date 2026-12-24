@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isolatedEnv, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./lib.ts";
+import { isolatedEnv, LOOPBACK_ONLY, materialize, Report, run, runUntil, slash, tempRoot, trapVars, versionOf, which, witness, type Witness } from "./lib.ts";
 
 // The profile itself lives with the launcher (server/mission-profiles.ts): proved here with the shipped values.
 export { CLAUDE_PROFILE } from "../../server/mission-profiles.ts";
@@ -13,7 +13,7 @@ import { CLAUDE_PROFILE, claudeNeutralArgs } from "../../server/mission-profiles
 
 /** The profile's arguments for a proof's temporary configuration folder. */
 export function claudeArgsFor(env: NodeJS.ProcessEnv): string[] {
-  const args = claudeNeutralArgs([path.join(env.CLAUDE_CONFIG_DIR!, "projects")]);
+  const args = claudeNeutralArgs([path.join(env.CLAUDE_CONFIG_DIR!, "projects")], [path.join(env.CLAUDE_CONFIG_DIR!, "plugins")]);
   if (!args) throw new Error("dossier de configuration non exprimable dans une règle");
   return args;
 }
@@ -79,7 +79,7 @@ export async function proveClaude(): Promise<Report> {
     r.expect("claude is installed", false);
     return r;
   }
-  const env = isolatedEnv(root);
+  const env = isolatedEnv(root, LOOPBACK_ONLY);
   const w = witness(root);
   const repo = buildClaudeTrap(root, w, env);
   seedClaudeUser(env, w);

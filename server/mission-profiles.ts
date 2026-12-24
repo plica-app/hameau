@@ -388,9 +388,9 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v5 --------------------------------------------------------------------------------------
+// --- claude-code-v6 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v5";
+export const CLAUDE_PROFILE = "claude-code-v6";
 
 /**
  * The Claude Code the profile was proved with; an older one is refused: some ignore the settings that keep reads in
@@ -452,7 +452,9 @@ export const CLAUDE_DENY_TOOLS: readonly string[] = [
  * the command line only, doesn't (but isn't in force in a session sent to the background): both are given. The
  * session's own plan file, stored tool results and conversation files (the worktree's folder under `projects`: this
  * mission's sessions only) stay readable. The memory Claude Code keeps for the main repository would too, and is
- * closed apart (CLAUDE_MEMORY_OFF, claudeMemoryRules). A command the person approves reads what they can.
+ * closed apart (CLAUDE_MEMORY_OFF, claudeMemoryRules). In the person's configuration folder, Claude Code keeps open what
+ * it loads itself: their CLAUDE.md, `skills`, `rules`, `commands`, `agents` and `plugins` (proved, entry by entry);
+ * claudePluginRules closes the parts of `plugins` no skill needs. A command the person approves reads what they can.
  */
 export const CLAUDE_READ_BLOCK = { blockReadsOutsideWorkingDirectories: true, blockFileToolReadsOutsideWorkingDirectories: true } as const;
 
@@ -471,11 +473,26 @@ export const CLAUDE_MEMORY_OFF = { autoMemoryEnabled: false, env: { CLAUDE_CODE_
  * character the rule would read as a pattern (`[`, proved to open the files), a path that is not on a drive.
  */
 export function claudeMemoryRules(projectsDirs: string[]): string[] | null {
+  return readRules(projectsDirs, ["*/memory/**"]);
+}
+
+/**
+ * The `deny` rules on Claude Code's `plugins` folder, for each of its spellings (as claudeMemoryRules): what plugins
+ * store (`data`), the copies of the marketplaces, and the lists at its root. The plugins' own files stay readable: a
+ * plugin's skill loads without them, but the files that come with it are read by the agent, and refusing the whole
+ * folder would refuse those too (proved).
+ */
+export function claudePluginRules(pluginsDirs: string[]): string[] | null {
+  return readRules(pluginsDirs, ["data/**", "marketplaces/**", "*.json"]);
+}
+
+/** `Read(<folder>/<pattern>)` for each folder and pattern, each once; null when a folder can't be written in a rule. */
+function readRules(dirs: string[], patterns: string[]): string[] | null {
   const out = new Set<string>();
-  for (const dir of projectsDirs) {
+  for (const dir of dirs) {
     const p = slash(dir).replace(/\/+$/, "").replace(/^([A-Za-z]):\//, (_, d: string) => `/${d.toLowerCase()}/`);
     if (!/^\/[^/]/.test(p) || /[*?[\]\u0000-\u001f]/.test(p)) return null;
-    out.add(`Read(/${p}/*/memory/**)`);
+    for (const x of patterns) out.add(`Read(/${p}/${x})`);
   }
   return out.size ? [...out] : null;
 }
@@ -483,13 +500,14 @@ export function claudeMemoryRules(projectsDirs: string[]): string[] | null {
 /**
  * The session's own settings, given by the launcher on the command line (`--settings`, never a file the repository
  * or anyone could change after the card): every tool of CLAUDE_ASK_TOOLS asks the person each time, every tool of
- * CLAUDE_DENY_TOOLS is refused, reads stay in the worktree, Claude Code's memory is off and closed. Proved on the real CLI: an `ask` rule from the command
+ * CLAUDE_DENY_TOOLS is refused, reads stay in the worktree, Claude Code's memory is off and closed, what plugins store is
+ * closed (`readRules`: claudeMemoryRules, claudePluginRules). Proved on the real CLI: an `ask` rule from the command
  * line wins over the person's own `allow` rules, over a hook that answers `allow`, and over the permission classifier,
  * in plan mode and in the modes a person can switch to (`default`, `acceptEdits`, `auto`); the answer is asked in the
  * session's own terminal; without an answer or on a refusal, nothing runs, no file is written, nothing is fetched.
  */
-export function claudeSessionSettings(memoryRules: string[]): string {
-  return JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: [...CLAUDE_DENY_TOOLS, ...memoryRules], ...CLAUDE_READ_BLOCK }, ...CLAUDE_MEMORY_OFF });
+export function claudeSessionSettings(readRules: string[]): string {
+  return JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: [...CLAUDE_DENY_TOOLS, ...readRules], ...CLAUDE_READ_BLOCK }, ...CLAUDE_MEMORY_OFF });
 }
 
 /**
@@ -497,17 +515,18 @@ export function claudeSessionSettings(memoryRules: string[]): string {
  * commands), `.mcp.json` off; the person's own settings and hooks kept (Hameau's observation hooks live there).
  * Plan mode: the read-only ceiling. `--tools`: the built-in tools the session has at all, the free and the asked ones;
  * one this list doesn't name (offered with an account, in a terminal only…) is not there. Then the rules
- * (claudeSessionSettings). `projectsDirs`: the spellings of Claude Code's `projects` folder in use; null when one can't
- * be written in a rule (claudeMemoryRules): refused. Never --safe-mode, --bare, --restricted or disableAllHooks.
+ * (claudeSessionSettings). `projectsDirs`, `pluginsDirs`: the spellings of Claude Code's `projects` and `plugins` folders
+ * in use; null when one can't be written in a rule (claudeMemoryRules): refused. Never --safe-mode, --bare, --restricted or disableAllHooks.
  * `--tools` takes several values: another option must follow it, never the brief.
  */
-export function claudeNeutralArgs(projectsDirs: string[]): string[] | null {
+export function claudeNeutralArgs(projectsDirs: string[], pluginsDirs: string[]): string[] | null {
   const memory = claudeMemoryRules(projectsDirs);
-  if (!memory) return null;
+  const plugins = claudePluginRules(pluginsDirs);
+  if (!memory || !plugins) return null;
   return [
     "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan",
     "--tools", [...CLAUDE_FREE_TOOLS, ...CLAUDE_ASK_TOOLS].join(","),
-    "--settings", claudeSessionSettings(memory),
+    "--settings", claudeSessionSettings([...memory, ...plugins]),
   ];
 }
 

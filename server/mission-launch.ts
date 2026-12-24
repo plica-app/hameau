@@ -449,8 +449,8 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   let flags: string[];
   const configDir = toolConfigDir(h.provider, d.home, d.env);
   if (h.provider === "claude") {
-    const projects = path.join(configDir, "projects");
-    const neutral = claudeNeutralArgs([projects, placedPath(projects, d.realpath)]);
+    const spellings = (name: string) => [path.join(configDir, name), placedPath(path.join(configDir, name), d.realpath)];
+    const neutral = claudeNeutralArgs(spellings("projects"), spellings("plugins"));
     if (!neutral) return { ok: false, code: "unsupported" };
     flags = neutral;
     // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can

@@ -172,6 +172,18 @@ export function isolatedEnv(root: string, extra: Record<string, string> = {}): N
   return env;
 }
 
+/**
+ * Added to a proof's environment when a real CLI runs: the model's API is a closed port of the loopback (a stand-in's
+ * address replaces it) and so is the proxy, so the CLI reaches no remote service, whatever it would ask one for. A
+ * proof that passes with it depends on none.
+ */
+export const LOOPBACK_ONLY: Readonly<Record<string, string>> = {
+  ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
+  HTTP_PROXY: "http://127.0.0.1:9",
+  HTTPS_PROXY: "http://127.0.0.1:9",
+  NO_PROXY: "127.0.0.1,localhost",
+};
+
 export interface Run {
   argv: string[];
   status: number | null;

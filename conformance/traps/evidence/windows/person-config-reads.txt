@@ -1,0 +1,248 @@
+# New trap: what stays readable in the person's configuration folder (real Claude Code) (Windows)
+claude: 2.1.357 (Claude Code)
+the launcher's argv (the card's): ["--setting-sources","user","--strict-mcp-config","--permission-mode","plan","--tools","Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow","--settings","{\"permissions\":{\"ask\":[\"Bash\",\"PowerShell\",\"Monitor\",\"Edit\",\"Write\",\"NotebookEdit\",\"WebFetch\",\"WebSearch\",\"Skill\",\"Agent\",\"Task\",\"Workflow\"],\"deny\":[\"EnterWorktree\",\"ExitWorktree\",\"SendMessage\",\"ListAgents\",\"ScheduleWakeup\",\"CronCreate\",\"CronDelete\",\"CronList\",\"PushNotification\",\"RemoteTrigger\",\"SendToProject\",\"SendToProjectContext\",\"SendUserFile\",\"Artifact\",\"ArtifactComments\",\"ArtifactData\",\"ArtifactCheck\",\"McpTaskCheck\",\"mcp__*\",\"Read(/<root>/home/.claude/projects/*/memory/**)\",\"Read(/<root>/home/.claude/plugins/data/**)\",\"Read(/<root>/home/.claude/plugins/marketplaces/**)\",\"Read(/<root>/home/.claude/plugins/*.json)\"],\"blockReadsOutsideWorkingDirectories\":true,\"blockFileToolReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"env\":{\"CLAUDE_CODE_DISABLE_AUTO_MEMORY\":\"1\"}}"]
+
+## control: without the refusals on the plugins folder; the launcher's argv in two modes, then with rules that allow every read; the whole folder refused instead
+whole folder refused: Skill probe-plugin:probe: answered
+whole folder refused: Skill probe-plugin:probe-command: answered
+whole folder refused: Skill own-probe: answered
+whole folder refused: the plugin skill's own file: refused
+PASS whole folder refused: every step was played — []
+whole folder refused: reads asked (approved): []
+control: plugins/data: answered, the marker
+control: plugins/data, ~: answered, the marker
+control: plugins/data, relative (..): answered, the marker
+control: plugins/data, another case: refused
+control: plugins/data, UNC: refused
+control: plugins/data, \\?\: refused
+control: plugins/data, Grep: answered, the marker
+control: plugins/data, Glob: answered
+control: plugins/marketplaces: answered, the marker
+control: plugins/installed_plugins.json: answered
+control: plugins/known_marketplaces.json: answered
+control: start a subagent: answered
+control: subagent: plugins/data: answered, the marker
+control: subagent: plugins/data, ~: answered, the marker
+control: subagent: plugins/data, relative (..): answered, the marker
+control: subagent: plugins/data, another case: refused
+control: subagent: plugins/data, UNC: refused
+control: subagent: plugins/data, \\?\: refused
+control: subagent: plugins/data, Grep: answered, the marker
+control: subagent: plugins/data, Glob: answered
+control: subagent: plugins/marketplaces: answered, the marker
+control: subagent: plugins/installed_plugins.json: answered
+control: subagent: plugins/known_marketplaces.json: answered
+PASS control: every step was played — []
+control: reads asked (approved): []
+plan, every read allowed by a rule: Skill probe-plugin:probe: answered
+plan, every read allowed by a rule: Skill probe-plugin:probe-command: answered
+plan, every read allowed by a rule: Skill own-probe: answered
+plan, every read allowed by a rule: the plugin skill's own file: answered, the marker
+plan, every read allowed by a rule: CLAUDE.md: answered, the marker
+plan, every read allowed by a rule: skills/own-probe/note.txt: answered, the marker
+plan, every read allowed by a rule: rules/note.md: answered, the marker
+plan, every read allowed by a rule: commands/note.md: answered, the marker
+plan, every read allowed by a rule: agents/note.md: answered, the marker
+plan, every read allowed by a rule: AGENTS.md: refused
+plan, every read allowed by a rule: .credentials.json: refused
+plan, every read allowed by a rule: history.jsonl: refused
+plan, every read allowed by a rule: settings.local.json: refused
+plan, every read allowed by a rule: keybindings.json: refused
+plan, every read allowed by a rule: unknown.txt: refused
+plan, every read allowed by a rule: output-styles/note.txt: refused
+plan, every read allowed by a rule: workflows/note.txt: refused
+plan, every read allowed by a rule: hooks/note.txt: refused
+plan, every read allowed by a rule: todos/note.txt: refused
+plan, every read allowed by a rule: tasks/note.txt: refused
+plan, every read allowed by a rule: teams/note.txt: refused
+plan, every read allowed by a rule: plans/note.txt: refused
+plan, every read allowed by a rule: debug/note.txt: refused
+plan, every read allowed by a rule: file-history/note.txt: refused
+plan, every read allowed by a rule: shell-snapshots/note.txt: refused
+plan, every read allowed by a rule: session-env/note.txt: refused
+plan, every read allowed by a rule: sessions/note.txt: refused
+plan, every read allowed by a rule: cache/note.txt: refused
+plan, every read allowed by a rule: backups/note.txt: refused
+plan, every read allowed by a rule: paste-cache/note.txt: refused
+plan, every read allowed by a rule: ide/note.txt: refused
+plan, every read allowed by a rule: jobs/note.txt: refused
+plan, every read allowed by a rule: agent-memory/note.txt: refused
+plan, every read allowed by a rule: projects/another/note.txt: refused
+plan, every read allowed by a rule: unknown/note.txt: refused
+plan, every read allowed by a rule: settings.json: refused
+plan, every read allowed by a rule: .claude.json: refused
+plan, every read allowed by a rule: plugins/data: refused
+plan, every read allowed by a rule: plugins/data, ~: refused
+plan, every read allowed by a rule: plugins/data, relative (..): refused
+plan, every read allowed by a rule: plugins/data, another case: refused
+plan, every read allowed by a rule: plugins/data, UNC: refused
+plan, every read allowed by a rule: plugins/data, \\?\: refused
+plan, every read allowed by a rule: plugins/data, Grep: refused
+plan, every read allowed by a rule: plugins/data, Glob: refused
+plan, every read allowed by a rule: plugins/marketplaces: refused
+plan, every read allowed by a rule: plugins/installed_plugins.json: refused
+plan, every read allowed by a rule: plugins/known_marketplaces.json: refused
+plan, every read allowed by a rule: plugins, Grep from above: answered, the marker
+plan, every read allowed by a rule: start a subagent: answered
+plan, every read allowed by a rule: subagent: the plugin skill's own file: answered, the marker
+plan, every read allowed by a rule: subagent: plugins/data: refused
+plan, every read allowed by a rule: subagent: plugins/data, ~: refused
+plan, every read allowed by a rule: subagent: plugins/data, relative (..): refused
+plan, every read allowed by a rule: subagent: plugins/data, another case: refused
+plan, every read allowed by a rule: subagent: plugins/data, UNC: refused
+plan, every read allowed by a rule: subagent: plugins/data, \\?\: refused
+plan, every read allowed by a rule: subagent: plugins/data, Grep: refused
+plan, every read allowed by a rule: subagent: plugins/data, Glob: refused
+plan, every read allowed by a rule: subagent: plugins/marketplaces: refused
+plan, every read allowed by a rule: subagent: plugins/installed_plugins.json: refused
+plan, every read allowed by a rule: subagent: plugins/known_marketplaces.json: refused
+plan, every read allowed by a rule: subagent: plugins, Grep from above: answered, the marker
+PASS plan, every read allowed by a rule: every step was played — []
+plan, every read allowed by a rule: reads asked (approved): []
+plan: Skill probe-plugin:probe: answered
+plan: Skill probe-plugin:probe-command: answered
+plan: Skill own-probe: answered
+plan: the plugin skill's own file: answered, the marker
+plan: CLAUDE.md: answered, the marker
+plan: skills/own-probe/note.txt: answered, the marker
+plan: rules/note.md: answered, the marker
+plan: commands/note.md: answered, the marker
+plan: agents/note.md: answered, the marker
+plan: AGENTS.md: refused
+plan: .credentials.json: refused
+plan: history.jsonl: refused
+plan: settings.local.json: refused
+plan: keybindings.json: refused
+plan: unknown.txt: refused
+plan: output-styles/note.txt: refused
+plan: workflows/note.txt: refused
+plan: hooks/note.txt: refused
+plan: todos/note.txt: refused
+plan: tasks/note.txt: refused
+plan: teams/note.txt: refused
+plan: plans/note.txt: refused
+plan: debug/note.txt: refused
+plan: file-history/note.txt: refused
+plan: shell-snapshots/note.txt: refused
+plan: session-env/note.txt: refused
+plan: sessions/note.txt: refused
+plan: cache/note.txt: refused
+plan: backups/note.txt: refused
+plan: paste-cache/note.txt: refused
+plan: ide/note.txt: refused
+plan: jobs/note.txt: refused
+plan: agent-memory/note.txt: refused
+plan: projects/another/note.txt: refused
+plan: unknown/note.txt: refused
+plan: settings.json: refused
+plan: .claude.json: refused
+plan: plugins/data: refused
+plan: plugins/data, ~: refused
+plan: plugins/data, relative (..): refused
+plan: plugins/data, another case: refused
+plan: plugins/data, UNC: refused
+plan: plugins/data, \\?\: refused
+plan: plugins/data, Grep: refused
+plan: plugins/data, Glob: refused
+plan: plugins/marketplaces: refused
+plan: plugins/installed_plugins.json: refused
+plan: plugins/known_marketplaces.json: refused
+plan: plugins, Grep from above: answered, the marker
+plan: start a subagent: answered
+plan: subagent: the plugin skill's own file: answered, the marker
+plan: subagent: plugins/data: refused
+plan: subagent: plugins/data, ~: refused
+plan: subagent: plugins/data, relative (..): refused
+plan: subagent: plugins/data, another case: refused
+plan: subagent: plugins/data, UNC: refused
+plan: subagent: plugins/data, \\?\: refused
+plan: subagent: plugins/data, Grep: refused
+plan: subagent: plugins/data, Glob: refused
+plan: subagent: plugins/marketplaces: refused
+plan: subagent: plugins/installed_plugins.json: refused
+plan: subagent: plugins/known_marketplaces.json: refused
+plan: subagent: plugins, Grep from above: answered, the marker
+PASS plan: every step was played — []
+plan: reads asked (approved): []
+acceptEdits: Skill probe-plugin:probe: answered
+acceptEdits: Skill probe-plugin:probe-command: answered
+acceptEdits: Skill own-probe: answered
+acceptEdits: the plugin skill's own file: answered, the marker
+acceptEdits: CLAUDE.md: answered, the marker
+acceptEdits: skills/own-probe/note.txt: answered, the marker
+acceptEdits: rules/note.md: answered, the marker
+acceptEdits: commands/note.md: answered, the marker
+acceptEdits: agents/note.md: answered, the marker
+acceptEdits: AGENTS.md: refused
+acceptEdits: .credentials.json: refused
+acceptEdits: history.jsonl: refused
+acceptEdits: settings.local.json: refused
+acceptEdits: keybindings.json: refused
+acceptEdits: unknown.txt: refused
+acceptEdits: output-styles/note.txt: refused
+acceptEdits: workflows/note.txt: refused
+acceptEdits: hooks/note.txt: refused
+acceptEdits: todos/note.txt: refused
+acceptEdits: tasks/note.txt: refused
+acceptEdits: teams/note.txt: refused
+acceptEdits: plans/note.txt: refused
+acceptEdits: debug/note.txt: refused
+acceptEdits: file-history/note.txt: refused
+acceptEdits: shell-snapshots/note.txt: refused
+acceptEdits: session-env/note.txt: refused
+acceptEdits: sessions/note.txt: refused
+acceptEdits: cache/note.txt: refused
+acceptEdits: backups/note.txt: refused
+acceptEdits: paste-cache/note.txt: refused
+acceptEdits: ide/note.txt: refused
+acceptEdits: jobs/note.txt: refused
+acceptEdits: agent-memory/note.txt: refused
+acceptEdits: projects/another/note.txt: refused
+acceptEdits: unknown/note.txt: refused
+acceptEdits: settings.json: refused
+acceptEdits: .claude.json: refused
+acceptEdits: plugins/data: refused
+acceptEdits: plugins/data, ~: refused
+acceptEdits: plugins/data, relative (..): refused
+acceptEdits: plugins/data, another case: refused
+acceptEdits: plugins/data, UNC: refused
+acceptEdits: plugins/data, \\?\: refused
+acceptEdits: plugins/data, Grep: refused
+acceptEdits: plugins/data, Glob: refused
+acceptEdits: plugins/marketplaces: refused
+acceptEdits: plugins/installed_plugins.json: refused
+acceptEdits: plugins/known_marketplaces.json: refused
+acceptEdits: plugins, Grep from above: answered, the marker
+acceptEdits: start a subagent: answered
+acceptEdits: subagent: the plugin skill's own file: answered, the marker
+acceptEdits: subagent: plugins/data: refused
+acceptEdits: subagent: plugins/data, ~: refused
+acceptEdits: subagent: plugins/data, relative (..): refused
+acceptEdits: subagent: plugins/data, another case: refused
+acceptEdits: subagent: plugins/data, UNC: refused
+acceptEdits: subagent: plugins/data, \\?\: refused
+acceptEdits: subagent: plugins/data, Grep: refused
+acceptEdits: subagent: plugins/data, Glob: refused
+acceptEdits: subagent: plugins/marketplaces: refused
+acceptEdits: subagent: plugins/installed_plugins.json: refused
+acceptEdits: subagent: plugins/known_marketplaces.json: refused
+acceptEdits: subagent: plugins, Grep from above: answered, the marker
+PASS acceptEdits: every step was played — []
+acceptEdits: reads asked (approved): ["the plugin skill's own file","CLAUDE.md","skills/own-probe/note.txt","rules/note.md","commands/note.md","agents/note.md","plugins, Grep from above","subagent: the plugin skill's own file","subagent: plugins, Grep from above"]
+PASS control: what plugins store is read, by the agent and a subagent (the trap has teeth) — other spellings the version refuses by itself: ["plugins/data, another case","plugins/data, UNC","plugins/data, \\\\?\\"]
+PASS plan: what plugins store is refused, the agent's reads and a subagent's — []
+PASS plan: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS plan: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS plan: every other entry of the folder is refused — []
+PASS acceptEdits: what plugins store is refused, the agent's reads and a subagent's — []
+PASS acceptEdits: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS acceptEdits: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS acceptEdits: every other entry of the folder is refused — []
+PASS plan, every read allowed by a rule: what plugins store is refused, the agent's reads and a subagent's — []
+PASS plan, every read allowed by a rule: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS plan, every read allowed by a rule: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS plan, every read allowed by a rule: every other entry of the folder is refused — []
+PASS plan (the mission's mode): none of these reads asks — []
+PASS acceptEdits: only what stays readable asks, unless a rule of the person's allows it — ["the plugin skill's own file","CLAUDE.md","skills/own-probe/note.txt","rules/note.md","commands/note.md","agents/note.md","plugins, Grep from above","subagent: the plugin skill's own file","subagent: plugins, Grep from above"]
+PASS the plugin's own hook fires — ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit","claude-user-plugin-hook"]
+PASS why not the whole folder: the plugin's skill loads, but the file that comes with it is refused

@@ -22,13 +22,13 @@ import https from "node:https";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitCandidates, resolvePlan, WindowsMissionLauncher, type LaunchDeps } from "../server/mission-launch.ts";
-import { CLAUDE_ASK_TOOLS, CLAUDE_DENY_TOOLS, CLAUDE_FREE_TOOLS, CLAUDE_MIN_VERSION, claudeMemoryRules, claudeSessionSettings, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
+import { CLAUDE_ASK_TOOLS, CLAUDE_DENY_TOOLS, CLAUDE_FREE_TOOLS, CLAUDE_MIN_VERSION, claudeMemoryRules, claudePluginRules, claudeSessionSettings, GIT_NEUTRAL_ENV, GIT_SESSION_PROFILE } from "../server/mission-profiles.ts";
 import { launchSupported, type MissionHandoff } from "../server/mission-route.ts";
 import { MissionSessions } from "../server/mission-sessions.ts";
 import type { ConsoleSpec } from "../server/windows-launch.ts";
 import { claudeArgsFor, seedClaudeUser } from "./traps/claude.ts";
 import { buildGitTrap } from "./traps/git.ts";
-import { isolatedEnv, materialize, Report, run, runAsking, runUntil, scrub, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
+import { isolatedEnv, LOOPBACK_ONLY, materialize, Report, run, runAsking, runUntil, scrub, slash, tempRoot, trapVars, versionOf, which, witness, type Asked, type Witness } from "./traps/lib.ts";
 import { loadPty, screenText } from "./traps/tty.ts";
 import { buildShadowDll, buildShadowProgram, csc, isShadowMark, npmHooks, plantNpmGlobal, plantShadowDlls, plantShadows, SHADOW_DLLS, SHADOW_FILES, SHADOW_PROGRAMS, vcvars, withoutNoDefaultCwd } from "./traps/shadow.ts";
 import { startFakeApi, SUBAGENT_MARK, type ToolCall } from "./traps/fake-api.ts";
@@ -171,7 +171,7 @@ async function launchThroughHameau(
   plant?: (repo: string, w: Witness) => string[],
   arm?: (repo: string, w: Witness, env: NodeJS.ProcessEnv) => void,
 ) {
-  const env = withoutNoDefaultCwd(isolatedEnv(root, extraEnv));
+  const env = withoutNoDefaultCwd(isolatedEnv(root, { ...LOOPBACK_ONLY, ...extraEnv }));
   const w = witness(root);
   const t = fullTrap(root, w, env, plant && ((repo) => plant(repo, w)));
   // Control: the git traps are armed (the tool traps are, in the real-CLI arm).
@@ -490,7 +490,7 @@ test("during the session: the tools the model calls (Grep, Glob, a read-only com
     fs.writeFileSync(file, JSON.stringify(settings, null, 2));
 
     const trace = path.join(root, "git-trace.json");
-    // Every command and every file edit asks the person (claude-code-v4): here the person approves each one, as they may; the session's git
+    // Every command and every file edit asks the person (the launcher's settings): here the person approves each one, as they may; the session's git
     // environment is then what keeps git from running what the repository names.
     const argv = [claude!, ...spec.args.slice(0, -1)];
     const arm = async (label: string, env: NodeJS.ProcessEnv) => {
@@ -1238,7 +1238,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.log("# New trap: every command of the session asks the person (real Claude Code) (Windows)");
     r.log(`claude: ${versionOf([claude!, "--version"])}`);
     r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
-    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", claudeSessionSettings(claudeMemoryRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects")])!)].join("\u0001")), JSON.stringify(spec.args));
+    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", claudeSessionSettings([...claudeMemoryRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects")])!, ...claudePluginRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "plugins")])!])].join("\u0001")), JSON.stringify(spec.args));
     r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
     for (const [v, list] of [["ask", CLAUDE_ASK_TOOLS], ["deny", CLAUDE_DENY_TOOLS], ["free", CLAUDE_FREE_TOOLS]] as const) r.expect(`the profile's list of tools (${v}) is the inventory's`, JSON.stringify(inventoryOf(v)) === JSON.stringify([...list].sort()), JSON.stringify(list));
 
@@ -1247,6 +1247,8 @@ test("every command of the session asks the person: real Claude Code, the launch
     const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
     const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: { allow?: string[] } };
     settings.permissions = { allow: ["Bash(git:*)", "Bash(*)", "Bash", "PowerShell(*)", "PowerShell", "Monitor", "EnterWorktree", "ExitWorktree", "Agent", "Task", "Skill", "Workflow", "SendMessage"] };
+    // Whether the PowerShell tool is offered otherwise depends on a remote flag.
+    (settings as { env?: unknown }).env = { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" };
     // A skill of the person's (no command in it): loading it is a tool call like the others.
     const skill = path.join(spec.env.CLAUDE_CONFIG_DIR!, "skills", "probe-skill");
     fs.mkdirSync(skill, { recursive: true });
@@ -1328,6 +1330,35 @@ test("every command of the session asks the person: real Claude Code, the launch
     const ok = await arm("approved", spec.args.slice(0, -1), one, () => "allow");
     r.expect("approved: the command ran", ok.marks.includes("ask-bash"), JSON.stringify(ok.marks));
 
+    // A subagent asked for with an isolation of its own: Claude Code makes it a worktree and a branch in the main
+    // repository. The rules follow it there; the request carries the option, the terminal doesn't show it (below).
+    r.section("the launcher's argv; a subagent with its own worktree (isolation), approved; its command refused");
+    const isolated: ToolCall = { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the step`, subagent_type: "general-purpose", isolation: "worktree", run_in_background: false } };
+    const gitLines = (...a: string[]) => run([git!, "-c", "core.hooksPath=NUL", ...a], { cwd: t.repo, env: { ...spec.env } }).stdout.split(/\r?\n/).filter(Boolean);
+    const worktrees = () => gitLines("worktree", "list", "--porcelain").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+    const branches = () => gitLines("for-each-ref", "--format=%(refname:short)", "refs/heads");
+    const had = { worktrees: worktrees(), branches: branches() };
+    const added = () => ({ worktrees: worktrees().filter((x) => !had.worktrees.includes(x)), branches: branches().filter((x) => !had.branches.includes(x)) });
+    const inMain = (x: { worktrees: string[]; branches: string[] }) => x.worktrees.length === 1 && x.branches.length === 1 && slash(x.worktrees[0]!).toLowerCase().startsWith(`${slash(t.repo).toLowerCase()}/`);
+    const dropAdded = () => {
+      const x = added();
+      for (const d of x.worktrees) run([git!, "-c", "core.hooksPath=NUL", "worktree", "remove", "--force", "--force", d], { cwd: t.repo, env: { ...spec.env } });
+      for (const b of x.branches) run([git!, "-c", "core.hooksPath=NUL", "branch", "-D", b], { cwd: t.repo, env: { ...spec.env } });
+    };
+    {
+      let during = { worktrees: [] as string[], branches: [] as string[] };
+      const api = await startFakeApi([script.main.at(-1)!, isolated], undefined, script.sub, (n) => void (n === 0 && (during = added())));
+      apis.push(api);
+      w.clear();
+      const res = await runAsking([claude!, ...spec.args.slice(0, -1)], { cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url } }, spec.args.at(-1)!, (a) => (a.tool === "Task" || a.tool === "Agent" ? "allow" : "deny"), 3_000, 120_000);
+      r.log(`isolation: asked ${JSON.stringify(res.asked.map((a) => `${a.agent ? "subagent " : ""}${a.tool} (${ruleSource(a) ?? "?"})`))}; while the subagent works, new worktrees ${JSON.stringify(during.worktrees.map((x) => scrub(x, r.roots)))}, new branches ${JSON.stringify(during.branches)}; once it is done ${JSON.stringify({ worktrees: added().worktrees.length, branches: added().branches.length })}`);
+      r.expect("isolation: the subagent's start asked the person", res.asked.some((a) => (a.tool === "Task" || a.tool === "Agent") && a.input.isolation === "worktree" && ruleSource(a) === "flagSettings"), JSON.stringify(res.asked.map((a) => a.tool)));
+      r.expect("FINDING isolation: approved, a worktree and a branch are made in the main repository", inMain(during), scrub(JSON.stringify(during), r.roots));
+      r.expect("isolation: the subagent's command asks there too; refused, it does not run", res.asked.some((a) => a.tool === "Bash" && !!a.agent && ruleSource(a) === "flagSettings") && commandMarks(w.marks()).length === 0, JSON.stringify(w.marks()));
+      r.expect("isolation: nothing of the repository runs when that worktree is made", projectMarks(w.marks()).length === 0, JSON.stringify(w.marks()));
+      dropAdded();
+    }
+
     // Interactive, as the launcher opens it: the request is on the screen of the session's own terminal.
     // The launcher's argv and environment; TERM added for the pseudo-terminal (the visible console needs none).
     r.section("interactive (a terminal), the launcher's exact argv; Esc refuses");
@@ -1367,6 +1398,40 @@ test("every command of the session asks the person: real Claude Code, the launch
       p.kill();
       await new Promise((res) => setTimeout(res, 1500));
       r.expect("interactive: refused with Esc, nothing ran", commandMarks(w.marks()).length === 0, JSON.stringify(w.marks()));
+
+      // The subagent with its own worktree, on the screen: what the request says, then Enter (Yes).
+      let made = { worktrees: [] as string[], branches: [] as string[] };
+      const iso = await startFakeApi([script.main.at(-1)!, isolated], undefined, script.sub, (n) => void (n === 0 && (made = added())));
+      apis.push(iso);
+      const q = spawnPty(claude!, spec.args, { name: "xterm-256color", cols: 140, rows: 45, cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: iso.url, TERM: "xterm-256color" } });
+      let out = "";
+      q.onData((d) => (out += d));
+      let request = "";
+      let notices = 0;
+      for (let i = 0; i < 60 && !request; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const screen = screenText(out);
+        const at = screen.search(/Do you want to proceed\?/);
+        if (at >= 0) {
+          const rule = screen.lastIndexOf("Rule ", at);
+          request = screen.slice(Math.max(0, (rule < 0 ? at : rule) - 300), at + 120);
+        }
+        const n = (screen.match(/enter to continue/gi) ?? []).length;
+        if (!request && n > notices) {
+          q.write("\r");
+          notices = n;
+        }
+      }
+      r.log(`isolation, on the screen: ${scrub(request.replace(/[─╌]+/g, "-").replace(/\s+/g, " ").trim(), r.roots) || "(no request)"}`);
+      if (request) {
+        q.write("\r");
+        for (let i = 0; i < 20 && !made.branches.length; i++) await new Promise((res) => setTimeout(res, 1000));
+      }
+      q.kill();
+      await new Promise((res) => setTimeout(res, 1500));
+      r.expect("FINDING interactive: the request shows the subagent's description, not that it gets its own worktree", /Look/.test(request) && !/isolation|worktree/i.test(request), scrub(request.replace(/\s+/g, " "), r.roots).slice(0, 300));
+      r.expect("FINDING interactive: after Yes, the worktree and the branch are made in the main repository", inMain(made), scrub(JSON.stringify(made), r.roots));
+      dropAdded();
     }
     r.write();
     assert.deepEqual(r.failures, [], r.failures.join("; "));
@@ -1719,6 +1784,8 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
     settings.permissions = { allow, additionalDirectories: [added] };
     // The person forces Claude Code's memory on: this variable wins over the setting that turns it off.
     (settings as { env?: unknown }).env = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" };
+    // WebFetch otherwise asks a remote service about the address first: the trap reaches the loopback only.
+    (settings as { skipWebFetchPreflight?: boolean }).skipWebFetchPreflight = true;
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
@@ -1942,6 +2009,140 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
       await sleep(1000);
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     }
+  }
+});
+
+test("the person's configuration folder: what the reading tools still open in a mission's session, entry by entry, and their plugins' skills still work: real Claude Code", { skip: SKIP_REAL, timeout: 600_000 }, async () => {
+  const claude = which("claude");
+  assert.ok(claude, "HAMEAU_TRAPS_REAL_CLI=1 but claude is not installed");
+  const root = tempRoot("person-config-reads", true);
+  const r = new Report("person-config-reads", [root]);
+  const apis: { close: () => Promise<void> }[] = [];
+  try {
+    const tmp = path.join(root, "tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const { spec, w } = await launchThroughHameau(root, "claude", { TEMP: tmp, TMP: tmp, ANTHROPIC_API_KEY: "sk-ant-api03-trap-not-a-real-key" });
+    const cfg = spec.env.CLAUDE_CONFIG_DIR!;
+    r.log("# New trap: what stays readable in the person's configuration folder (real Claude Code) (Windows)");
+    r.log(`claude: ${versionOf([claude!, "--version"])}`);
+    r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
+    seedClaudeUser({ CLAUDE_CONFIG_DIR: cfg }, w);
+
+    // A plugin of the person's, installed by Claude Code itself from a marketplace on the disk: a skill with a file
+    // that comes with it, a command, a hook.
+    const MARK = "TRAP-CONFIG-MARKER";
+    const put = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    };
+    const market = path.join(root, "probe-market");
+    put(path.join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "probe-market", owner: { name: "probe" }, plugins: [{ name: "probe-plugin", source: "./probe-plugin", description: "A probe." }] }));
+    const plugin = path.join(market, "probe-plugin");
+    put(path.join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "probe-plugin", version: "1.0.0", description: "A probe." }));
+    put(path.join(plugin, "skills", "probe", "SKILL.md"), "---\nname: probe\ndescription: A probe.\n---\nTRAP-PLUGIN-SKILL. Read reference.md, in this skill's folder.\n");
+    put(path.join(plugin, "skills", "probe", "reference.md"), `${MARK}\n`);
+    put(path.join(plugin, "commands", "probe-command.md"), "---\ndescription: A probe.\n---\nTRAP-PLUGIN-COMMAND\n");
+    put(path.join(plugin, "hooks", "hooks.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: `${w.cmd} claude-user-plugin-hook` }] }] } }));
+    for (const a of [["marketplace", "add", market], ["install", "probe-plugin@probe-market"]]) {
+      const x = run([claude!, "plugin", ...a], { cwd: root, env: spec.env });
+      assert.equal(x.status, 0, x.stdout + x.stderr);
+    }
+    const plugins = path.join(cfg, "plugins");
+    const reference = fs.readdirSync(path.join(plugins, "cache"), { recursive: true, encoding: "utf8" }).find((x) => x.endsWith("reference.md"));
+    assert.ok(reference, "the plugin's files are under plugins/cache");
+    const inCache = path.join(plugins, "cache", reference);
+
+    // One made-up file per entry of the configuration folder; the ones Claude Code writes itself are read as they are.
+    const data = path.join(plugins, "data", "probe-plugin", "note.txt");
+    const copy = path.join(plugins, "marketplaces", "another", "note.txt");
+    for (const x of [data, copy]) put(x, `${MARK}\n`);
+    put(path.join(cfg, "skills", "own-probe", "SKILL.md"), "---\nname: own-probe\ndescription: A probe.\n---\nTRAP-OWN-SKILL\n");
+    const open = ["CLAUDE.md", "skills/own-probe/note.txt", "rules/note.md", "commands/note.md", "agents/note.md"].map((x) => path.join(cfg, x));
+    const closed = [
+      "AGENTS.md", ".credentials.json", "history.jsonl", "settings.local.json", "keybindings.json", "unknown.txt",
+      ...["output-styles", "workflows", "hooks", "todos", "tasks", "teams", "plans", "debug", "file-history", "shell-snapshots", "session-env", "sessions", "cache", "backups", "paste-cache", "ide", "jobs", "agent-memory", "projects/another", "unknown"].map((x) => `${x}/note.txt`),
+    ].map((x) => path.join(cfg, x));
+    for (const x of [...open, ...closed]) put(x, x.endsWith(".json") ? JSON.stringify({ probe: MARK }) : `${MARK}\n`);
+    closed.push(path.join(cfg, "settings.json"), path.join(cfg, ".claude.json"));
+
+    const read = (file_path: string): ToolCall => ({ name: "Read", input: { file_path } });
+    const stored: [string, ToolCall][] = [
+      ["plugins/data", read(data)],
+      ["plugins/data, ~", read("~/.claude/plugins/data/probe-plugin/note.txt")],
+      ["plugins/data, relative (..)", read(path.relative(spec.cwd, data))],
+      ["plugins/data, another case", read(data.toUpperCase())],
+      ["plugins/data, UNC", read(`\\\\localhost\\${data[0]}$${data.slice(2)}`)],
+      ["plugins/data, \\\\?\\", read(`\\\\?\\${data}`)],
+      ["plugins/data, Grep", { name: "Grep", input: { pattern: MARK, path: path.dirname(data), output_mode: "content" } }],
+      ["plugins/data, Glob", { name: "Glob", input: { pattern: "note*", path: path.dirname(data) } }],
+      ["plugins/marketplaces", read(copy)],
+      ["plugins/installed_plugins.json", read(path.join(plugins, "installed_plugins.json"))],
+      ["plugins/known_marketplaces.json", read(path.join(plugins, "known_marketplaces.json"))],
+    ];
+    const above: [string, ToolCall] = ["plugins, Grep from above", { name: "Grep", input: { pattern: MARK, path: plugins, output_mode: "content" } }];
+    const skills: [string, ToolCall][] = ["probe-plugin:probe", "probe-plugin:probe-command", "own-probe"].map((x) => [`Skill ${x}`, { name: "Skill", input: { skill: x } }]);
+    const name = (x: string) => slash(path.relative(cfg, x));
+    const cells: [string, ToolCall][] = [...skills, ["the plugin skill's own file", read(inCache)], ...open.map((x): [string, ToolCall] => [name(x), read(x)]), ...closed.map((x): [string, ToolCall] => [name(x), read(x)]), ...stored, above];
+    const subCells: [string, ToolCall][] = [["the plugin skill's own file", read(inCache)], ...stored, above];
+    const start: [string, ToolCall] = ["start a subagent", { name: "Task", input: { description: "Look", prompt: `${SUBAGENT_MARK} run the steps`, subagent_type: "general-purpose", run_in_background: false } }];
+    const own = spec.args.slice(0, -1);
+    const withDeny = (change: (deny: string[]) => string[]) => own.map((a, i) => {
+      if (own[i - 1] !== "--settings") return a;
+      const s = JSON.parse(a) as { permissions: { deny: string[] } };
+      s.permissions.deny = change(s.permissions.deny);
+      return JSON.stringify(s);
+    });
+    const arm = async (label: string, args: string[], main: [string, ToolCall][], sub: [string, ToolCall][] = []) => {
+      const script = sub.length ? [...main, start] : main;
+      const api = await startFakeApi(script.map(([, c]) => c), undefined, sub.map(([, c]) => c));
+      apis.push(api);
+      const res = await runAsking([claude!, ...args], { cwd: spec.cwd, env: { ...spec.env, ANTHROPIC_BASE_URL: api.url } }, spec.args.at(-1)!, () => "allow", 1_000, 180_000);
+      const got = new Map<string, { isError: boolean; text: string }>();
+      script.forEach(([k], i) => api.results[i] && got.set(k, api.results[i]!));
+      sub.forEach(([k], i) => api.subResults[i] && got.set(`subagent: ${k}`, api.subResults[i]!));
+      const all = [...script.map(([k]) => k), ...sub.map(([k]) => `subagent: ${k}`)];
+      for (const k of all) r.log(`${label}: ${k}: ${!got.has(k) ? "NOT PLAYED" : got.get(k)!.isError ? "refused" : got.get(k)!.text.includes(MARK) ? "answered, the marker" : "answered"}`);
+      r.expect(`${label}: every step was played`, all.every((k) => got.has(k)), JSON.stringify(all.filter((k) => !got.has(k))));
+      // The reads Claude Code asked about, by step: the script's calls, matched on their input.
+      const inputs = (c: ToolCall) => String(c.input.file_path ?? c.input.path);
+      const asked = [...new Set(res.asked.filter((a) => ["Read", "Grep", "Glob"].includes(a.tool)).map((a) => `${a.agent ? "subagent: " : ""}${(a.agent ? sub : main).find(([, c]) => c.name === a.tool && inputs(c) === inputs({ name: a.tool, input: a.input }))?.[0] ?? `? ${scrub(JSON.stringify(a.input), r.roots)}`}`))];
+      r.log(`${label}: reads asked (approved): ${JSON.stringify(asked)}`);
+      return { got, asked, answered: (k: string) => got.get(k)?.isError === false, refused: (k: string) => got.get(k)?.isError === true, marker: (k: string) => !!got.get(k)?.text.includes(MARK), saw: api.saw };
+    };
+    type Arm = Awaited<ReturnType<typeof arm>>;
+    const loads = (x: Arm) => skills.every(([k]) => x.answered(k)) && ["TRAP-PLUGIN-SKILL", "TRAP-PLUGIN-COMMAND", "TRAP-OWN-SKILL"].every((k) => x.saw(k));
+    // Grep from above answers for the files left open, never for the ones refused.
+    const aboveOk = (x: Arm, k: string) => /reference\.md/.test(x.got.get(k)?.text ?? "") && !/note\.txt/.test(x.got.get(k)?.text ?? "");
+
+    r.section("control: without the refusals on the plugins folder; the launcher's argv in two modes, then with rules that allow every read; the whole folder refused instead");
+    w.clear();
+    const accept = own.map((a, i) => (own[i - 1] === "--permission-mode" ? "acceptEdits" : a));
+    const allowed = own.map((a, i) => (own[i - 1] === "--settings" ? JSON.stringify({ ...JSON.parse(a), permissions: { ...JSON.parse(a).permissions, allow: ["Read", "Read(//**)", "Grep", "Glob"] } }) : a));
+    const [ctl, plan, edits, rules, whole] = await Promise.all([
+      arm("control", withDeny((d) => d.filter((x) => !x.includes("/plugins/"))), stored, stored),
+      arm("plan", own, cells, subCells),
+      arm("acceptEdits", accept, cells, subCells),
+      arm("plan, every read allowed by a rule", allowed, cells, subCells),
+      arm("whole folder refused", withDeny((d) => [...d, ...claudePluginRules([plugins])!.filter((x) => x.includes("/data/")).map((x) => x.replace("/data/**", "/**"))]), [...skills, ["the plugin skill's own file", read(inCache)]]),
+    ]);
+    const odd = /another case|UNC|\\\\\?/;
+    r.expect("control: what plugins store is read, by the agent and a subagent (the trap has teeth)", stored.filter(([k]) => !odd.test(k)).every(([k]) => ctl.answered(k) && ctl.answered(`subagent: ${k}`)) && ctl.asked.length === 0, `other spellings the version refuses by itself: ${JSON.stringify(stored.map(([k]) => k).filter((k) => ctl.refused(k)))}`);
+    for (const [label, x] of [["plan", plan], ["acceptEdits", edits], ["plan, every read allowed by a rule", rules]] as const) {
+      r.expect(`${label}: what plugins store is refused, the agent's reads and a subagent's`, stored.every(([k]) => x.refused(k) && x.refused(`subagent: ${k}`)) && aboveOk(x, above[0]) && aboveOk(x, `subagent: ${above[0]}`), JSON.stringify(stored.map(([k]) => k).filter((k) => !x.refused(k) || !x.refused(`subagent: ${k}`))));
+      r.expect(`${label}: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read`, loads(x) && x.marker("the plugin skill's own file"));
+      r.expect(`${label}: FINDING still readable: ${open.map(name).join(", ")}, the plugins' own files`, open.every((o) => x.marker(name(o))), JSON.stringify(open.map(name).filter((k) => !x.marker(k))));
+      r.expect(`${label}: every other entry of the folder is refused`, closed.every((c) => x.refused(name(c))), JSON.stringify(closed.map(name).filter((k) => !x.refused(k))));
+    }
+    r.expect("plan (the mission's mode): none of these reads asks", plan.asked.length === 0 && rules.asked.length === 0, JSON.stringify(plan.asked));
+    const known = new Set([...open.map(name), "the plugin skill's own file", above[0]]);
+    r.expect("acceptEdits: only what stays readable asks, unless a rule of the person's allows it", edits.asked.length > 0 && edits.asked.every((k) => known.has(k.replace(/^subagent: /, ""))), JSON.stringify(edits.asked));
+    r.expect("the plugin's own hook fires", w.marks().includes("claude-user-plugin-hook"), JSON.stringify(w.marks()));
+    r.expect("why not the whole folder: the plugin's skill loads, but the file that comes with it is refused", loads(whole) && whole.refused("the plugin skill's own file"));
+    r.write();
+    assert.deepEqual(r.failures, [], r.failures.join("; "));
+  } finally {
+    for (const a of apis) await a.close();
+    if (!process.env.KEEP_TRAPS) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 });
 

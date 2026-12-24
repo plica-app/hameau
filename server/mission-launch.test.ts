@@ -11,7 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, nodeLaunchDeps, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
-import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, CLAUDE_MIN_VERSION, claudeMemoryRules, claudeVersionOk, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
+import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, CLAUDE_MIN_VERSION, claudeMemoryRules, claudePluginRules, claudeVersionOk, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
 import type { ConsoleSpec } from "./windows-launch.ts";
@@ -137,20 +137,20 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v5, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v6, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, what plugins store closed, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
-  const projects = path.join(m.home, ".claude", "projects").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
+  const config = path.join(m.home, ".claude").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
   const rules =
     '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow"],' +
     '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","McpTaskCheck","mcp__*",' +
-    `"Read(/${projects}/*/memory/**)"],` +
+    `"Read(/${config}/projects/*/memory/**)","Read(/${config}/plugins/data/**)","Read(/${config}/plugins/marketplaces/**)","Read(/${config}/plugins/*.json)"],` +
     '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}';
   const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v5"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v6"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -277,11 +277,14 @@ test("a repository the person hasn't trusted in Claude Code: blocked, its record
   assert.equal(m.opened.length, 0);
 });
 
-test("the refusals on Claude Code's memory: each spelling of its folder, and none that a rule would read as a pattern", async () => {
+test("the refusals on Claude Code's memory and on what plugins store: each spelling of its folder, and none that a rule would read as a pattern", async () => {
   assert.deepEqual(claudeMemoryRules(["C:\\Users\\Zoé (x) {y}\\.claude\\projects", "D:/real/projects/", "D:\\real\\projects"]), ["Read(//c/Users/Zoé (x) {y}/.claude/projects/*/memory/**)", "Read(//d/real/projects/*/memory/**)"]);
   assert.deepEqual(claudeMemoryRules(["/home/z/.claude/projects"]), ["Read(//home/z/.claude/projects/*/memory/**)"]);
   for (const bad of ["C:\\a [b]\\projects", "C:\\a*\\projects", "\\\\server\\share\\projects", "\\\\?\\C:\\x\\projects", "relative\\projects", "C:\\a\nb"]) assert.equal(claudeMemoryRules(["C:\\ok\\projects", bad]), null, bad);
   assert.equal(claudeMemoryRules([]), null);
+  assert.deepEqual(claudePluginRules(["C:\\Users\\z\\.claude\\plugins", "c:/Users/z/.claude/plugins/"]), ["data/**", "marketplaces/**", "*.json"].map((x) => `Read(//c/Users/z/.claude/plugins/${x})`));
+  assert.equal(claudePluginRules(["C:\\a [b]\\plugins"]), null);
+  assert.equal(claudePluginRules([]), null);
 
   const m = fakeMachine();
   const real = path.join(m.root, "real-config");
@@ -291,6 +294,7 @@ test("the refusals on Claude Code's memory: each spelling of its folder, and non
   assert.ok(r.ok);
   const settings = r.plan.argv[r.plan.argv.indexOf("--settings") + 1]!;
   assert.ok(settings.includes("/home/.claude/projects/*/memory/**)") && settings.includes("/real-config/projects/*/memory/**)"), settings);
+  assert.ok(settings.includes("/home/.claude/plugins/data/**)") && settings.includes("/real-config/plugins/data/**)"), settings);
 
   const n = fakeMachine();
   const odd = path.join(n.root, "a [b]");

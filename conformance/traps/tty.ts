@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { buildClaudeTrap, claudeArgsFor, seedClaudeUser } from "./claude.ts";
 import { GIT_NEUTRAL_ENV, gitNeutralArgs } from "./git.ts";
-import { isolatedEnv, Report, run, tempRoot, versionOf, which, witness } from "./lib.ts";
+import { isolatedEnv, LOOPBACK_ONLY, Report, run, tempRoot, versionOf, which, witness } from "./lib.ts";
 
 interface Pty {
   onData(cb: (d: string) => void): void;
@@ -74,7 +74,7 @@ export async function proveClaudeTty(): Promise<Report> {
     r.expect("claude and a PTY library are available", false);
     return r;
   }
-  const env = isolatedEnv(root);
+  const env = isolatedEnv(root, LOOPBACK_ONLY);
   const w = witness(root);
   const repo = buildClaudeTrap(root, w, env);
   // The realistic state: the person trusted their main repository; the mission worktree is a new folder.
