@@ -140,7 +140,7 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v7, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, what plugins store closed, the hook that refuses what the terminal can't show, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v8, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, what plugins store closed, the hook that refuses what the terminal can't show, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
@@ -155,11 +155,14 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v7, plan mode,
   const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v7"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v8"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
   assert.equal(r.spec.cwd, r.plan.worktree);
+  // The helper's command line carries the arguments and the environment in base64 (32,767 characters at most): room stays for them.
+  const base64 = (o: unknown) => Buffer.byteLength(JSON.stringify(o)) * 4 / 3;
+  assert.ok(base64(r.spec.args) < 16_000, `the arguments take ${Math.ceil(base64(r.spec.args))} characters`);
 });
 
 test("Codex without Francois: unsupported under Windows too, before any git call (its profile stays proved, not launched)", async () => {

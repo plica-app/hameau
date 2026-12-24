@@ -389,9 +389,9 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v7 --------------------------------------------------------------------------------------
+// --- claude-code-v8 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v7";
+export const CLAUDE_PROFILE = "claude-code-v8";
 
 /**
  * The Claude Code the profile was proved with; an older one is refused: some ignore the settings that keep reads in
