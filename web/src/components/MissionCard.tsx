@@ -152,7 +152,7 @@ export function MissionCard({ card, onToast }: { card: Card; onToast: (msg: stri
             <ul className="setup-note mission-notes">
               <li>{t("missionCard.disabled")}</li>
               <li>{t("missionCard.commandsAsk")}</li>
-              <li>{t("missionCard.kept")}</li>
+              <li>{t("missionCard.kept", { where: plan.account })}</li>
               <li>
                 {plan.userAllowRules === null
                   ? t("missionCard.allowRulesUnknown", { where: plan.account })

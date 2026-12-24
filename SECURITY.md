@@ -49,11 +49,15 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   over your own allow rules, over a hook that allows, and over the permission classifier; a subagent's commands,
   edits and fetches ask too, and none of these runs without your answer (the tools of the version proved). Claude Code's
   reading tools (Read, Grep, Glob) stay in the mission's worktree and the session's own files, and the memory Claude Code
-  keeps for the repository is off. Switching to another worktree, reaching your other sessions, scheduling, notifying,
+  keeps for the repository is off. In your Claude Code configuration folder (`~/.claude`), they can still read, without
+  asking you, what Claude Code loads from it: your `CLAUDE.md` and the `skills/`, `rules/`, `commands/`, `agents/` and
+  `plugins/` folders; in `plugins/`, what plugins store (`data/`), the copies of the marketplaces and the lists at its root
+  are refused. Keep no secret in the rest: what the agent reads goes to the model's provider. Moving the session to another worktree, reaching your other sessions, scheduling, notifying,
   publishing and MCP tools are refused. Nothing starts with a Claude Code older than the version proved, nor in a repository
   you haven't already trusted in Claude Code yourself: a mission never makes that lasting choice for you. Resumed by hand without the launcher's options
   (`claude --resume`), the session is an ordinary one, outside this frame, and the repository's settings and hooks load in it: the card says so. The request shown
-  in the terminal leaves out the instructions given to a subagent and a skill's arguments.
+  in the terminal leaves out the instructions given to a subagent and a skill's arguments. A subagent you approve may get a worktree and a
+  branch of its own, made in your main repository: the request doesn't show it either; its commands and edits still ask you.
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped

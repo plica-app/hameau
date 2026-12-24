@@ -92,6 +92,10 @@ command that triggers it, without then with the session's git environment (termi
 given); evidence: `evidence/windows/session-git-config.txt`. "what no environment can switch off": always, the
 repositories refused `unsupported`, with real git.
 
+**FR.** Les pièges à vraie CLI Claude Code ne dépendent d'aucun service distant : l'API du modèle est un faux serveur
+local et le proxy un port fermé (`LOOPBACK_ONLY`, `lib.ts`). **EN.** The traps with the real Claude Code depend on no remote
+service: the model's API is a local stand-in and the proxy a closed port (`LOOPBACK_ONLY`, `lib.ts`).
+
     $env:HAMEAU_TRAPS_REAL_CLI = "1"; $env:TRAPS_PTY_DIR = "<dir with @lydell/node-pty>"; node --test conformance/adverse-traps.test.ts conformance/adverse-local-api.test.ts
 
 **FR.** « every command of the session asks the person » (avec `HAMEAU_TRAPS_REAL_CLI=1`) : la vraie CLI avec l'argv
@@ -110,7 +114,9 @@ force ; un bras sans chaque règle ; `evidence/windows/session-reach.txt`. « a 
 propose rien à démarrer avant la décision de la personne et n'écrit jamais cet enregistrement ;
 `evidence/windows/repository-trust.txt`. « a
 mission's session resumed by hand » : ce que devient la session sans les options du lanceur ;
-`evidence/windows/manual-resume.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
+`evidence/windows/manual-resume.txt`. « the person's configuration folder » (même réglage) : ce que les outils de lecture
+ouvrent encore dans le dossier de configuration de la personne, entrée par entrée, avec un plugin installé par la CLI ;
+`evidence/windows/person-config-reads.txt`. « paths the file system joins, gitfiles, git archive » (git seul) : noms
 courts 8.3 (sur un volume qui les génère : `HAMEAU_TRAPS_83_DIR`, sinon le dossier temporaire de `LOCALAPPDATA` ;
 sauté avec un message sinon), casse non ASCII, fichiers `gitdir:`, `git archive`, `core.unsetEnvVars`, transport
 file ; preuve : `evidence/windows/git-dir-joined.txt`.
@@ -129,7 +135,9 @@ Code's memory of the main repository, forced on by the person; one arm without e
 `evidence/windows/session-reach.txt`. "a repository the person has not trusted" (the same setup): what a "yes" given from
 a mission records (control, in a terminal), then the launcher, which offers nothing to start before the person has
 decided and never writes that record; `evidence/windows/repository-trust.txt`. "a mission's session resumed by hand": what the session becomes
-without the launcher's options; `evidence/windows/manual-resume.txt`.
+without the launcher's options; `evidence/windows/manual-resume.txt`. "the person's configuration folder" (the same setup):
+what the reading tools still open in the person's configuration folder, entry by entry, with a plugin installed by the CLI;
+`evidence/windows/person-config-reads.txt`.
 "paths the file system joins, gitfiles, git archive" (git alone): short 8.3 names (on a volume that makes them:
 `HAMEAU_TRAPS_83_DIR`, else `LOCALAPPDATA`'s temporary folder; skipped with a message otherwise), non-ASCII case,
 `gitdir:` files, `git archive`, `core.unsetEnvVars`, the file transport; evidence: `evidence/windows/git-dir-joined.txt`.

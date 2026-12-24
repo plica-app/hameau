@@ -38,6 +38,13 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
+- Missions: what your Claude Code plugins store, the copies of their marketplaces and the lists of the `plugins` folder are
+  refused to the reading tools (`claude-code-v6`); your plugins' skills still work, with the files that come with them. The card and `SECURITY.md`
+  now name what stays readable without a question in your configuration folder (`CLAUDE.md`, `skills`, `rules`,
+  `commands`, `agents`, the rest of `plugins`), and say that a subagent you approve may get a worktree and a branch of its
+  own in your main repository, which the request in the terminal doesn't show. A `claude.exe` that Windows can't run gives
+  the card that asks for an update, instead of a silent refusal. The traps with the real CLI no longer depend on any remote service;
+  evidence committed again on this profile.
 - Missions: the memory Claude Code keeps for a repository no longer reaches a session started without Francois, and its
   files are refused to the reading tools (`claude-code-v5`). ScheduleWakeup is refused, no longer asked. Claude Code older
   than 2.1.357 starts no mission. Nor does a repository you haven't trusted yet in Claude Code: answering its question from

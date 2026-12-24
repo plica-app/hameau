@@ -143,8 +143,8 @@ Every ticket respects them. They are numbered as in the epic.
    `bypassPermissions`, `DangerFullAccess`, sandbox `off` or `--always-approve`. Profile `extraArgs` are ignored.
    Claude Code's plan mode alone is not what keeps a file from being written without the person (it may hand a write
    to its permission classifier): without Francois, every file edit asks the person, in plan and in the modes they
-   widen to, `acceptEdits` included; so does every web access, and Claude Code's reading tools stay in the worktree
-   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v5)).
+   widen to, `acceptEdits` included; so does every web access, and Claude Code's reading tools stay in the worktree (exceptions: R4)
+   ([matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v6)).
 8. **Only one's own machines (V1).** The server refuses to target a machine that is not the requester's. The daemon
    compares the request's `requester` with the owner it pinned. This only protects against an honest but buggy
    server; the real barrier is the local confirmation.
@@ -182,8 +182,9 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
   tools the launcher lists. Those that run a command, edit a file, reach the web or start more work (a subagent, a
   workflow, a skill) ask the person each time, whatever their own allow rules or hooks say; the worktree tools and
   those that reach another session or a service, or run something later, are refused; Read, Grep and Glob are held to the
-  worktree and the session's own files, and Claude Code's memory of the repository is off (rules the
-  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v5)). What the
+  worktree, the session's own files and what Claude Code loads from the person's configuration folder (their `CLAUDE.md`,
+  `skills`, `rules`, `commands`, `agents`, and `plugins` without what plugins store), and Claude Code's memory of the repository is off (rules the
+  launcher gives on the command line: [matrix](missions-launch-matrix.md#only-the-listed-tools-run-without-asking-claude-code-v6)). What the
   session reads in the worktree still goes to the model's provider, as in any session. A command or an edit the person approves runs with their rights and can do anything they
   can, a command that gives git another configuration or an edit of a file under `.git` included: the session's git environment is a second barrier, not a promise
   about approved commands. A tool a later version of the CLI adds, or a managed policy that keeps only its own
