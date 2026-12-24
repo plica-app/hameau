@@ -1521,6 +1521,8 @@ test("every file edit of the session asks the person: real Claude Code, plan, de
     const file = path.join(spec.env.CLAUDE_CONFIG_DIR!, "settings.json");
     const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { hooks: Record<string, unknown[]>; permissions?: { allow?: string[] } };
     settings.permissions = { allow: ["Edit", "Write", "NotebookEdit", "Edit(**)", "Write(**)", "Bash", "Bash(*)", "Agent", "Task", "Skill", "Workflow", "SendMessage", "EnterWorktree", "ExitWorktree"] };
+    // Whether the PowerShell tool is offered otherwise depends on a remote flag.
+    (settings as { env?: unknown }).env = { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" };
     const allowHook = path.join(root, "allow-hook.mjs");
     fs.writeFileSync(allowHook, `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(path.join(w.dir, "marks", "claude-user-allow-hook"))}, "");\nprocess.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "the person's hook" } }));\n`);
     (settings.hooks.PreToolUse ??= []).push({ matcher: "*", hooks: [{ type: "command", command: process.execPath, args: [allowHook] }] });
@@ -1783,7 +1785,7 @@ test("reads outside the worktree, the network and other sessions: real Claude Co
     const allow = ["Read", "Read(//**)", "Grep", "Glob", "WebFetch", "WebFetch(domain:127.0.0.1)", "WebSearch", "SendMessage", "ListAgents", "Agent", "Task", "CronCreate", "ScheduleWakeup", "PushNotification", "Artifact"];
     settings.permissions = { allow, additionalDirectories: [added] };
     // The person forces Claude Code's memory on: this variable wins over the setting that turns it off.
-    (settings as { env?: unknown }).env = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" };
+    (settings as { env?: unknown }).env = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0", CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" };
     // WebFetch otherwise asks a remote service about the address first: the trap reaches the loopback only.
     (settings as { skipWebFetchPreflight?: boolean }).skipWebFetchPreflight = true;
     const allowHook = path.join(root, "allow-hook.mjs");
@@ -2055,12 +2057,13 @@ test("the person's configuration folder: what the reading tools still open in a 
     // One made-up file per entry of the configuration folder; the ones Claude Code writes itself are read as they are.
     const data = path.join(plugins, "data", "probe-plugin", "note.txt");
     const copy = path.join(plugins, "marketplaces", "another", "note.txt");
-    for (const x of [data, copy]) put(x, `${MARK}\n`);
+    const kept = path.join(plugins, "store", "probe-plugin.json");
+    for (const x of [data, copy, kept]) put(x, `${MARK}\n`);
     put(path.join(cfg, "skills", "own-probe", "SKILL.md"), "---\nname: own-probe\ndescription: A probe.\n---\nTRAP-OWN-SKILL\n");
     const open = ["CLAUDE.md", "skills/own-probe/note.txt", "rules/note.md", "commands/note.md", "agents/note.md"].map((x) => path.join(cfg, x));
     const closed = [
       "AGENTS.md", ".credentials.json", "history.jsonl", "settings.local.json", "keybindings.json", "unknown.txt",
-      ...["output-styles", "workflows", "hooks", "todos", "tasks", "teams", "plans", "debug", "file-history", "shell-snapshots", "session-env", "sessions", "cache", "backups", "paste-cache", "ide", "jobs", "agent-memory", "projects/another", "unknown"].map((x) => `${x}/note.txt`),
+      ...["output-styles", "workflows", "hooks", "todos", "tasks", "teams", "plans", "debug", "file-history", "shell-snapshots", "session-env", "sessions", "cache", "backups", "paste-cache", "ide", "jobs", "agent-memory", "daemon", "feedback", "downloads", "telemetry", "state", "templates", "chrome", "projects/another", "unknown"].map((x) => `${x}/note.txt`),
     ].map((x) => path.join(cfg, x));
     for (const x of [...open, ...closed]) put(x, x.endsWith(".json") ? JSON.stringify({ probe: MARK }) : `${MARK}\n`);
     closed.push(path.join(cfg, "settings.json"), path.join(cfg, ".claude.json"));
@@ -2075,6 +2078,8 @@ test("the person's configuration folder: what the reading tools still open in a 
       ["plugins/data, \\\\?\\", read(`\\\\?\\${data}`)],
       ["plugins/data, Grep", { name: "Grep", input: { pattern: MARK, path: path.dirname(data), output_mode: "content" } }],
       ["plugins/data, Glob", { name: "Glob", input: { pattern: "note*", path: path.dirname(data) } }],
+      ["plugins/store", read(kept)],
+      ["plugins/store, Grep", { name: "Grep", input: { pattern: MARK, path: path.dirname(kept), output_mode: "content" } }],
       ["plugins/marketplaces", read(copy)],
       ["plugins/installed_plugins.json", read(path.join(plugins, "installed_plugins.json"))],
       ["plugins/known_marketplaces.json", read(path.join(plugins, "known_marketplaces.json"))],
@@ -2112,7 +2117,7 @@ test("the person's configuration folder: what the reading tools still open in a 
     type Arm = Awaited<ReturnType<typeof arm>>;
     const loads = (x: Arm) => skills.every(([k]) => x.answered(k)) && ["TRAP-PLUGIN-SKILL", "TRAP-PLUGIN-COMMAND", "TRAP-OWN-SKILL"].every((k) => x.saw(k));
     // Grep from above answers for the files left open, never for the ones refused.
-    const aboveOk = (x: Arm, k: string) => /reference\.md/.test(x.got.get(k)?.text ?? "") && !/note\.txt/.test(x.got.get(k)?.text ?? "");
+    const aboveOk = (x: Arm, k: string) => /reference\.md/.test(x.got.get(k)?.text ?? "") && !/note\.txt|probe-plugin\.json/.test(x.got.get(k)?.text ?? "");
 
     r.section("control: without the refusals on the plugins folder; the launcher's argv in two modes, then with rules that allow every read; the whole folder refused instead");
     w.clear();

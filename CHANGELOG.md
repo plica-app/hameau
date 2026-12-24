@@ -38,7 +38,8 @@ see [docs/spec/README.md](docs/spec/README.md).
   configuration); a sha256 repository. `merge.default` is no longer set in the session, and the file transport
   follows git's default (`user`). The core program of Git for Windows is pinned in the plan beside its launcher.
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
-- Missions: what your Claude Code plugins store, the copies of their marketplaces and the lists of the `plugins` folder are
+- Missions: what your Claude Code plugins store (`plugins/data`, `plugins/store`), `plugins/marketplaces` and the `.json` files
+  at the root of `plugins` are
   refused to the reading tools (`claude-code-v6`); your plugins' skills still work, with the files that come with them. The card and `SECURITY.md`
   now name what stays readable without a question in your configuration folder (`CLAUDE.md`, `skills`, `rules`,
   `commands`, `agents`, the rest of `plugins`), and say that a subagent you approve may get a worktree and a branch of its

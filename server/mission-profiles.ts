@@ -478,12 +478,12 @@ export function claudeMemoryRules(projectsDirs: string[]): string[] | null {
 
 /**
  * The `deny` rules on Claude Code's `plugins` folder, for each of its spellings (as claudeMemoryRules): what plugins
- * store (`data`), the copies of the marketplaces, and the lists at its root. The plugins' own files stay readable: a
+ * store (`data`, `store`), the copies of the marketplaces, and the `.json` files at its root. The plugins' own files stay readable: a
  * plugin's skill loads without them, but the files that come with it are read by the agent, and refusing the whole
  * folder would refuse those too (proved).
  */
 export function claudePluginRules(pluginsDirs: string[]): string[] | null {
-  return readRules(pluginsDirs, ["data/**", "marketplaces/**", "*.json"]);
+  return readRules(pluginsDirs, ["data/**", "store/**", "marketplaces/**", "*.json"]);
 }
 
 /** `Read(<folder>/<pattern>)` for each folder and pattern, each once; null when a folder can't be written in a rule. */

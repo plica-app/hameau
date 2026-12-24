@@ -51,8 +51,8 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   reading tools (Read, Grep, Glob) stay in the mission's worktree and the session's own files, and the memory Claude Code
   keeps for the repository is off. In your Claude Code configuration folder (`~/.claude`), they can still read, without
   asking you, what Claude Code loads from it: your `CLAUDE.md` and the `skills/`, `rules/`, `commands/`, `agents/` and
-  `plugins/` folders; in `plugins/`, what plugins store (`data/`), the copies of the marketplaces and the lists at its root
-  are refused. Keep no secret in the rest: what the agent reads goes to the model's provider. Moving the session to another worktree, reaching your other sessions, scheduling, notifying,
+  `plugins/` folders; in `plugins/`, only what plugins store (`data/`, `store/`), `marketplaces/` and the `.json` files at its
+  root are refused. Keep no secret in the rest: what the agent reads goes to the model's provider. Moving the session to another worktree, reaching your other sessions, scheduling, notifying,
   publishing and MCP tools are refused. Nothing starts with a Claude Code older than the version proved, nor in a repository
   you haven't already trusted in Claude Code yourself: a mission never makes that lasting choice for you. Resumed by hand without the launcher's options
   (`claude --resume`), the session is an ordinary one, outside this frame, and the repository's settings and hooks load in it: the card says so. The request shown

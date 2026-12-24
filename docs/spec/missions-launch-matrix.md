@@ -31,8 +31,8 @@ Ce qui est prouvé, sur une machine Windows 11 :
   notifications, publication), la planification (réveils compris) et les outils MCP. Une lecture hors du worktree par ces
   outils est refusée, quelle que soit l'écriture du chemin, sauf les fichiers propres à la session (plan, conversation,
   résultats d'outils). Dans le dossier de configuration de la personne, restent lisibles son
-  `CLAUDE.md`, `skills`, `rules`, `commands`, `agents` et `plugins`, sauf ce que les plugins rangent (`data`), les copies de
-  marketplaces et les listes. La mémoire que Claude Code garde pour le dépôt est coupée, et ses fichiers refusés. Prouvé avec la vraie CLI et un faux serveur d'API qui répond
+  `CLAUDE.md`, `skills`, `rules`, `commands`, `agents` et `plugins`, sauf, dans `plugins`, ce que les plugins
+  rangent (`data`, `store`), `marketplaces` et les fichiers `.json` à sa racine. La mémoire que Claude Code garde pour le dépôt est coupée, et ses fichiers refusés. Prouvé avec la vraie CLI et un faux serveur d'API qui répond
   « autoriser » au classifieur de permissions, en mode plan, default, acceptEdits et auto, sous-agents compris : la
   demande prime sur les règles « autoriser » de la personne et sur un hook qui autorise ; sans réponse ou sur refus,
   rien ne s'exécute, rien n'est écrit, rien ne sort. Détail :
@@ -300,9 +300,9 @@ network traffic before it is refused.
 **What stays readable in the person's configuration folder.** The read block leaves open what Claude Code loads from
 there: `CLAUDE.md`, `skills/`, `rules/`, `commands/`, `agents/` and `plugins/`. In `plan` these reads don't ask; in
 `acceptEdits` they do, unless a rule of the person's allows them. Every other entry tried is refused (settings,
-`.claude.json`, credentials, history, other projects' conversations, an unknown file…). In `plugins/`, three `Read`
-refusals, given like the memory's below (each spelling of the folder), close what no skill needs: `data/**` (what
-plugins store), `marketplaces/**` (the copies of the marketplaces) and `*.json` (the lists at its root). The rest of
+`.claude.json`, credentials, history, other projects' conversations, an unknown file…). In `plugins/`, four `Read`
+refusals, given like the memory's below (each spelling of the folder), close what no skill needs: `data/**` and `store/**` (what
+plugins store), `marketplaces/**` (the copies of the marketplaces) and `*.json` (the lists and catalogues at its root). The rest of
 `plugins/` stays readable on purpose: with the whole folder refused, a plugin's skill still loads, but the files that come
 with it, which the agent reads as the skill asks, are refused (proved). So nothing secret belongs in those folders; the card and
 `SECURITY.md` say so. Evidence, entry by entry, with a plugin installed by Claude Code itself:

@@ -145,7 +145,7 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v6, plan mode,
   const rules =
     '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow"],' +
     '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","McpTaskCheck","mcp__*",' +
-    `"Read(/${config}/projects/*/memory/**)","Read(/${config}/plugins/data/**)","Read(/${config}/plugins/marketplaces/**)","Read(/${config}/plugins/*.json)"],` +
+    `"Read(/${config}/projects/*/memory/**)","Read(/${config}/plugins/data/**)","Read(/${config}/plugins/store/**)","Read(/${config}/plugins/marketplaces/**)","Read(/${config}/plugins/*.json)"],` +
     '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}';
   const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
@@ -282,7 +282,7 @@ test("the refusals on Claude Code's memory and on what plugins store: each spell
   assert.deepEqual(claudeMemoryRules(["/home/z/.claude/projects"]), ["Read(//home/z/.claude/projects/*/memory/**)"]);
   for (const bad of ["C:\\a [b]\\projects", "C:\\a*\\projects", "\\\\server\\share\\projects", "\\\\?\\C:\\x\\projects", "relative\\projects", "C:\\a\nb"]) assert.equal(claudeMemoryRules(["C:\\ok\\projects", bad]), null, bad);
   assert.equal(claudeMemoryRules([]), null);
-  assert.deepEqual(claudePluginRules(["C:\\Users\\z\\.claude\\plugins", "c:/Users/z/.claude/plugins/"]), ["data/**", "marketplaces/**", "*.json"].map((x) => `Read(//c/Users/z/.claude/plugins/${x})`));
+  assert.deepEqual(claudePluginRules(["C:\\Users\\z\\.claude\\plugins", "c:/Users/z/.claude/plugins/"]), ["data/**", "store/**", "marketplaces/**", "*.json"].map((x) => `Read(//c/Users/z/.claude/plugins/${x})`));
   assert.equal(claudePluginRules(["C:\\a [b]\\plugins"]), null);
   assert.equal(claudePluginRules([]), null);
 
