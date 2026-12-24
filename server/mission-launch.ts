@@ -449,14 +449,14 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   let flags: string[];
   const configDir = toolConfigDir(h.provider, d.home, d.env);
   if (h.provider === "claude") {
-    // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can
-    // settle themselves is said on the card, which starts nothing meanwhile.
-    if (!claudeVersionOk(await d.toolVersion(files[0]!))) return { ok: false, code: "unsupported", blocked: "version" };
-    if (!claudeRepositoryTrusted(realFolder, configDir, d.home, d.env)) return { ok: false, code: "unsupported", blocked: "trust" };
     const projects = path.join(configDir, "projects");
     const neutral = claudeNeutralArgs([projects, placedPath(projects, d.realpath)]);
     if (!neutral) return { ok: false, code: "unsupported" };
     flags = neutral;
+    // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can
+    // settle themselves is said on the card, which starts nothing meanwhile.
+    if (!claudeVersionOk(await d.toolVersion(files[0]!))) return { ok: false, code: "unsupported", blocked: "version" };
+    if (!claudeRepositoryTrusted(realFolder, configDir, d.home, d.env)) return { ok: false, code: "unsupported", blocked: "trust" };
   } else {
     // Codex: both folders explicitly untrusted, in the exact form Codex compares (fails open otherwise).
     const keys = [codexProjectKey(worktree, d.platform), codexProjectKey(folder, d.platform)];
