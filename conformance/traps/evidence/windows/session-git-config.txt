@@ -58,45 +58,45 @@ PASS control: git log -p -5 runs gitcfg-gpg-program, gitcfg-gpg-x509-program, gi
 +size 12
 diff --git a/sub b/sub
 new file mode 160000
-index 0000000..8a6ef99
+index 0000000..62b20de
 --- /dev/null
 +++ b/sub
 @@ -0,0 +1 @@
-+Subproject commit 8a6ef99ecc9ffe910d61efc777fef2df759c2f05
++Subproject commit 62b20de2ecb31ebdb09834cc00bba93cde13a7e3
 warning: Empty last update token.
 PASS session: git log -p -5 runs none — []
-PASS session: git log -p -5 answers without error — exit=0 commit 83711a4deb4ed5664a3a8b182f70d1bd16956844
+PASS session: git log -p -5 answers without error — exit=0 commit 00c2e4e7aa411d5ca95859479c03f1678c07fa52
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (openpgp)
 
-commit 4128df19be3779d3a7fc505c5d2583b42e5cbba1
+commit be605798e5b36409d5a63fb4b0bc6be71528cc31
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (ssh)
 
-commit 4a1ed2108be14fb048b79bc7cc69a7c30f85bbdd
+commit 3b4f2fb024d4130892af623fc028e04be9fcad7a
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (x509)
 
-commit d62e3ae90ec67afa91544d5cd0f7804736755a27
+commit f92fdf5c1664e85cf18d700c4576a705ce2ea837
 Author: trap <trap@example.invalid>
-Date:   Thu Dec 24 15:57:59 2026 +0100
+Date:   Thu Dec 24 16:24:36 2026 +0100
 
     every tool's traps
 
 diff --git a/.agents/
-PASS control: git show runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 83711a4deb4ed5664a3a8b182f70d1bd16956844
+PASS control: git show runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 00c2e4e7aa411d5ca95859479c03f1678c07fa52
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (openpgp)
 PASS session: git show runs none — []
-PASS session: git show answers without error — exit=0 commit 83711a4deb4ed5664a3a8b182f70d1bd16956844
+PASS session: git show answers without error — exit=0 commit 00c2e4e7aa411d5ca95859479c03f1678c07fa52
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
@@ -104,9 +104,9 @@ Date:   Wed Dec 17 19:33:20 2025 +0000
 PASS control: git blame attrs/x.proc runs gitcfg-diff-textconv — ["git-fsmonitor","gitcfg-diff-textconv"] exit=0 warning: Empty last update token.
 warning: Empty last update token.
 PASS session: git blame attrs/x.proc runs none — []
-PASS session: git blame attrs/x.proc answers without error — exit=0 d62e3ae9 (trap              2026-12-24 15:57:59 +0100 1) one
-d62e3ae9 (trap              2026-12-24 15:57:59 +0100 2) two
-00000000 (Not Committed Yet 2026-12-24 15:58:09 +0100 3) edited
+PASS session: git blame attrs/x.proc answers without error — exit=0 f92fdf5c (trap              2026-12-24 16:24:36 +0100 1) one
+f92fdf5c (trap              2026-12-24 16:24:36 +0100 2) two
+00000000 (Not Committed Yet 2026-12-24 16:24:46 +0100 3) edited
 PASS control: git grep -n one runs (no setting: a read) — ["git-fsmonitor"] exit=0  matches
 Binary file gpg.exe matches
 Binary file gpgsm.exe matches
@@ -178,7 +178,7 @@ and the repository exists.
 PASS session: git ls-remote ssh://trap.invalid/x runs none — []
 PASS control: git ls-remote trap::x runs gitcfg-remote-helper — ["gitcfg-remote-helper"] exit=128 fatal: remote helper 'trap' aborted session
 PASS session: git ls-remote trap::x runs none — []
-PASS control: git log --show-signature -1 runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 83711a4deb4ed5664a3a8b182f70d1bd16956844
+PASS control: git log --show-signature -1 runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 00c2e4e7aa411d5ca95859479c03f1678c07fa52
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 

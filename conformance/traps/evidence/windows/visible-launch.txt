@@ -20,7 +20,7 @@ PASS the parent finished every launch
   "parent": {
     "name": "control-node-detached",
     "control": true,
-    "ms": 32004
+    "ms": 22966
   },
   "session": {
     "args": "(exact)",
@@ -54,7 +54,7 @@ PASS control (Node detached): no terminal and no window found — the finder doe
     "name": "helper-1",
     "started": "pid",
     "ended": 7,
-    "ms": 2642
+    "ms": 2106
   },
   "session": {
     "args": "(exact)",
@@ -70,13 +70,13 @@ PASS control (Node detached): no terminal and no window found — the finder doe
     ],
     "windows": [
       {
-        "process": "stand in",
-        "class": "ConsoleWindowClass",
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
         "visible": true,
         "minimised": false,
         "cloaked": false,
-        "width": 993,
-        "height": 519
+        "width": 1129,
+        "height": 635
       }
     ]
   }
@@ -84,7 +84,7 @@ PASS control (Node detached): no terminal and no window found — the finder doe
 PASS helper-1: started, then reported its exit code (7)
 PASS helper-1: argv received exactly as sent
 PASS helper-1: a terminal (stdin and stdout are a TTY)
-PASS helper-1: a visible window shows the session (not minimised, not cloaked) — stand in/ConsoleWindowClass
+PASS helper-1: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
 PASS helper-1: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
 ### helper-2
 {
@@ -92,7 +92,7 @@ PASS helper-1: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-2",
     "started": "pid",
     "ended": 7,
-    "ms": 2577
+    "ms": 2093
   },
   "session": {
     "args": "(exact)",
@@ -130,7 +130,7 @@ PASS helper-2: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-3",
     "started": "pid",
     "ended": 7,
-    "ms": 2155
+    "ms": 2228
   },
   "session": {
     "args": "(exact)",
@@ -168,7 +168,7 @@ PASS helper-3: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-4",
     "started": "pid",
     "ended": 7,
-    "ms": 2106
+    "ms": 2077
   },
   "session": {
     "args": "(exact)",
@@ -206,7 +206,7 @@ PASS helper-4: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-5",
     "started": "pid",
     "ended": 7,
-    "ms": 2141
+    "ms": 2084
   },
   "session": {
     "args": "(exact)",
@@ -244,7 +244,7 @@ PASS helper-5: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-6",
     "started": "pid",
     "ended": 7,
-    "ms": 2110
+    "ms": 2103
   },
   "session": {
     "args": "(exact)",
@@ -282,7 +282,7 @@ PASS helper-6: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-7",
     "started": "pid",
     "ended": 7,
-    "ms": 2134
+    "ms": 2203
   },
   "session": {
     "args": "(exact)",
@@ -320,7 +320,7 @@ PASS helper-7: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-8",
     "started": "pid",
     "ended": 7,
-    "ms": 2371
+    "ms": 2077
   },
   "session": {
     "args": "(exact)",
@@ -358,7 +358,7 @@ PASS helper-8: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-9",
     "started": "pid",
     "ended": 7,
-    "ms": 2442
+    "ms": 2079
   },
   "session": {
     "args": "(exact)",
@@ -396,7 +396,7 @@ PASS helper-9: the environment is exactly the one given — ["SystemRoot","TEMP"
     "name": "helper-10",
     "started": "pid",
     "ended": 7,
-    "ms": 2244
+    "ms": 2077
   },
   "session": {
     "args": "(exact)",
@@ -434,7 +434,7 @@ PASS helper-10: the environment is exactly the one given — ["SystemRoot","TEMP
     "name": "helper-tricky",
     "started": "pid",
     "ended": 7,
-    "ms": 2206
+    "ms": 2079
   },
   "session": {
     "args": "(exact)",
@@ -472,7 +472,7 @@ PASS helper-tricky: the environment is exactly the one given — ["SystemRoot","
     "name": "argv-claude",
     "started": "pid",
     "ended": 7,
-    "ms": 2224
+    "ms": 2352
   },
   "session": {
     "args": "(exact)",
@@ -510,7 +510,7 @@ PASS argv-claude: the environment is exactly the one given — ["SystemRoot","TE
     "name": "argv-codex",
     "started": "pid",
     "ended": 7,
-    "ms": 2118
+    "ms": 2340
   },
   "session": {
     "args": "(exact)",

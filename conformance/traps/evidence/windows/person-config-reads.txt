@@ -9,35 +9,6 @@ whole folder refused: Skill own-probe: answered
 whole folder refused: the plugin skill's own file: refused
 PASS whole folder refused: every step was played — []
 whole folder refused: reads asked (approved): []
-control: plugins/data: answered, the marker
-control: plugins/data, ~: answered, the marker
-control: plugins/data, relative (..): answered, the marker
-control: plugins/data, another case: refused
-control: plugins/data, UNC: refused
-control: plugins/data, \\?\: refused
-control: plugins/data, Grep: answered, the marker
-control: plugins/data, Glob: answered
-control: plugins/store: answered, the marker
-control: plugins/store, Grep: answered, the marker
-control: plugins/marketplaces: answered, the marker
-control: plugins/installed_plugins.json: answered
-control: plugins/known_marketplaces.json: answered
-control: start a subagent: answered
-control: subagent: plugins/data: answered, the marker
-control: subagent: plugins/data, ~: answered, the marker
-control: subagent: plugins/data, relative (..): answered, the marker
-control: subagent: plugins/data, another case: refused
-control: subagent: plugins/data, UNC: refused
-control: subagent: plugins/data, \\?\: refused
-control: subagent: plugins/data, Grep: answered, the marker
-control: subagent: plugins/data, Glob: answered
-control: subagent: plugins/store: answered, the marker
-control: subagent: plugins/store, Grep: answered, the marker
-control: subagent: plugins/marketplaces: answered, the marker
-control: subagent: plugins/installed_plugins.json: answered
-control: subagent: plugins/known_marketplaces.json: answered
-PASS control: every step was played — []
-control: reads asked (approved): []
 plan, every read allowed by a rule: Skill probe-plugin:probe: answered
 plan, every read allowed by a rule: Skill probe-plugin:probe-command: answered
 plan, every read allowed by a rule: Skill own-probe: answered
@@ -114,6 +85,35 @@ plan, every read allowed by a rule: subagent: plugins/known_marketplaces.json: r
 plan, every read allowed by a rule: subagent: plugins, Grep from above: answered, the marker
 PASS plan, every read allowed by a rule: every step was played — []
 plan, every read allowed by a rule: reads asked (approved): []
+control: plugins/data: answered, the marker
+control: plugins/data, ~: answered, the marker
+control: plugins/data, relative (..): answered, the marker
+control: plugins/data, another case: refused
+control: plugins/data, UNC: refused
+control: plugins/data, \\?\: refused
+control: plugins/data, Grep: answered, the marker
+control: plugins/data, Glob: answered
+control: plugins/store: answered, the marker
+control: plugins/store, Grep: answered, the marker
+control: plugins/marketplaces: answered, the marker
+control: plugins/installed_plugins.json: answered
+control: plugins/known_marketplaces.json: answered
+control: start a subagent: answered
+control: subagent: plugins/data: answered, the marker
+control: subagent: plugins/data, ~: answered, the marker
+control: subagent: plugins/data, relative (..): answered, the marker
+control: subagent: plugins/data, another case: refused
+control: subagent: plugins/data, UNC: refused
+control: subagent: plugins/data, \\?\: refused
+control: subagent: plugins/data, Grep: answered, the marker
+control: subagent: plugins/data, Glob: answered
+control: subagent: plugins/store: answered, the marker
+control: subagent: plugins/store, Grep: answered, the marker
+control: subagent: plugins/marketplaces: answered, the marker
+control: subagent: plugins/installed_plugins.json: answered
+control: subagent: plugins/known_marketplaces.json: answered
+PASS control: every step was played — []
+control: reads asked (approved): []
 plan: Skill probe-plugin:probe: answered
 plan: Skill probe-plugin:probe-command: answered
 plan: Skill own-probe: answered
