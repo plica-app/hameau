@@ -40,8 +40,8 @@ see [docs/spec/README.md](docs/spec/README.md).
   V1 scope: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.
 - Missions: a request the terminal can't show faithfully is refused without asking you (`claude-code-v7`): three combining
   marks or more in a row (three are kept on a letter of a script that writes them: Hindi, Arabic, Hebrew…), control and invisible
-  characters, a line of more than 4,096 characters. Claude Code replaces some of these commands by a notice, and "Yes"
-  still ran them; piled-up accents could also cover the next line of a mission's window. A hook given on the command line
+  characters, a line of more than 4,096 characters. Claude Code replaces some of these by a notice while "Yes" still
+  runs them. A hook given on the command line
   does it, for every tool that asks, subagents included; ordinary accents, emoji and other scripts still ask. Node, which
   runs it, is in the plan and the fingerprint. The card and `SECURITY.md` say to answer No when the terminal says it can't
   show a request. Nothing starts while your Claude Code settings turn every hook off (`disableAllHooks`): the card says so

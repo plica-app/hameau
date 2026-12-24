@@ -333,11 +333,8 @@ description, not the instructions it is given; for a skill, not its arguments. W
 allow rule in the worktree's `.claude/settings.local.json`: it applies once the session is resumed by hand. The card
 says both.
 
-<a id="a-request-the-terminal-cant-show"></a>**A request the terminal can't show.** Claude Code 2.1.357 replaces a command by "(value cannot be shown in full — approval withheld;
-one-time options only)" when a letter carries more than 8 combining marks in a row, or when a line is longer than 4,096 characters (measured; a tab
-counts for 8); a file's content gets a similar notice. "Yes" is still offered, and runs it. Below that, in the window a
-mission opens (Windows Terminal), 8 marks per letter cover the next line of the command, without any notice (seen on pictures
-of the window; two marks per letter leave it readable, so do three of a script's own). So the launcher gives, in the same `--settings`, a `PreToolUse`
+<a id="a-request-the-terminal-cant-show"></a>**A request the terminal can't show.** Claude Code 2.1.357 replaces some commands and file contents by a notice ("cannot be shown in full"); "Yes" is still
+offered, and runs them. So the launcher gives, in the same `--settings`, a `PreToolUse`
 hook on every tool that asks (`server/mission-shown.ts`). It answers `deny`, with the code points as the reason, when a
 string of the call holds:
 
@@ -357,7 +354,7 @@ Limits. If the hook can't start or doesn't answer within 60 s, the request asks 
 large to show: hence the sentence on the card and in `SECURITY.md`, *answer No*. `disableAllHooks` in the person's
 settings would turn it off: the launcher then starts nothing (`blocked`: `hooks`), and gives `disableAllHooks: false` for a
 change made during the session. A managed policy that allows only its own hooks was not tried, nor a session sent to
-the background. A few very large glyphs (cuneiform, Javanese ornaments) bite into the next line without hiding it: not refused. The agent can't edit
+the background. Fonts differ: how each character is drawn is not checked. The plan and the questions the session shows are not checked either. The agent can't edit
 a file's line that holds such characters, nor write one longer than 4,096: the person does it.
 
 <a id="a-subagent-with-its-own-worktree"></a>**A subagent with its own worktree.** `EnterWorktree` is refused, so the session itself stays in the mission's worktree. But
