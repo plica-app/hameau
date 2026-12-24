@@ -30,7 +30,7 @@ const folder = () => path.join(home, "dev", "client-api");
 const mid = () => "conf" + crypto.randomBytes(12).toString("base64url");
 const req = (o: Record<string, unknown> = {}) => ({ id: mid(), workspace, ticket: "DEMO-7", provider: "claude", francois: false, createdAt: Date.now(), requester: OWNER, ...o });
 
-type MState = { card?: { id: string; ticket: string } | null; links: { id: string; on: boolean; alert: string | null }[] };
+type MState = { card?: { id: string; ticket: string; blocked?: string; startable?: boolean; plan?: unknown } | null; links: { id: string; on: boolean; alert: string | null }[] };
 const missions = async () => ((await request(d, "GET", "/api/state")).json() as { missions: MState }).missions;
 const act = async (body: Record<string, unknown>) => {
   // Start, the folders and the limits: the Bureau's session only (server/action-proofs.ts).
@@ -148,6 +148,10 @@ test("after a restart, a request already seen is refused: no new card, nothing p
   if (CARDS) {
     const card = await until("the card", async () => (await missions()).card ?? null, 30_000);
     assert.equal(card.ticket, "DEMO-7");
+    // The stand-in claude.exe is an empty file: it can't say its version, so the card says what is missing and starts nothing.
+    assert.equal(card.blocked, "version");
+    assert.equal(card.startable, false);
+    assert.equal(card.plan, undefined);
     assert.deepEqual(await until("pending", () => (srv.statuses.get(m.id)?.includes("pending") ? srv.statuses.get(m.id) : null), 30_000), ["received", "pending"].filter((s) => srv.statuses.get(m.id)!.includes(s)));
     await act({ action: "missions_card_refuse", card: card.id });
     await until("declined", () => srv.statuses.get(m.id)?.includes("refused:declined"), 30_000);

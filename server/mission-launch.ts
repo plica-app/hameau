@@ -455,7 +455,8 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     flags = neutral;
     // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can
     // settle themselves is said on the card, which starts nothing meanwhile.
-    if (!claudeVersionOk(await d.toolVersion(files[0]!))) return { ok: false, code: "unsupported", blocked: "version" };
+    const version = await d.toolVersion(files[0]!).catch(() => null);
+    if (!claudeVersionOk(version)) return { ok: false, code: "unsupported", blocked: "version" };
     if (!claudeRepositoryTrusted(realFolder, configDir, d.home, d.env)) return { ok: false, code: "unsupported", blocked: "trust" };
   } else {
     // Codex: both folders explicitly untrusted, in the exact form Codex compares (fails open otherwise).
@@ -620,7 +621,14 @@ export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () =>
       const known = versions.get(id);
       if (known) return known;
       const session = sessionEnv(env, "claude", { NoDefaultCurrentDirectoryInExePath: "1", DISABLE_AUTOUPDATER: "1" }).env;
-      const text = await new Promise<string | null>((resolve) => execFile(exe.path, ["--version"], { cwd: o.dataDir, env: session, encoding: "utf8", windowsHide: true, timeout: 20_000, shell: false }, (e, stdout) => resolve(e ? null : stdout.trim())));
+      const text = await new Promise<string | null>((resolve) => {
+        try {
+          execFile(exe.path, ["--version"], { cwd: o.dataDir, env: session, encoding: "utf8", windowsHide: true, timeout: 20_000, shell: false }, (e, stdout) => resolve(e ? null : stdout.trim()));
+        } catch {
+          // A file Windows can't run at all (empty, damaged) throws here instead of calling back: no version.
+          resolve(null);
+        }
+      });
       if (text) versions.set(id, text);
       return text;
     },

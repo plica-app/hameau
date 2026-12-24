@@ -734,7 +734,7 @@ export interface MissionCard {
 
 /**
  * `trust`: the person hasn't decided yet, in a session of their own, whether Claude Code trusts this repository.
- * `version`: the Claude Code installed is older than the one the missions were proved with.
+ * `version`: the Claude Code installed is older than the one the missions were proved with, or its file can't say its version.
  */
 export type MissionBlock = "trust" | "version";
 

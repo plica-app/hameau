@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
-import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
+import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, nodeLaunchDeps, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
 import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, CLAUDE_MIN_VERSION, claudeMemoryRules, claudeVersionOk, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
@@ -208,6 +208,26 @@ test("Claude Code older than the version proved, or that doesn't say its version
     if (ok) assert.ok(r.ok, String(text));
     else assert.deepEqual(r, { ok: false, code: "unsupported", blocked: "version" }, String(text));
   }
+});
+
+test("a Claude Code file that can't be run at all: no version, so blocked the same way, nothing opened", async () => {
+  const m = fakeMachine();
+  const h = handoff("claude", m.folder);
+  const ready = await resolvePlan(h, m.d);
+  assert.ok(ready.ok);
+  // An empty program: Windows refuses to create the process, and Node throws at once.
+  const empty = path.join(m.root, "empty.exe");
+  fs.writeFileSync(empty, "", { mode: 0o755 });
+  const real = nodeLaunchDeps({ dataDir: m.dataDir, socket: "", lang: () => "en", sessions: new MissionSessions(null, () => true), maxSessions: () => 1, helper: async () => null, open: m.d.open });
+  assert.ok(!(await real.toolVersion({ path: empty, size: 0, mtimeMs: 0 })));
+  m.d.toolVersion = async () => {
+    throw new Error("spawn UNKNOWN");
+  };
+  assert.deepEqual(await resolvePlan(h, m.d), { ok: false, code: "unsupported", blocked: "version" });
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, ready.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", { failed: "changed" }]);
+  assert.equal(m.opened.length, 0);
 });
 
 test("a repository the person hasn't trusted in Claude Code: blocked, its record only read; trust taken back before Start: nothing starts", async () => {
