@@ -13,7 +13,7 @@ import { CLAUDE_PROFILE, claudeNeutralArgs } from "../../server/mission-profiles
 
 /** The profile's arguments for a proof's temporary configuration folder. */
 export function claudeArgsFor(env: NodeJS.ProcessEnv): string[] {
-  const args = claudeNeutralArgs([path.join(env.CLAUDE_CONFIG_DIR!, "projects")], [path.join(env.CLAUDE_CONFIG_DIR!, "plugins")]);
+  const args = claudeNeutralArgs([path.join(env.CLAUDE_CONFIG_DIR!, "projects")], [path.join(env.CLAUDE_CONFIG_DIR!, "plugins")], fs.realpathSync.native(process.execPath));
   if (!args) throw new Error("dossier de configuration non exprimable dans une règle");
   return args;
 }

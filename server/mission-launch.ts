@@ -216,6 +216,8 @@ export interface LaunchDeps {
   /** What the tool answers to `--version` (this very file), or null. */
   toolVersion: (exe: FileId) => Promise<string | null>;
   realpath: (p: string) => string | null;
+  /** Node, the program this service runs on (absolute path): it runs the session's own hook (mission-shown.ts). */
+  node: string;
   sessions: MissionSessions;
   /** Sessions of remote origin allowed at once (the local limit). */
   maxSessions: () => number;
@@ -300,6 +302,18 @@ export function claudeRepositoryTrusted(repository: string, configDir: string, h
   }
 }
 
+/**
+ * Whether the person's own settings turn every hook off (`disableAllHooks`). The mission's hook would need them on, and
+ * turning them back on would run hooks the person switched off: the launcher starts nothing, the card says why.
+ */
+export function claudeHooksOff(configDir: string): boolean {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(configDir, "settings.json"), "utf8")) as { disableAllHooks?: unknown } | null)?.disableAllHooks === true;
+  } catch {
+    return false; // no file, or one Claude Code can't read either
+  }
+}
+
 const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, max);
 
 /** The token of the session started for a mission (HAMEAU_AGENT_ID=mission:<token>): derived, so a re-resolved plan is equal. */
@@ -332,7 +346,10 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   if (!helper || !gitExe) return { ok: false, code: "unsupported" };
   const core = d.platform === "win32" ? gitCore(gitExe, d.stat) : null;
   if (d.platform === "win32" && !core) return { ok: false, code: "unsupported" };
-  const files = [exe, helper, gitExe, ...(core ? [core] : [])].map((p) => d.stat(p));
+  // Node's real path: a link to it (a version manager's) could be moved after the card.
+  const node = d.realpath(d.node);
+  if (!node || !path.win32.isAbsolute(node)) return { ok: false, code: "unsupported" };
+  const files = [exe, helper, gitExe, ...(core ? [core] : []), ...(h.provider === "claude" ? [node] : [])].map((p) => d.stat(p));
   if (files.some((f) => !f)) return { ok: false, code: "unsupported" };
 
   // The cap on sessions of remote origin.
@@ -450,7 +467,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const configDir = toolConfigDir(h.provider, d.home, d.env);
   if (h.provider === "claude") {
     const spellings = (name: string) => [path.join(configDir, name), placedPath(path.join(configDir, name), d.realpath)];
-    const neutral = claudeNeutralArgs(spellings("projects"), spellings("plugins"));
+    const neutral = claudeNeutralArgs(spellings("projects"), spellings("plugins"), node);
     if (!neutral) return { ok: false, code: "unsupported" };
     flags = neutral;
     // The same version and trust conditions as the proof. Last, so any other refusal comes first; what the person can
@@ -458,6 +475,7 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
     const version = await d.toolVersion(files[0]!).catch(() => null);
     if (!claudeVersionOk(version)) return { ok: false, code: "unsupported", blocked: "version" };
     if (!claudeRepositoryTrusted(realFolder, configDir, d.home, d.env)) return { ok: false, code: "unsupported", blocked: "trust" };
+    if (claudeHooksOff(configDir)) return { ok: false, code: "unsupported", blocked: "hooks" };
   } else {
     // Codex: both folders explicitly untrusted, in the exact form Codex compares (fails open otherwise).
     const keys = [codexProjectKey(worktree, d.platform), codexProjectKey(folder, d.platform)];
@@ -642,6 +660,7 @@ export function nodeLaunchDeps(o: { dataDir: string; socket: string; lang: () =>
         return null;
       }
     },
+    node: process.execPath,
     realpath: (p) => {
       try {
         return fs.realpathSync.native(p);

@@ -68,6 +68,7 @@ function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "cod
         return null;
       }
     },
+    node: process.execPath,
     sessions: new MissionSessions(null, () => false),
     maxSessions: () => 4,
   };

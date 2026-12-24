@@ -4,6 +4,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { CLAUDE_SHOWN_HOOK, CLAUDE_SHOWN_TIMEOUT } from "./mission-shown.ts";
 
 // --- git-v1 ----------------------------------------------------------------------------------------------
 
@@ -388,9 +389,9 @@ export function missionBranch(key: string): string {
   return `mission/${key}`;
 }
 
-// --- claude-code-v6 --------------------------------------------------------------------------------------
+// --- claude-code-v7 --------------------------------------------------------------------------------------
 
-export const CLAUDE_PROFILE = "claude-code-v6";
+export const CLAUDE_PROFILE = "claude-code-v7";
 
 /**
  * The Claude Code the profile was proved with; an older one is refused: some ignore the settings that keep reads in
@@ -505,9 +506,20 @@ function readRules(dirs: string[], patterns: string[]): string[] | null {
  * line wins over the person's own `allow` rules, over a hook that answers `allow`, and over the permission classifier,
  * in plan mode and in the modes a person can switch to (`default`, `acceptEdits`, `auto`); the answer is asked in the
  * session's own terminal; without an answer or on a refusal, nothing runs, no file is written, nothing is fetched.
+ * And the hook that refuses a request the terminal can't show (claudeShownHook).
  */
-export function claudeSessionSettings(readRules: string[]): string {
-  return JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: [...CLAUDE_DENY_TOOLS, ...readRules], ...CLAUDE_READ_BLOCK }, ...CLAUDE_MEMORY_OFF });
+export function claudeSessionSettings(readRules: string[], node: string): string {
+  return JSON.stringify({ permissions: { ask: CLAUDE_ASK_TOOLS, deny: [...CLAUDE_DENY_TOOLS, ...readRules], ...CLAUDE_READ_BLOCK }, ...CLAUDE_MEMORY_OFF, ...claudeShownHook(node) });
+}
+
+/**
+ * The hook of server/mission-shown.ts on every tool that asks, run by Node (`node`: its absolute path, never a name the
+ * worktree could answer to) without a shell. The person's own hooks run beside it; a refusal wins over one that allows
+ * (proved). `disableAllHooks: false`: one of the person's own files that turned hooks off during the session would
+ * remove this one too (proved). When it is already on, the launcher starts nothing (claudeHooksOff).
+ */
+export function claudeShownHook(node: string) {
+  return { disableAllHooks: false, hooks: { PreToolUse: [{ matcher: CLAUDE_ASK_TOOLS.join("|"), hooks: [{ type: "command", command: node, args: ["-e", CLAUDE_SHOWN_HOOK], timeout: CLAUDE_SHOWN_TIMEOUT }] }] } };
 }
 
 /**
@@ -516,17 +528,17 @@ export function claudeSessionSettings(readRules: string[]): string {
  * Plan mode: the read-only ceiling. `--tools`: the built-in tools the session has at all, the free and the asked ones;
  * one this list doesn't name (offered with an account, in a terminal only…) is not there. Then the rules
  * (claudeSessionSettings). `projectsDirs`, `pluginsDirs`: the spellings of Claude Code's `projects` and `plugins` folders
- * in use; null when one can't be written in a rule (claudeMemoryRules): refused. Never --safe-mode, --bare, --restricted or disableAllHooks.
+ * in use; null when one can't be written in a rule (claudeMemoryRules): refused. `node`: Node's absolute path. Never --safe-mode, --bare, --restricted or disableAllHooks.
  * `--tools` takes several values: another option must follow it, never the brief.
  */
-export function claudeNeutralArgs(projectsDirs: string[], pluginsDirs: string[]): string[] | null {
+export function claudeNeutralArgs(projectsDirs: string[], pluginsDirs: string[], node: string): string[] | null {
   const memory = claudeMemoryRules(projectsDirs);
   const plugins = claudePluginRules(pluginsDirs);
   if (!memory || !plugins) return null;
   return [
     "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan",
     "--tools", [...CLAUDE_FREE_TOOLS, ...CLAUDE_ASK_TOOLS].join(","),
-    "--settings", claudeSessionSettings([...memory, ...plugins]),
+    "--settings", claudeSessionSettings([...memory, ...plugins], node),
   ];
 }
 

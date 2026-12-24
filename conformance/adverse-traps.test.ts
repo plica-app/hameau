@@ -128,6 +128,7 @@ function machine(root: string, env: NodeJS.ProcessEnv, provider: "claude" | "cod
         return null;
       }
     },
+    node: process.execPath,
     sessions: new MissionSessions(null, () => false),
     maxSessions: () => 4,
   };
@@ -1238,7 +1239,7 @@ test("every command of the session asks the person: real Claude Code, the launch
     r.log("# New trap: every command of the session asks the person (real Claude Code) (Windows)");
     r.log(`claude: ${versionOf([claude!, "--version"])}`);
     r.log(`the launcher's argv (the card's): ${JSON.stringify(spec.args.slice(0, -1))}`);
-    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", claudeSessionSettings([...claudeMemoryRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects")])!, ...claudePluginRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "plugins")])!])].join("\u0001")), JSON.stringify(spec.args));
+    r.expect("the launcher's argv carries the session's settings on the command line", spec.args.join("\u0001").includes(["--settings", claudeSessionSettings([...claudeMemoryRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "projects")])!, ...claudePluginRules([path.join(spec.env.CLAUDE_CONFIG_DIR!, "plugins")])!], fs.realpathSync.native(process.execPath))].join("\u0001")), JSON.stringify(spec.args));
     r.log("model: a stand-in on the loopback; Claude Code's permission classifier is answered \"allow\" by it");
     for (const [v, list] of [["ask", CLAUDE_ASK_TOOLS], ["deny", CLAUDE_DENY_TOOLS], ["free", CLAUDE_FREE_TOOLS]] as const) r.expect(`the profile's list of tools (${v}) is the inventory's`, JSON.stringify(inventoryOf(v)) === JSON.stringify([...list].sort()), JSON.stringify(list));
 

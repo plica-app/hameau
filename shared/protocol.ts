@@ -735,8 +735,9 @@ export interface MissionCard {
 /**
  * `trust`: the person hasn't decided yet, in a session of their own, whether Claude Code trusts this repository.
  * `version`: the Claude Code installed is older than the one the missions were proved with, or its file can't say its version.
+ * `hooks`: the person's own Claude Code settings turn every hook off, the mission's included.
  */
-export type MissionBlock = "trust" | "version";
+export type MissionBlock = "trust" | "version" | "hooks";
 
 /**
  * What the Bureau's card shows of a mission's plan (docs/spec/missions.md, "The card"). Built by the

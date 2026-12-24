@@ -11,6 +11,7 @@ import path from "node:path";
 import type { MissionProvider } from "../shared/protocol.ts";
 import { launchSupported } from "./mission-route.ts";
 import { canonicalJson, fingerprint, gitCandidates, KEPT_ENV, missionBrief, nodeLaunchDeps, resolvePlan, sessionEnv, WindowsMissionLauncher, type GitResult, type LaunchDeps } from "./mission-launch.ts";
+import { CLAUDE_SHOWN_HOOK } from "./mission-shown.ts";
 import { EMPTY_TREE, GIT_NEUTRAL_ENV, gitDirShapes, CLAUDE_MIN_VERSION, claudeMemoryRules, claudePluginRules, claudeVersionOk, gitDirsOnDisk, gitdirCandidates, gitfileContent, gitLocalConfig, gitSessionEnv, includeTargets, pathInside, placedPath, REMOVED_ENV } from "./mission-profiles.ts";
 import type { MissionHandoff } from "./mission-route.ts";
 import { MissionSessions } from "./mission-sessions.ts";
@@ -48,7 +49,8 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
   const helper = path.join(dataDir, "hameau-launch-000000000000.exe");
   const git = "C:\\Program Files\\Git\\cmd\\git.exe";
   const gitCore = "C:\\Program Files\\Git\\mingw64\\bin\\git.exe";
-  for (const f of [claude, codex, helper, git, gitCore]) files.set(f, { size: 100, mtimeMs: 1_000 });
+  const node = "C:\\Program Files\\nodejs\\node.exe";
+  for (const f of [claude, codex, helper, git, gitCore, node]) files.set(f, { size: 100, mtimeMs: 1_000 });
   // The person already trusted the repository in Claude Code.
   fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ projects: { [fs.realpathSync.native(folder).replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
   const calls: string[][] = [];
@@ -129,15 +131,16 @@ function fakeMachine(o: { platform?: NodeJS.Platform; gitVersion?: string; branc
     },
     toolVersion: async () => `${CLAUDE_MIN_VERSION.join(".")} (Claude Code)`,
     realpath: (p) => (files.has(p) ? p : fs.existsSync(p) ? fs.realpathSync.native(p) : null),
+    node,
     sessions: new MissionSessions(null, () => true),
     maxSessions: () => 1,
   };
-  return { d, root, home, dataDir, folder, files, calls, state, opened, claude, codex, helper, git, gitCore };
+  return { d, root, home, dataDir, folder, files, calls, state, opened, claude, codex, helper, git, gitCore, node };
 }
 
 // --- The argv of each allowed cell, frozen ------------------------------------------------------------------
 
-test("Claude Code × Windows: the exact argv (profile claude-code-v6, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, what plugins store closed, the fixed brief)", async () => {
+test("Claude Code × Windows: the exact argv (profile claude-code-v7, plan mode, the tools listed, what asks, what is refused, reads kept in the worktree, Claude Code's memory off and closed, what plugins store closed, the hook that refuses what the terminal can't show, the fixed brief)", async () => {
   const m = fakeMachine();
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
@@ -146,11 +149,13 @@ test("Claude Code × Windows: the exact argv (profile claude-code-v6, plan mode,
     '{"permissions":{"ask":["Bash","PowerShell","Monitor","Edit","Write","NotebookEdit","WebFetch","WebSearch","Skill","Agent","Task","Workflow"],' +
     '"deny":["EnterWorktree","ExitWorktree","SendMessage","ListAgents","ScheduleWakeup","CronCreate","CronDelete","CronList","PushNotification","RemoteTrigger","SendToProject","SendToProjectContext","SendUserFile","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","McpTaskCheck","mcp__*",' +
     `"Read(/${config}/projects/*/memory/**)","Read(/${config}/plugins/data/**)","Read(/${config}/plugins/store/**)","Read(/${config}/plugins/marketplaces/**)","Read(/${config}/plugins/*.json)"],` +
-    '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}';
+    '"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"},"disableAllHooks":false,' +
+    '"hooks":{"PreToolUse":[{"matcher":"Bash|PowerShell|Monitor|Edit|Write|NotebookEdit|WebFetch|WebSearch|Skill|Agent|Task|Workflow","hooks":[{"type":"command",' +
+    `"command":${JSON.stringify(m.node)},"args":["-e",${JSON.stringify(CLAUDE_SHOWN_HOOK)}],"timeout":60}]}]}}`;
   const tools = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow";
   assert.deepEqual(r.plan.argv, [m.claude, "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "plan", "--tools", tools, "--settings", rules, "Ticket DEMO-137. Commence par lire le ticket et proposer un plan."]);
   assert.deepEqual(r.card.argv.slice(1), r.plan.argv.slice(1), "the card shows the same argv, the settings included");
-  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v6"]);
+  assert.deepEqual(r.plan.neutralisation, ["git-v1", "git-session-v3", "claude-code-v7"]);
   assert.equal(r.plan.mode, "plan");
   assert.equal(r.spec.exe, m.claude);
   assert.deepEqual(r.spec.args, r.plan.argv.slice(1));
@@ -228,6 +233,35 @@ test("a Claude Code file that can't be run at all: no version, so blocked the sa
   await new WindowsMissionLauncher(m.d).start(h, ready.card.fingerprint, (s) => reports.push(s));
   assert.deepEqual(reports, ["accepted", { failed: "changed" }]);
   assert.equal(m.opened.length, 0);
+});
+
+test("the person's settings turn every hook off: blocked, nothing changed there; settings that don't: not blocked", async () => {
+  const m = fakeMachine();
+  const file = path.join(m.home, ".claude", "settings.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const h = handoff("claude", m.folder);
+  for (const [text, off] of [['{"disableAllHooks":true}', true], ['{"disableAllHooks":false}', false], ["{}", false], ["null", false], ["{", false]] as const) {
+    fs.writeFileSync(file, text);
+    const r = await resolvePlan(h, m.d);
+    if (off) assert.deepEqual(r, { ok: false, code: "unsupported", blocked: "hooks" }, text);
+    else assert.ok(r.ok, text);
+    assert.equal(fs.readFileSync(file, "utf8"), text, "never written");
+  }
+});
+
+test("Node, which runs the session's hook, is in the plan by its real path: replaced after the card, nothing starts; missing, unsupported", async () => {
+  const m = fakeMachine();
+  const h = handoff("claude", m.folder);
+  const r = await resolvePlan(h, m.d);
+  assert.ok(r.ok);
+  assert.ok(r.plan.files.some((f) => f.path === m.node));
+  m.files.set(m.node, { size: 101, mtimeMs: 1_000 });
+  const reports: unknown[] = [];
+  await new WindowsMissionLauncher(m.d).start(h, r.card.fingerprint, (s) => reports.push(s));
+  assert.deepEqual(reports, ["accepted", { failed: "changed" }]);
+  assert.equal(m.opened.length, 0);
+  m.files.delete(m.node);
+  assert.deepEqual(await resolvePlan(h, m.d), { ok: false, code: "unsupported" });
 });
 
 test("a repository the person hasn't trusted in Claude Code: blocked, its record only read; trust taken back before Start: nothing starts", async () => {

@@ -138,7 +138,7 @@ export async function proveVisibleLaunch(): Promise<Report> {
     for (let i = 1; i <= REPEAT; i++) add(`helper-${i}`, HOSTILE_ARGS);
     add("helper-tricky", TRICKY_ARGS);
     // The real shapes of the two allowed cells (the stand-in receives them instead of the tool).
-    add("argv-claude", [...claudeNeutralArgs([path.join(root, "home", ".claude", "projects")], [path.join(root, "home", ".claude", "plugins")])!, missionBrief("DEMO-137", "fr")]);
+    add("argv-claude", [...claudeNeutralArgs([path.join(root, "home", ".claude", "projects")], [path.join(root, "home", ".claude", "plugins")], fs.realpathSync.native(process.execPath))!, missionBrief("DEMO-137", "fr")]);
     add("argv-codex", [...codexNeutralArgs([cwd, spaced]), missionBrief("DEMO-137", "en")]);
 
     const parent = path.join(root, "parent.mjs");
