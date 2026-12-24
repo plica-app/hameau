@@ -56,7 +56,7 @@ const long = (n: number, c = "x") => c.repeat(n);
 test("ordinary text goes on to the person: accents composed or not, emoji, other scripts, tabs and line breaks, no-break spaces", async () => {
   const ok = [
     "git commit -m \"été à Noël, cœur\"", "été à Noël".normalize("NFD"), VIET.normalize("NFC"), VIET.normalize("NFD"),
-    "👨‍👩‍👧 ❤️ 1️⃣ 👍🏽 🇫🇷 🏴󠁧󠁢󠁥󠁮󠁧󠁿 🏳️‍🌈 ☎︎", "日本語 한국어 中文", "한국어 が".normalize("NFD"), "Привет, Ελλάδα", "پیام می‌خواهم", "ٱللَّٰهِ", "שָׁלוֹם בְּרֵאשִׁ֖ית",
+    "👨‍👩‍👧 ❤️ 1️⃣ 👍🏽 🇫🇷 🏴󠁧󠁢󠁥󠁮󠁧󠁿 🏳️‍🌈", "日本語 한국어 中文", "한국어 が".normalize("NFD"), "Привет, Ελλάδα", "پیام می‌خواهم", "ٱللَّٰهِ", "שָׁלוֹם בְּרֵאשִׁ֖ית",
     "पढ़ें चीज़ों क्‍ष", "ที่นี่ น้ำ", "தமிழ் മലയാളം ខ្ញុំ မြန်မာ བསྒྲུབས", "a\r\nb\tc\nd", "« a » b\u202f!", "a ≠ b".normalize("NFD"), "",
   ];
   await each(ok, async (s) => assert.equal(await bash(s), "", JSON.stringify(s.slice(0, 60))));
@@ -65,7 +65,7 @@ test("ordinary text goes on to the person: accents composed or not, emoji, other
 test("what the terminal can't show is refused, by code points, the text never repeated", async () => {
   const no: [string, RegExp][] = [
     ["abc" + "\u0332".repeat(3), /U\+0332 U\+0332 U\+0332/], ["a\u0332\u033f\u0305", /U\+0332 U\+033F U\+0305/], ["x" + "\u0305".repeat(25), /U\+0305/], ["\u0915" + "\u093c".repeat(4), /U\+093C/], ["\u0628\u0650\u064d\u0655\u0656", /U\+0650/], ["a\u0e35\u0e48\u0e35", /U\+0E35/],
-    ["a\u200bb", /U\+200B/], ["a\u200db", /U\+200D/], ["a\u202eb", /U\+202E/], ["a\u2066b", /U\+2066/], ["\ufeffa", /U\+FEFF/], ["a\u00adb", /U\+00AD/], ["a\u034fb", /U\+034F/], ["a\u3164b", /U\+3164/], ["a\ufe0fb", /U\+FE0F/], ["a\u2800b", /U\+2800/], ["a\u{e0041}b", /U\+E0041/], ["🏴\u{e0061}\u{e0062}", /U\+E0061/],
+    ["a\u200bb", /U\+200B/], ["a\u200db", /U\+200D/], ["a\u202eb", /U\+202E/], ["a\u2066b", /U\+2066/], ["\ufeffa", /U\+FEFF/], ["a\u00adb", /U\+00AD/], ["a\u034fb", /U\+034F/], ["a\u3164b", /U\+3164/], ["a\ufe0fb", /U\+FE0F/], ["\u260e\ufe0e", /U\+FE0E/], ["a\u2800b", /U\+2800/], ["a\u{e0041}b", /U\+E0041/], ["🏴\u{e0061}\u{e0062}", /U\+E0061/],
     ["a\u001b[8mb", /U\+001B/], ["a\rb", /U\+000D/], ["a\0b", /U\+0000/], ["a\bb", /U\+0008/], ["a\u007fb", /U\+007F/], ["a\u0085b", /U\+0085/], ["a\u2028b", /U\+2028/], ["a\ud800b", /U\+D800/],
     ["a\ue000b", /U\+E000/], ["a\uf8ffb", /U\+F8FF/], ["a\u{f0000}b", /U\+F0000/], ["a\u{100000}b", /U\+100000/], ["a\ufffcb", /U\+FFFC/], ["a\u0378b", /U\+0378/],
   ];
@@ -101,6 +101,9 @@ test("a command, a search, an address, a description: no taller than the window"
     ["Bash", { command: "ls", description: long(1800) }, /rows/], ["Bash", { command: "ls", description: `${long(1000)}\n${long(1000)}` }, /its description is too long/, { COLUMNS: "300", LINES: "90" }],
     ["Bash", cmd(14, long(60, "word ")), /rows/, { COLUMNS: "80", LINES: "30" }], ["Bash", cmd(9, "日".repeat(100)), /rows/], ["Bash", cmd(1, long(1901)), /longer than 1900/, { COLUMNS: "900", LINES: "90" }],
     ["Bash", cmd(12, long(900)), /too long/, { COLUMNS: "900", LINES: "90" }], ["Bash", cmd(5, "\ta".repeat(100)), /rows/],
+    // Marks and emoji take room too; a window too narrow is refused at once.
+    ["Bash", cmd(3, "का ".repeat(250)), /rows/], ["Bash", cmd(3, "\u25b6\ufe0f".repeat(300)), /rows/], ["Bash", cmd(3, "1\ufe0f\u20e3".repeat(300)), /rows/], ["Bash", cmd(3, "a\u0332\u0332".repeat(200)), /rows/],
+    ["Bash", cmd(1), /less than 40 columns/, { COLUMNS: "8" }], ["WebSearch", { query: "ab" }, /less than 40 columns/, { COLUMNS: "14" }],
     ["WebSearch", { query: long(1300) }, /rows/], ["WebSearch", { query: `${long(1000)}\n${long(1000)}` }, /too long/, { COLUMNS: "300", LINES: "90" }], ["WebFetch", { url: `https://a.test/${long(1300)}`, prompt: "a" }, /rows/], ["Agent", { description: long(1300), prompt: "a" }, /rows/],
   ];
   await each(no, async ([t, i, why, e]) => assert.match(await call(t, i, e), why, `${t} ${JSON.stringify(i).slice(0, 80)}`));
@@ -110,9 +113,9 @@ const LINES = (n: number, l = "const a = 1; // été") => Array(n).fill(l).join(
 
 test("a file's new content: 400 lines, no very long line", async () => {
   const f = path.join(work, "new.ts");
-  const ok = ["", LINES(400), LINES(5, long(1900)), LINES(400, long(200)), `a\r\n\tb ${VIET}\r\n`];
+  const ok = ["", LINES(400), `${LINES(400)}\n`, LINES(5, long(1900)), LINES(400, long(200)), `a\r\n\tb ${VIET}\r\n`];
   await each(ok, async (s) => assert.equal(await call("Write", { file_path: f, content: s }), "", s.slice(0, 40)));
-  const no: [string, RegExp][] = [[LINES(401), /401 lines, 400 at most/], [long(1901), /longer than 1900/], [`a\n${long(951, "😀")}`, /longer than 1900/], [LINES(6, long(1900)), /too long/], [LINES(400, long(201)), /too long/], [long(1890) + "\ta", /longer than 1900/]];
+  const no: [string, RegExp][] = [[LINES(401), /401 lines, 400 at most/], [`${LINES(401)}\n`, /401 lines/], [long(1901), /longer than 1900/], [`a\n${long(951, "😀")}`, /longer than 1900/], [LINES(6, long(1900)), /too long/], [LINES(400, long(201)), /too long/], [long(1890) + "\ta", /longer than 1900/]];
   await each(no, async ([s, why]) => {
     assert.match(await call("Write", { file_path: f, content: s }), why);
     assert.match(await call("Workflow", { script: s }), why);
@@ -134,7 +137,7 @@ test("the file already there: what replacing or changing it would show", async (
     e("TARGET"), e(`${LINES(3000)}\nTARGET\n${LINES(3000)}`), e(`${PILE}\n${long(5000)}\n${far}\nTARGET\n${far}\n${long(5000)}\n${PILE}`), e("\ufeffa\r\nTARGET\r\nb\r\n", "c\nd", "a\nTARGET"), e(Buffer.from("\ufeffa\nTARGET\n", "utf16le")),
     e("été TARGET", "", " TARGET"), ["Edit", { file_path: path.join(work, "made.txt"), old_string: "", new_string: "new" }] as const, e("a TARGET", "$& new"),
     n(NB("a\nb", PILE), { cell_id: "c0" }), n(NB("a", PILE), { cell_id: "cell-0" }), n(NB(PILE), { edit_mode: "insert", cell_type: "code" }), n(NB("a"), { cell_id: "c0", edit_mode: "delete", new_source: "" }),
-    ["Workflow", { scriptPath: file("return 1;"), args: { a: 1 } }] as const,
+    ["Workflow", { scriptPath: file("return 1;"), args: { a: 1 } }] as const, ["Workflow", { script: "return 1;", args: { a: long(1800) } }] as const, w(path.join(work, long(140))),
   ];
   await each(ok, async ([t, i]) => assert.equal(await call(t, i), "", `${t} ${JSON.stringify(i).slice(0, 120)}`));
   const no: [readonly [string, object], RegExp][] = [
@@ -146,6 +149,8 @@ test("the file already there: what replacing or changing it would show", async (
     [["Edit", { file_path: path.join(work, "none.txt"), old_string: "a", new_string: "b" }], /no such file/],
     [n(NB(PILE), { cell_id: "c0" }), /the cell it changes holds/], [n(NB(PILE), { cell_id: "cell-0" }), /the cell it changes holds/], [n(NB(LINES(401)), { cell_id: "c0", edit_mode: "delete" }), /401 lines/], [n(NB("a"), { cell_id: "c9" }), /no such cell/], [n("{", { cell_id: "c0" }), /can not be read/], [n('{"cells":{}}', { cell_id: "c0" }), /can not be read/],
     [["Workflow", { scriptPath: file(PILE) }], /its script holds/], [["Workflow", { scriptPath: path.join(work, "none.js") }], /no such script/], [["Workflow", { name: "a" }], /by its name/],
+    [["Workflow", { script: "a", args: { a: long(1900) } }], /its args has a line/], [["Workflow", { script: "a", args: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`k${i}`, "ab"])) }], /its args has a line/], [["Workflow", { script: "a", args: LINES(100) }], /its args is too long|its args has a line/],
+    [["Workflow", { script: "a", scriptPath: file("a") }], /Give one of them/], [w(path.join(work, long(100), long(60))), /its path is longer than 150/], [w(path.join(work, "日".repeat(80))), /its path is longer than 150/],
   ];
   await each(no, async ([[t, i], why]) => assert.match(await call(t, i), why, `${t} ${JSON.stringify(i).slice(0, 120)}`));
 });

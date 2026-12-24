@@ -45,8 +45,8 @@ see [docs/spec/README.md](docs/spec/README.md).
   at once. Claude Code cuts these or replaces them by a notice while "Yes" still runs them. The agent is told why and splits its work. A file may
   still be taller than the window: scroll up to read it. A hook given on the command line
   does it, for every tool that asks, subagents included; ordinary accents, emoji and other scripts still ask. Node, which
-  runs it, is in the plan and the fingerprint. The card and `SECURITY.md` say to scroll up or answer No when the terminal says that something
-  isn't shown. Nothing starts while your Claude Code settings turn every hook off (`disableAllHooks`): the card says so
+  runs it, is in the plan and the fingerprint. The card and `SECURITY.md` say to scroll up when the request is taller than the window, and to answer No when the
+  terminal says that something isn't shown. Nothing starts while your Claude Code settings turn every hook off (`disableAllHooks`): the card says so
   (new value `hooks` of a card's `blocked`). New traps with the real CLI, one read back from the terminal's screen; evidence committed again on this profile.
 - Missions: what your Claude Code plugins store (`plugins/data`, `plugins/store`), `plugins/marketplaces` and the `.json` files
   at the root of `plugins` are

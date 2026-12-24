@@ -191,7 +191,7 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
   permission rules, is not covered until proved. With Francois, and for the other tools, the person's own rules
   apply. Only a request the terminal was seen to show in full asks; the rest is refused without asking
   ([matrix](missions-launch-matrix.md#a-request-the-terminal-cant-show), with what it can't cover). A file may be taller than the window: the person scrolls up to read it.
-  If the terminal still says that something isn't shown, they scroll up to read it or answer No: "Yes" would run it. The card says so.
+  If the terminal still says that something isn't shown, they answer No: "Yes" would run it. The card says so.
 - **R5, a session resumed by hand.** The launcher's rules are arguments and an environment of the process it starts;
   Claude Code doesn't keep them with the conversation. `claude --resume` typed by the person (the command Claude Code
   itself prints when it exits), or a new `claude` in the worktree, is an ordinary session, outside the mission's frame:

@@ -44,7 +44,7 @@ Ce qui est prouvé, sur une machine Windows 11 :
   1 900 caractères ; un fichier déjà présent dont le remplacement ou la modification ne se montrerait pas ; un fichier
   hors du worktree. L'agent en reçoit la raison et découpe. Un fichier, une cellule ou un workflow peut dépasser la fenêtre : il
   faut alors **remonter dans le terminal** pour tout lire avant de répondre. Si le terminal dit « cannot be shown in full », « not all
-  shown », « places not shown », « [+N chars] » ou « ↑ N more lines » : remonter lire le reste, ou répondre No
+  shown », « places not shown » ou « [+N chars] » : répondre No, le reste n'est affiché nulle part. « ↑ N more lines » : remonter lire le reste, ou répondre No
   ([détail, mesures et limites](#a-request-the-terminal-cant-show)).
 - **Reprise à la main** : `claude --resume` sans les options du lanceur ouvre une session ordinaire, sans ces règles, et
   charge les réglages et hooks du dépôt ([détail](#resumed-by-hand)).
@@ -349,6 +349,8 @@ What was measured (real CLI in a pseudo-terminal, windows of 80 x 24, 120 x 30 a
 | Command (Bash, PowerShell, Monitor) and its description | 14 lines and a description at 120 x 30: 16 rows go to the frame. In characters, no single rule found: 40 x 1,000 shown | taller: its top leaves the window ("↑ N more lines"); 5 x 3,990, 20 x 1,900: a notice; a description of 2,100: cut | rows (command and description, wrapped) ≤ the window's rows less 15; 10,000 characters; description 1,900 |
 | Search, address, subagent's description, skill | a search of 1,990 characters | 2,100, or 4 lines of 600: a notice | rows ≤ the window's rows less 20; 1,900 characters |
 | New content (Write, Edit, NotebookEdit), workflow script | a line of 2,000; 1,000 x 150, 3,000 x 60, 15 x 1,900 | a line of 2,001: "[+N chars]"; 20 x 1,900: a notice; 2,000 x 100: too large | 400 lines; 1,900 a line; 80,000 characters; 10,000 in all for the lines of more than 500 |
+| A workflow's arguments | 3,900 characters, as one line of JSON | 6,000: a notice | 1,900 characters |
+| Path of a file | 160 columns | 170: "[+N chars]" | 150 columns |
 | File already there, replaced | 2,000 lines, scrolling up | 10,000 lines; stacked marks in the old text | the same limits on the old text; 2 MB |
 | File already there, edited | a small edit in 60,000 lines | several places (`replace_all`); a line of more than 2,000 or stacked marks around the edit, sometimes without a notice | `old_string` there exactly once; the same limits on the edit and 5 lines around it |
 
@@ -356,10 +358,11 @@ What was measured (real CLI in a pseudo-terminal, windows of 80 x 24, 120 x 30 a
   that writes its own marks, Hindi, Arabic, Hebrew, Thai, Tibetan…, may carry three: `पढ़ें`, `ٱللَّٰهِ`); a control character other than
   a tab or a line break (CRLF included); a format, invisible, private use or unassigned character, a line separator, U+FFFC. Joiners
   inside an emoji or between two letters of a script that uses them, and no-break spaces, are ordinary text.
-- **The window**: Claude Code gives the hook its size (`COLUMNS`, `LINES`), also after a resize; 120 x 30 is assumed without it.
+- **Rows** are counted wide: a mark takes a column, an emoji two for each of its characters, a tab ten. Claude Code and terminals count some of them differently.
+- **The window**: Claude Code gives the hook its size (`COLUMNS`, `LINES`), also after a resize; 120 x 30 is assumed without it. Under 40 columns, everything of this kind is refused; under 16 rows no command fits, under 21 no search. 120 x 30 or more suits ordinary work.
 - **The file concerned** is read, never written: a regular file, UTF-8 or UTF-16 with its mark, on a drive path, in the worktree where the
   session or its subagent works, or in Claude Code's plans folder, links resolved. Outside, or not readable so: refused.
-- **A workflow given by its name** is refused: what the request shows of it was not measured. By its script or the script's path, it is held to the same limits.
+- **A workflow given by its name** is refused: what the request shows of it was not measured. By its script or the script's path, it is held to the same limits; both at once are refused.
 
 **A choice to know**: a command, a search or an address fits in the window. A file, a cell or a workflow may be taller, up to
 400 lines: all of it is in the terminal, but **the person must scroll up** to read it before answering. Refusing these too
@@ -367,21 +370,21 @@ would have stopped ordinary work.
 
 **Ordinary requests now refused, and what to do**: a long commit message or script on the command line (write it to a file, or
 enlarge the window); a file of more than 400 lines written or replaced at once (several edits); `replace_all` in several places
-(one edit for each); minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
+(one edit for each); a commit message of 14 lines in a window of 80 x 24 (it passes at 120 x 30); a new file that starts with a byte order mark; Khmer text with its invisible word separator; a file in the temporary folder; minified files, data on one line, an edit beside such a line, a file that isn't UTF-8, a file outside the
 worktree (the person does it). The reason given to the agent says so.
 
 Otherwise the hook says nothing, and the request asks the person as before. It is Node, by its real absolute path (in the plan's files),
 with its code as an argument: no file is written, no shell is used, the whole is in the argv and the fingerprint. The person's own hooks still
-run; a refusal wins over one that allows. Anything unexpected in it refuses, and so does a check of more than 30 s. Proved with the real CLI, on each of these tools, for a subagent, on later turns, in
+run; a refusal wins over one that allows. Anything unexpected in it refuses, and so does reading files for more than 30 s. Proved with the real CLI, on each of these tools, for a subagent, on later turns, in
 `default`, `acceptEdits`, `auto` and `plan`, and after `/compact`:
 [unshown-requests.txt](../../conformance/traps/evidence/windows/unshown-requests.txt); at the limits, with ordinary work shown in full in the three windows:
 [shown-in-full.txt](../../conformance/traps/evidence/windows/shown-in-full.txt).
 
 Limits. **Never shown by Claude Code, whatever their size**: a subagent's instructions, model and isolation, a skill's arguments, a command's timeout, background and sandbox
-options, the run a workflow resumes. If the hook can't start or doesn't answer within 60 s, the request asks the person, as without it. A file changed
+options, that a monitor is persistent, the run a workflow resumes. If the hook can't start or doesn't answer within 60 s, the request asks the person, as without it. A file changed
 between the hook's reading and Claude Code's, or a window made smaller once the request is there, is not caught. Hence the
-sentence on the card and in `SECURITY.md`: if the terminal says "cannot be shown in full", "not all shown", "places not shown", "[+N chars]"
-or "↑ N more lines", *scroll up to read the rest, or answer No*. `disableAllHooks` in the person's
+sentence on the card and in `SECURITY.md`: if the terminal says "cannot be shown in full", "not all shown", "places not shown" or "[+N chars]",
+*answer No* (the rest is shown nowhere); "↑ N more lines": scroll up to read the rest, or answer No. `disableAllHooks` in the person's
 settings would turn it off: the launcher then starts nothing (`blocked`: `hooks`), and gives `disableAllHooks: false` for a
 change made during the session. The limits are those of Claude Code 2.1.357; a later version may show less. Not tried: a managed policy that allows only its own hooks, a session sent to
 the background, the full-screen display, each terminal program and font (how each character is drawn is not checked). The plan and the questions the session shows are not checked either.

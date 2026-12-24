@@ -17,11 +17,13 @@
  * - Size (`size`): 400 lines, 80,000 characters, 1,900 a line, 10,000 in all for the lines of more than 500 (Claude Code
  *   counts long lines apart). A tab or a joiner counts for ten.
  * - What asks in one block (a command, a search, an address, a subagent's description) takes no more rows than the window
- *   has left (`fit`): Claude Code gives the hook its COLUMNS and LINES; 120 x 30 without them. At most 10,000 characters
- *   for a command, 1,900 for its description and for the others.
+ *   has left (`fit`): Claude Code gives the hook its COLUMNS and LINES; 120 x 30 without them, refused under 40 columns. At
+ *   most 10,000 characters for a command, 1,900 for its description, for the others and for a workflow's arguments, which
+ *   are shown as one line of JSON. An emoji counts for two columns for each of its characters, a
+ *   mark for one: Claude Code and terminals don't agree on them.
  * - The file a Write, an Edit or a NotebookEdit changes, or a workflow's script comes from (`read`): a regular file of at most 2 MB,
  *   UTF-8 or UTF-16 with its mark, in the worktree the session (or its subagent) works in or the session's plans folder,
- *   links resolved. Its text is held to the same rules: all of it when replaced, the lines around an edit, the notebook's
+ *   links resolved, its path of 150 columns at most (cut beyond 160). Its text is held to the same rules: all of it when replaced, the lines around an edit, the notebook's
  *   cell. The text to replace must be there once, exactly: Claude Code also accepts a near match, and says it doesn't show
  *   every place of a change made in several.
  * A subagent's instructions and a skill's arguments are never shown (the card says so): characters only.
@@ -40,7 +42,7 @@ const S='Arab Hebr Syrc Thaa Nkoo Deva Beng Guru Gujr Orya Taml Telu Knda Mlym S
 const all=f=>new RegExp(S.map(f).join('|'),'gv');
 const own=all(s=>'[\\p{L}&&\\p{scx='+s+'}][[\\p{M}&&\\p{scx='+s+'}]--[\\p{DI}\\u0300-\\u036f]]{1,3}(?!\\p{M})');
 const join=all(s=>'(?<=[[\\p{L}\\p{M}]&&\\p{scx='+s+'}])[\\u200c\\u200d](?=[\\p{L}&&\\p{scx='+s+'}])');
-const emoji=/\p{RGI_Emoji}|\p{ExtPict}[\ufe0e\ufe0f]?\p{EMod}?(?:\u200d\p{ExtPict}\ufe0f?\p{EMod}?)*/gv;
+const emoji=/\p{RGI_Emoji}|\p{ExtPict}\ufe0f?\p{EMod}?(?:\u200d\p{ExtPict}\ufe0f?\p{EMod}?)*/gv;
 const bad=/\p{M}{3}|[[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{DI}\u2800\ufffc]--[\t\n]]/v;
 const lf=s=>s.replace(/\r\n/g,'\n');
 const chars=(s,w)=>{
@@ -50,19 +52,21 @@ const chars=(s,w)=>{
 };
 const wide=s=>s.replace(/[\t\u200c\u200d]/g,'..........');
 const size=(s,w,max=80000)=>{
-  const l=wide(lf(s)).split('\n'),n=l.map(x=>x.length),sum=a=>a.reduce((x,y)=>x+y,0);
+  const l=wide(lf(s)).replace(/\n(?![^])/,'').split('\n'),n=l.map(x=>x.length),sum=a=>a.reduce((x,y)=>x+y,0);
   if(l.length>400)no(w+' has '+l.length+' lines, 400 at most. Work in several smaller parts.');
   if(Math.max(...n)>1900)no(w+' has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.');
   if(sum(n)>max||sum(n.filter(x=>x>500))>10000)no(w+' is too long. Work in several smaller parts.');
 };
 const text=(s,w)=>{size(s,w);chars(s,w)};
 const W=+E.COLUMNS||120,H=+E.LINES||30;
+const col=s=>{let n=0;for(const u of s)n+=u<'\u1100'||u>'\u1dff'&&u<'\u2300'||u>'\u24ff'&&u<'\u2600'?1:2;return n};
+const flat=s=>wide(lf(s).replace(emoji,x=>'\u4e00'.repeat([...x.replace(/[\ufe0f\u200d]/g,'')].length)));
 const rows=(s,w)=>{
   let n=0;
-  for(const l of wide(lf(s)).replace(/\p{M}/gu,'').split('\n')){
+  for(const l of flat(s).split('\n')){
     let c=0;n++;
     for(const x of l.split(/(?<= )/)){
-      let k=0;for(const u of x)k+=u<'\u1100'||u>'\u1dff'&&u<'\u2300'||u>'\u24ff'&&u<'\u2600'?1:2;
+      const k=col(x);
       if(c&&c+k>w){n++;c=0}
       c+=k;while(c>w){n++;c-=w}
     }
@@ -70,6 +74,7 @@ const rows=(s,w)=>{
   return n;
 };
 const fit=(a,room,w,max)=>{
+  if(W<40)no('the window is less than 40 columns wide. Ask the person to enlarge it.');
   size(a.join('\n'),'it',max);
   const n=a.reduce((x,s)=>x+rows(s,W-w),0);
   if(n>room)no('it takes '+n+' rows and a window of '+W+' x '+H+' has room for '+Math.max(room,0)+'. Make it shorter or split it (a long script: write it to a file, then run it), or ask the person to enlarge the window.');
@@ -85,6 +90,10 @@ const top=async d=>{for(let x=d;;x=P.dirname(x)){if(await fs.stat(P.join(x,'.git
 const read=async(p,c)=>{
   if(process.platform==='win32'?!/^[a-z]:[\\/]/i.test(p)||p.includes(':',2):!P.isAbsolute(p))no('its path is not a plain path on a drive.');
   const f=await real(p);
+  for(const [d,x] of [[c.cwd,p],[await real(c.cwd),f]]){
+    const y=P.relative(d,x);
+    if(col(flat(/^\.\.[\\/]/.test(y)?x:y))>150)no('its path is longer than 150 characters. Use a shorter one, or leave it to the person.');
+  }
   let mine=false;
   for(const d of [await top(c.cwd),E.CLAUDE_PROJECT_DIR,P.join(E.CLAUDE_CONFIG_DIR||P.join(require('os').homedir(),'.claude'),'plans')])if(d){
     const x=P.relative(await real(d),f);
@@ -130,8 +139,10 @@ const check=async c=>{
     if(await old(i.notebook_path,o=>cell(o,i))===null)no('there is no such notebook.');
   }else if(t==='Workflow'){
     if(i.name)no('a workflow given by its name does not show its script. Give the script.');
+    if(i.script&&i.scriptPath)no('it gives a script and the path of another. Give one of them.');
+    if(i.args){const a=JSON.stringify(i.args);size(a,'its args',1900);text(typeof i.args==='string'?i.args:a,'its args')}
     if(i.scriptPath&&await old(P.resolve(c.cwd,i.scriptPath),o=>text(o,'its script'))===null)no('there is no such script.');
-    text([i.script,i.args&&JSON.stringify(i.args,null,1)].filter(Boolean).join('\n'),'it');
+    text(i.script||'','it');
   }else if(['Bash','PowerShell','Monitor'].includes(t)){size(i.description||'','its description',1900);fit(values(i),H-15,8,10000)}
   else fit([values({...i,[{Agent:'prompt',Task:'prompt',Skill:'args'}[t]]:0}).join(' ')],H-20,14,1900);
 };

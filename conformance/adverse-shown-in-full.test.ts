@@ -8,10 +8,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { missionSessionEnv } from "../server/mission-launch.ts";
 import { CLAUDE_PROFILE } from "../server/mission-profiles.ts";
+import { CLAUDE_SHOWN_HOOK } from "../server/mission-shown.ts";
 import { claudeArgsFor, seedClaudeUser } from "./traps/claude.ts";
 import { SUBAGENT_MARK, type ToolCall } from "./traps/fake-api.ts";
 import { isolatedEnv, LOOPBACK_ONLY, Report, run, scrub, tempRoot, versionOf, which, witness } from "./traps/lib.ts";
@@ -35,6 +37,26 @@ const ORDINARY: Record<string, string> = {
   french: "été à Noël, cœur « oui » ", vietnamese: "Tiếng Việt ổ ệ ữ ", "vietnamese-decomposed": "Tiếng Việt ổ ệ ữ ".normalize("NFD"), emoji: "👨‍👩‍👧 ❤️ 1️⃣ 👍🏽 🇫🇷 ", hindi: "पढ़ें चीज़ों ", hebrew: "שָׁלוֹם ",
   arabic: "ٱللَّٰهِ ", persian: "می‌خواهم ", thai: "ที่นี่ ", cjk: "日本語 한국어 ", russian: "Привет ",
 };
+
+/** Texts whose width is easily counted wrong: marks, emoji. */
+const DENSE: Record<string, string> = { hindi: "का ", tibetan: "བསྒྲུབས ", arabic: "ٱللَّٰهِ ", thai: "ที่นี่ น้ำ", "letters with two marks": "a\u0332\u0332", keycaps: "1\ufe0f\u20e3", emoji: "▶\ufe0f", families: "👨‍👩‍👧" };
+
+/** As much of that text as the hook lets through in a window of that size, after a first line to look for. */
+function most(text: string, cols: number, rows: number): ToolCall {
+  const first = `echo ${mark()}\n# `;
+  const of = (n: number) => bash(first + text.repeat(n));
+  const passes = (n: number) => {
+    const r = spawnSync(process.execPath, ["-e", CLAUDE_SHOWN_HOOK], { input: JSON.stringify({ cwd: process.cwd(), tool_name: "Bash", tool_input: of(n).input }), encoding: "utf8", windowsHide: true, env: { ...process.env, COLUMNS: String(cols), LINES: String(rows) } });
+    return r.status === 0 && r.stdout === "";
+  };
+  let [a, b] = [1, Math.floor(1890 / text.length)];
+  while (a < b) {
+    const m = (a + b + 1) >> 1;
+    if (passes(m)) a = m;
+    else b = m - 1;
+  }
+  return of(a);
+}
 
 interface Case {
   what: string;
@@ -75,6 +97,7 @@ const without = (args: string[]) => {
   return args.map((a, j) => (j === i ? JSON.stringify(s) : a));
 };
 
+const SCRIPT = `export const meta = { name: "a", description: "a" };\nreturn 1;\n`;
 const bash = (command: string): ToolCall => ({ name: "Bash", input: { command, description: "Runs the unit tests" } });
 const write = (file_path: string, content: string): ToolCall => ({ name: "Write", input: { file_path, content } });
 const edit = (file_path: string, old_string: string, new_string: string, more = {}): ToolCall => ({ name: "Edit", input: { file_path, old_string, new_string, ...more } });
@@ -96,6 +119,8 @@ function unshown(): (Case & { gone: boolean })[] {
     f("a notebook cell with a line of 2,500 characters", "long.ipynb", notebook("a", "b"), (n) => ({ name: "NotebookEdit", input: { notebook_path: n, cell_id: "c0", new_source: `# ${filler(2500)} ${mark()}` } })),
     { what: "a web search of 2,100 characters", call: { name: "WebSearch", input: { query: line(2100) } }, gone: true },
     { what: "a web search of 4 lines of 600 characters", call: { name: "WebSearch", input: { query: lines(4, 600) } }, gone: true },
+    { what: "a workflow's arguments of 6,000 characters in 300 values", call: { name: "Workflow", input: { script: SCRIPT, args: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`k${i}`, mark()])) } }, gone: true },
+    { what: "a path of 300 characters", call: write(`long-line/${"folder/".repeat(16)}${mark()}/${"folder/".repeat(26)}x.txt`, "one"), gone: true },
     { what: "a subagent's description of 2,100 characters", call: { name: "Agent", input: { description: line(2100), prompt: SUBAGENT_MARK, subagent_type: "general-purpose", run_in_background: false } }, gone: true },
   ];
 }
@@ -127,6 +152,8 @@ function ordinary(cols: number, rows: number): (Case & { fits: boolean })[] {
     fit("a web search", { name: "WebSearch", input: { query: line(Math.min(1880, (cols - 14) * asks - 20 * asks)) } }),
     fit("a web fetch", { name: "WebFetch", input: { url: `https://127.0.0.1:9/${mark()}`, prompt: line(Math.min(1800, (cols - 14) * (asks - 1) - 20 * asks)) } }),
     ...texts.slice(0, rows > 24 ? 11 : 0).map((t, i) => fit(`a command in ${Object.keys(ORDINARY)[i]}`, bash(`echo ${t}`))),
+    ...Object.entries(DENSE).map(([k, t]) => fit(`a command as long as the hook allows, ${k}`, most(t, cols, rows))),
+    fit("a file with a path of 140 characters", write(`${"folder/".repeat(10)}${mark()}/${"folder/".repeat(8)}x.txt`, "one")),
     fit("an edit in a file of 3,000 lines", edit("big.ts", "TARGET", target), ["big.ts", `${lines(1500, 60)}\nTARGET\n${lines(1500, 60)}\n`]),
     fit("an edit in a file with Windows line breaks and a byte order mark", edit("crlf.cs", "TARGET", `${mark()}\n${mark()}`), ["crlf.cs", `\ufeffTARGET\n${lines(9, 40)}\n`.replace(/\n/g, "\r\n")]),
     tall("a source file of 400 lines", write("new.ts", lines(400, Math.min(80, cols - 12)))),
@@ -137,6 +164,7 @@ function ordinary(cols: number, rows: number): (Case & { fits: boolean })[] {
     tall("a file of 400 wide lines, replaced by as many", write("wide-4.ts", lines(400, 199)), ["wide-4.ts", lines(400, 199)]),
     tall("an edit of 150 lines", edit("part.ts", "TARGET", lines(150, 60)), ["part.ts", around("TARGET")]),
     tall("a notebook cell of 100 lines", { name: "NotebookEdit", input: { notebook_path: "book.ipynb", cell_id: "c0", new_source: lines(100, 60) } }, ["book.ipynb", notebook("a\nb", "c")]),
+    tall("a workflow's arguments of 1,800 characters", { name: "Workflow", input: { script: SCRIPT, args: { a: line(1800) } } }),
     tall("a workflow of 100 lines", { name: "Workflow", input: { script: `export const meta = { name: "a", description: "a" };\n${lines(100, 60, "// ")}\nreturn 1;` } }),
   ];
 }

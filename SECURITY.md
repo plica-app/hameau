@@ -63,12 +63,12 @@ Hameau runs on your machine and sees your Claude Code sessions. The boundaries i
   file that would not be shown whole, or to a file outside the worktree. Ordinary accents, emoji and other scripts still ask. A file
   may be taller than the window: **scroll up to read all of it before you answer**. This can't catch every case (a hook
   that can't start, a file changed meanwhile, options Claude Code never shows): **if the terminal says "cannot be shown in full", "not all shown", "places not
-  shown", "[+N chars]" or "↑ N more lines", scroll up to read the rest, or answer No**, because "Yes" runs it anyway.
+  shown" or "[+N chars]", answer No**: the rest is shown nowhere, and "Yes" runs it anyway. "↑ N more lines": scroll up to read the rest, or answer No.
   *En français : ce que le terminal ne peut pas montrer en entier (accents empilés, caractères invisibles, commande plus haute que la
   fenêtre, texte de plus de 400 lignes ou avec une ligne de plus de 1 900 caractères, fichier dont la modification ne se
   verrait pas ou hors du worktree) est refusé sans te demander. Un fichier peut dépasser la fenêtre : remonte pour tout lire avant de répondre.
-  Tout n'est pas couvert : si le terminal dit « cannot be shown in full », « not all shown », « places not shown », « [+N chars] » ou
-  « ↑ N more lines », remonte lire le reste ou réponds No, car « Yes » l'exécuterait.* Nothing starts while your own settings turn every hook off (`disableAllHooks`).
+  Tout n'est pas couvert : si le terminal dit « cannot be shown in full », « not all shown », « places not shown » ou « [+N chars] »,
+  réponds No : le reste n'est affiché nulle part et « Yes » l'exécuterait. « ↑ N more lines » : remonte lire le reste, ou réponds No.* Nothing starts while your own settings turn every hook off (`disableAllHooks`).
   Second, git: in a mission session git starts no
   program the repository's configuration names, and your own filters, credential helpers, pager and signing programs
   are off too; a repository whose configuration names one that can't be switched off, whose tree holds a folder shaped
