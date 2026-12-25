@@ -1,4 +1,4 @@
-# Git sans exécution / git without execution (PLIC-26 Q5) — profile git-v1
+# Git sans exécution / git without execution (Q5) — profile git-v1
 git: git version 2.51.2.windows.1
 os: win32 x64
 pièges armés / traps armed: 11 hooks in .git/hooks and .husky (core.hooksPath=.husky), filter driver trapf, LFS driver (global), submodule.recurse=true, core.fsmonitor, partial clone with lazy fetch

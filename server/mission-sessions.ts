@@ -1,4 +1,4 @@
-// Missions: the sessions Hameau started for a remote request (MI-7, PLIC-27). Local only.
+// Missions: the sessions Hameau started for a remote request. Local only.
 //
 // - The cap: how many run now (spec, "Local caps": sessions of remote origin at once).
 // - The origin: a session started here carries HAMEAU_AGENT_ID=mission:<token>; its hooks report that id,

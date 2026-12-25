@@ -1,9 +1,9 @@
-// The mission card (docs/spec/missions.md, "The card"), MI-5: shown when a request passed every check
+// The mission card (docs/spec/missions.md, "The card"): shown when a request passed every check
 // on this machine. Built from local data only: who asks is the link's address and local name (never
 // the server's label); the ticket key and the tool are the only values that came from the request,
 // after validation. Every text is plain text, never markdown or HTML.
 //
-// Refuse is the default (Enter and Escape refuse). Start (MI-7) shows only with the plan the launcher
+// Refuse is the default (Enter and Escape refuse). Start shows only with the plan the launcher
 // resolved, works only after the card has been in view for 2 seconds without interruption (the page
 // visible; counted from the moment it is, here and by the daemon, which this card tells), and only with a
 // pointer click (a click produced by the keyboard is ignored). It sends the plan's fingerprint: the launcher launches

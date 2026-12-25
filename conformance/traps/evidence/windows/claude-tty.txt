@@ -1,4 +1,4 @@
-# Claude Code — interactive: trust dialog, statusLine, user hooks (PLIC-26 Q2, Q3)
+# Claude Code — interactive: trust dialog, statusLine, user hooks (Q2, Q3)
 claude: 2.1.357 (Claude Code); pty: @lydell/node-pty (outside the repository)
 
 ## Contrôle / control 1: a repository the person never trusted, no flag

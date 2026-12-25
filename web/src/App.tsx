@@ -332,7 +332,7 @@ export function App() {
         />
       )}
 
-      {/* A mission request that passed every check on this machine (MI-5): above everything, Refuse focused. */}
+      {/* A mission request that passed every check on this machine: above everything, Refuse focused. */}
       {state?.missions?.card && <MissionCard key={state.missions.card.id} card={state.missions.card} onToast={showToast} />}
 
       {toast && (

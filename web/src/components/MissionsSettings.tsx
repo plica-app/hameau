@@ -1,4 +1,4 @@
-// Missions in the Bureau (docs/spec/missions.md, "Turning missions on, on the machine"), MI-4:
+// Missions in the Bureau (docs/spec/missions.md, "Turning missions on, on the machine"):
 // per link, the opt-in (with its consent text, confirmed again whenever the wording changes) and the
 // allowed folders; for the machine, the emergency switch and the local limits.
 //

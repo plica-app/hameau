@@ -1,5 +1,5 @@
 // POST /v1/capabilities (docs/spec/missions.md): what the person allowed on a link, so the server's
-// screen only offers launches the machine would take. MI-4 (PLIC-24).
+// screen only offers launches the machine would take.
 //
 // - Sent only after the local opt-in (server/mission-links.ts), to an https:// link whose last good
 //   /v1/me says `missions: 1` with the pinned owner. Sent when it changes, when missions are turned on,

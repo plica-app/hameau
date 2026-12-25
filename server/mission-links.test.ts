@@ -164,7 +164,7 @@ test("a later /v1/me with another owner turns missions off and says why", () => 
   assert.equal(ml.missionsOf(linkOf("A")).alert, null);
 });
 
-test("lockout (for MI-5) and turning off keep the workspaces", () => {
+test("lockout and turning off keep the workspaces", () => {
   writeOldLinks();
   ml.setWorkspace("A", ws());
   ml.enableMissions("A", ml.MISSIONS_CONSENT_VERSION, ME);

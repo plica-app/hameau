@@ -1,4 +1,4 @@
-// Missions without Francois, Windows: opening the session in a new, visible console (MI-7, PLIC-27).
+// Missions without Francois, Windows: opening the session in a new, visible console.
 // docs/spec/missions-launch-matrix.md, section 6, and the proof conformance/traps/visible-launch.ts.
 //
 // The Hameau service runs under `conhost --headless`; Node can't ask for a new console nor for a shown

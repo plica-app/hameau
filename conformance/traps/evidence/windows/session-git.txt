@@ -1,4 +1,4 @@
-# Git lancé par l'outil au démarrage / git run by the tool at session start (PLIC-26 Q5, after launch)
+# Git lancé par l'outil au démarrage / git run by the tool at session start (Q5, after launch)
 trap: the git trap (hooks via core.hooksPath=.husky and .git/hooks, filter driver in .git/config, LFS driver in the global config, fsmonitor), worktree created by the neutralised sequence
 each tool runs twice: without the session's git environment (control), then with it (git-session-v3, 28 settings)
 claude (neutralised, without the session's git environment) — git marks: ["git-lfs-clean"]

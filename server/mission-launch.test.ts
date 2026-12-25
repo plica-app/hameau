@@ -1,4 +1,4 @@
-// MI-7 (PLIC-27): the plan, its fingerprint, the argv of each allowed cell, and the launch.
+// The plan, its fingerprint, the argv of each allowed cell, and the launch.
 // No real CLI is ever started: the tools are empty files, the console is a fake. git is real (Windows) in the
 // tests that say so, on temporary repositories.
 

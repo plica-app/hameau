@@ -1,4 +1,4 @@
-// MI-7: the Windows launch helper. Its visible launch is proved from the service's context by
+// the Windows launch helper. Its visible launch is proved from the service's context by
 // conformance/traps/visible-launch.ts (it opens windows: not part of `npm test`); here, what it refuses and the
 // vector it is given. No window opens in these tests.
 

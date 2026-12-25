@@ -1,4 +1,4 @@
-// Which agent tools are on this machine, for missions (MI-4): Claude Code, Codex, Grok, Francois.
+// Which agent tools are on this machine, for missions: Claude Code, Codex, Grok, Francois.
 //
 // Found by their known install paths only, and their version read from files (a package.json, a
 // version folder's name, an Info.plist). Nothing is ever run: no tool, no shell, no `--version`. No
@@ -12,7 +12,7 @@
 // native installer (~/.local/bin, ~/.local/share/claude/versions), Codex's standalone installer and
 // Francois's installer. The npm, Homebrew, /usr and nvm layouts follow npm's usual global layout and
 // are not checked on a real macOS or Linux machine yet. Grok: NOT VERIFIED. The `grok` program and the
-// `@vibe-kit/grok-cli` package are an assumption to confirm with MI-6 before any launch relies on it.
+// `@vibe-kit/grok-cli` package are an assumption to confirm before any launch relies on it.
 
 import fs from "node:fs";
 import os from "node:os";

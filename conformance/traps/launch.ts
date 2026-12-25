@@ -1,9 +1,9 @@
-// Launch without Francois (question 6 of PLIC-26), Windows: the Hameau service runs as a scheduled task of the
+// Launch without Francois (question 6 of the launch matrix), Windows: the Hameau service runs as a scheduled task of the
 // person (InteractiveToken) under `conhost --headless`, so a session must get a NEW, visible console. No shell,
 // no .cmd/.bat, no `wt.exe` (it splits its command line on `;`), the program by absolute path.
 //
 // A stand-in program (node.exe running a script) records the argv it received and the console it is attached to;
-// a parent started under `conhost --headless`, like the service, launches it the way MI-7 will. The window shows
+// a parent started under `conhost --headless`, like the service, launches it the way the launcher does. The window shows
 // for a few seconds on the desktop.
 
 import { spawnSync } from "node:child_process";
@@ -24,7 +24,7 @@ export function conhostSafe(argv: string[]): boolean {
 }
 
 /**
- * The spike's candidate (MI-6), NOT what MI-7 ships: MI-7 uses its own helper (server/windows-launch.ts, proof in
+ * The spike's candidate, NOT what ships: the launcher uses its own helper (server/windows-launch.ts, proof in
  * visible-launch.ts). conhost.exe (absolute path, System32), no shell, with the tool's absolute path and argv after it. conhost opens a new visible console window in the person's session and runs the command
  * line it received; Node quotes each argument (MSVC rules) and the tool parses them back.
  */
@@ -75,7 +75,7 @@ setTimeout(() => process.exit(0), 6000);
 export function proveLaunch(): Report {
   const root = tempRoot("launch");
   const r = new Report("launch", [root]);
-  r.log("# Lancement sans François / launch without Francois (PLIC-26 Q6)");
+  r.log("# Lancement sans François / launch without Francois (Q6)");
   r.log(`os: ${process.platform} ${process.arch}`);
   if (process.platform !== "win32") {
     r.log("This proof is written for Windows; see the matrix for the macOS and Linux procedure.");
@@ -140,7 +140,7 @@ export function proveLaunch(): Report {
   r.log(g2 ? `argv exact: ${JSON.stringify(g2.args) === JSON.stringify(HOSTILE_ARGS)}; TTY: ${g2.stdinTTY && g2.stdoutTTY}` : "FINDING: the session did not start either: conhost.exe only runs the command when its parent has a real (non-headless) console");
   r.log(`conhost: visible window holding the session's title: ${g2?.window ?? "none found"} — this proof's own parent chain is hidden, and Node only passes SW_SHOWDEFAULT, which inherits it`);
   r.expect("node detached: no visible window", !g1?.window);
-  r.log("NOT PROVED: a launch from the service that opens a VISIBLE terminal. MI-7 needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.");
+  r.log("NOT PROVED: a launch from the service that opens a VISIBLE terminal. The launcher needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.");
 
   r.section("3. Hazard: conhost expands %VAR% in its command line");
   const o3 = path.join(root, "percent.json");

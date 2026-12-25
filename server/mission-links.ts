@@ -1,6 +1,6 @@
 // Missions, machine side: the local opt-in (docs/spec/missions.md, "Turning missions on, on the
-// machine"). MI-4 (PLIC-24). Nothing here talks to a server: server/capabilities.ts announces what this
-// allows, MI-5 will read requests against it.
+// machine"). Nothing here talks to a server: server/capabilities.ts announces what this
+// allows, server/mission-inbox.ts reads requests against it.
 //
 // - Off on every link, existing or new, until the person turns missions on, on the machine (the Bureau
 //   or `hameau missions enable`). No server route changes any of this.
@@ -28,7 +28,7 @@ import { isRecord, readJsonCached, forgetCached, writeFileAtomic } from "./files
 import { expandHome, paths } from "./paths.ts";
 import { readLinks, updateLink, type CloudLink } from "./publish.ts";
 
-// --- Choices kept in one place (open questions of the spec, see the report of MI-4) -------------
+// --- Choices kept in one place (open questions of the spec) -------------
 
 /** Version of the consent wording (shared/missions-consent.ts): a new one asks every link again. */
 export { MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
@@ -175,7 +175,7 @@ export function disableMissions(linkId: string): LinkMissions {
   });
 }
 
-/** Lockout (MI-5): off as if the person had done it, and the Bureau says why. */
+/** Lockout: off as if the person had done it, and the Bureau says why. */
 export function lockLink(linkId: string): LinkMissions {
   return save(linkId, (m) => {
     m.on = false;

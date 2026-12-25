@@ -1,4 +1,4 @@
-// Conformance, missions side (docs/spec/missions.md), MI-4: a real daemon, a link left by an earlier
+// Conformance, missions side (docs/spec/missions.md): a real daemon, a link left by an earlier
 // version, and a fake team server over https://127.0.0.1 that serves missions and gives its owner.
 // Nothing may change on that link until the person acts on the machine; once they do, what is
 // announced fits the strict schema and holds no path.
@@ -92,7 +92,7 @@ test("turned on, on the machine: the capabilities fit the strict schema and hold
   const body = JSON.parse(sent.body) as { workspaces: { label: string; prefixes: string[]; providers: string[]; francois: boolean }[] };
   assert.deepEqual(body.workspaces.map((w) => [w.label, w.prefixes, w.providers, w.francois]), [["Workspace 1", ["DEMO"], ["claude"], false]]);
   for (const secret of [tmp, folder(), "Client-Secret-Corp", "payments-api", d.home, "\\\\", "/"]) assert.ok(!sent.body.includes(secret), secret);
-  // Missions on: the daemon asks for requests (MI-5), over https:// only, with the device token.
+  // Missions on: the daemon asks for requests, over https:// only, with the device token.
   const asked = await until("asked for missions", () => srv.received.find((r) => r.path === "/v1/missions"), 20_000);
   assert.equal(asked.auth, `Bearer ${TOKEN}`);
 

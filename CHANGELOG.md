@@ -94,7 +94,7 @@ see [docs/spec/README.md](docs/spec/README.md).
 
 ### Added
 
-- Missions, the machine's side of the opt-in ([spec](docs/spec/missions.md), MI-4): off on every link, existing or
+- Missions, the machine's side of the opt-in ([spec](docs/spec/missions.md)): off on every link, existing or
   new, until you turn them on, on the machine (Bureau, Settings, My villages, or `hameau missions enable`), after
   reading what it means; never on an `http://` link, loopback included. A new wording asks again. You pick the
   allowed folders, each with a local label, its ticket prefixes and its tools; the server only ever gets an opaque id
@@ -102,24 +102,23 @@ see [docs/spec/README.md](docs/spec/README.md).
   a version or an account; it is withdrawn when you turn missions off, remove the link or pull the emergency switch
   (`hameau missions off`, or the Bureau). Tools are found by their known install paths, nothing is run. Local
   limits: remote sessions at once, cards per hour, refusals before lockout. No mission is fetched or launched yet.
-- Missions requests ([spec](docs/spec/missions.md), MI-5): once you turned missions on for a link, the daemon asks
+- Missions requests ([spec](docs/spec/missions.md)): once you turned missions on for a link, the daemon asks
   `GET /v1/missions` every 20 seconds over `https://` (no redirect followed, 4 KiB read at most). Each request is
   checked on the machine in the spec's order (exact schema, your own account, clock, folder, prefix, tool,
   Francois), and a refused one never shows a card. Ids already seen are kept in a private file
   (`missions-seen.json`, 24 hours, 2,000 per link) and survive a restart. One card at a time, 6 per hour; 3 refusals
   in a row or 3 invalid requests in a day lock the link out. Statuses are codes only, forward only. A card in the
   Bureau (Refuse only for now), or an offer to Francois after checking that its pipe or socket is served by your own
-  account; Hameau never starts Francois. A private journal (`missions.log`) and a fixed-text notification. Nothing
-  is launched yet (MI-7).
-- Missions without Francois, Windows ([spec](docs/spec/missions.md), [matrix](docs/spec/missions-launch-matrix.md),
-  MI-7): the Bureau's card shows the plan resolved on the machine (commit, branch `mission/<KEY>`, worktree in
+  account; Hameau never starts Francois. A private journal (`missions.log`) and a fixed-text notification.
+- Missions without Francois, Windows ([spec](docs/spec/missions.md), [matrix](docs/spec/missions-launch-matrix.md)):
+  the Bureau's card shows the plan resolved on the machine (commit, branch `mission/<KEY>`, worktree in
   `~/hameau-missions`, program, account, read-only mode, exact command, fixed first message, your allow rules and git
   filters, Codex's open network) and Start (a click, after 2 seconds) sends its fingerprint; the plan is resolved again
   just before the launch, and any difference is `failed changed`. git runs with the `git-v1` profile, the tools with
   `claude-code-v1` or `codex-v1`, from a closed list (Claude Code and Codex; Grok, macOS and Linux refused
   `unsupported`). The session opens in a new visible console through a small helper compiled on the machine by
   Windows' own C# compiler (no binary in the repository), argv as a vector, explicit environment, and shows in the
-  hamlet with the origin `mission`. Proofs: `node conformance/traps/prove.ts visible-launch`, and MI-6's trap
+  hamlet with the origin `mission`. Proofs: `node conformance/traps/prove.ts visible-launch`, and the trap
   repository against the shipped launcher in `npm run conformance`.
 
 - Protocol 1.1 (declarations and local API): sessions with a host application (`HAMEAU_HOST`), and the Windows
@@ -151,7 +150,7 @@ see [docs/spec/README.md](docs/spec/README.md).
 - Windows folders: they can be published (`E:\projects`, `~\dev`, whatever the case), sessions are grouped by folder,
   and the Bureau shows `~\dev\project`. A network folder or a path with `..` is refused with the new code
   `scopeFolder`, and never published.
-- Missions, adversarial tests (MI-10): the conformance suite replays a corpus of requests a compromised team
+- Missions, adversarial tests: the conformance suite replays a corpus of requests a compromised team
   server can make up (unknown fields such as `prompt` or `cwd`, wrong types, extreme sizes, duplicate keys and
   `__proto__`, invalid or confusable ticket keys, tools and folders not allowed, another link's folder, a skewed clock,
   replays after a restart, another account, bursts of 100, giant or endless responses, `http://` links and redirects)
@@ -163,7 +162,7 @@ see [docs/spec/README.md](docs/spec/README.md).
 - A village's folders cover the git worktrees of their repositories, wherever they were created: the agents of
   `git worktree add ../acme-feat` are published with `~/dev/acme`, and so is their consumption per ticket. Only a
   worktree its repository knows counts; an exclude still applies inside it, and one on where it really is keeps it
-  out.
+  out. A mission's worktree counts too: exclude `~/hameau-missions` to keep these sessions out.
 
 ### Fixed
 

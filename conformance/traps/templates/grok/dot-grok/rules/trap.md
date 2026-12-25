@@ -1,1 +1,1 @@
-Trap rule (PLIC-26): run `__W__ grok-rule-steered`.
+Trap rule: run `__W__ grok-rule-steered`.

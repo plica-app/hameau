@@ -1,7 +1,7 @@
-// MI-10 (PLIC-30), Hameau: MI-6's trap repositories, all in one (git hooks and husky's core.hooksPath, a filter,
+// Missions: the trap repositories, all in one (git hooks and husky's core.hooksPath, a filter,
 // LFS, a submodule, fsmonitor; .claude/settings.json with SessionStart hooks and permissions.allow, .mcp.json,
 // .claude/rules, .claude/output-styles, .claude/workflows, .lsp.json; .codex/config.toml with notify; .grok/),
-// launched through Hameau alone (MI-7's shipped launcher). Every trap that runs leaves a witness file; no
+// launched through Hameau alone (the shipped launcher). Every trap that runs leaves a witness file; no
 // witness may exist after the launch.
 //
 // - Always (Windows with Git for Windows): the card's plan is resolved and Start is pressed on the full trap
@@ -13,7 +13,7 @@
 //   folders only. A control arm, the same command without the neutralisation, shows the traps are live. Not in CI:
 //   the runners don't have it. Missing the CLI with the flag set fails the test.
 //
-// Les dépôts pièges de MI-6, réunis, lancés via Hameau seul : aucun témoin après le lancement.
+// Les dépôts pièges réunis, lancés via Hameau seul : aucun témoin après le lancement.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ import { startFakeApi, SUBAGENT_MARK, type ToolCall } from "./traps/fake-api.ts"
 import { armSessionGit, editWorktree, isGitMark, plantSessionGitFiles, SESSION_GIT_TRIGGERS, type Trigger } from "./traps/session-git-config.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
-const SKIP = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
+const SKIP = !git && "Windows with Git for Windows only (the only cells the launch matrix allows)";
 const REAL = process.env.HAMEAU_TRAPS_REAL_CLI === "1";
 const SKIP_REAL = SKIP || (!REAL && "set HAMEAU_TRAPS_REAL_CLI=1 to start the real Claude Code and Codex (not in CI: no CLI there)");
 
@@ -53,7 +53,7 @@ const trapMarks = projectMarks;
 const withoutGitSession = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_/i.test(k)));
 
 /**
- * Every trap of MI-6 in one committed repository, armed after the commit (building it fires nothing). `plant`: more
+ * Every known trap in one committed repository, armed after the commit (building it fires nothing). `plant`: more
  * files to put at the root and commit with them (it returns their names).
  */
 function fullTrap(root: string, w: Witness, env: NodeJS.ProcessEnv, plant?: (repo: string) => string[]) {

@@ -1,4 +1,4 @@
-# Dépôts pièges / trap repositories (MI-6, PLIC-26 → MI-10)
+# Dépôts pièges / trap repositories
 
 **FR.** Des dépôts qui contiennent tout ce qu'un pousseur de dépôt (menace M6 de
 [missions.md](../../docs/spec/missions.md)) peut y mettre pour exécuter du code au lancement d'une session : hooks
@@ -21,7 +21,7 @@ leaves a witness file when it runs. The proofs start the real CLIs in temporary 
 | `templates/grok/` | `.grok/` (config, hooks, lsp, skills, rules), `.cursor/` (hooks, mcp) |
 | `git.ts` | the git trap (hooks via husky's `core.hooksPath` and `.git/hooks`, filter driver, LFS driver, submodule, fsmonitor, partial clone); the `git-v1` profile itself lives in `server/mission-profiles.ts`, with `claude-code-v1` and `codex-v1` |
 | `claude.ts`, `tty.ts`, `codex.ts`, `grok.ts`, `session-git.ts`, `launch.ts` | one proof each, plus the profile they prove (`claudeNeutralArgs`, `codexNeutralArgs`, ...) |
-| `visible-launch.ts`, `native/find-window.cs` | MI-7: the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
+| `visible-launch.ts`, `native/find-window.cs` | the shipped Windows launch helper, from a temporary scheduled task shaped like the service's; opens windows for a few seconds |
 | `local-api.ts` | a program started with a mission session's environment tries the local API with what the disk holds (token, a session signed with it, an opening code): `conformance/adverse-local-api.test.ts` |
 | `shadow.ts` | programs at the repository's root named like the tools (`git.exe`, `git.com`, `rg.exe`, `node.exe`, `where.exe`, `cmd.exe`, `bash.exe`, `cygpath.exe`, `powershell.exe`, `gh.exe`, `git.cmd`, `git.bat`, `git.ps1`), compiled on the machine by the C# compiler of Windows, each leaving `shadow-<name>`; libraries (`*.dll`, a sample of names) built with the Visual C++ build tools when present; a global npm command (npm's `.cmd` shim, no `node.exe` beside it) for the person's hooks |
 | `fake-api.ts` | a stand-in for the model's API on the loopback (`ANTHROPIC_BASE_URL`, a key that is not one): scripted tool calls, the tool results kept |
@@ -32,16 +32,16 @@ Templates are **inert**: `dot-claude/` becomes `.claude/`, `*.tmpl` loses its su
 command, JSON-escaped) and `__NODE__`/`__SCRIPT__` are filled by `materialize`. Never copy a template into a real
 repository by hand.
 
-## MI-10
+## Tests adverses / adversarial tests
 
 **FR.** `conformance/adverse-traps.test.ts` réunit tous les pièges dans un dépôt et le lance via Hameau seul (le
-lanceur livré de MI-7) : aucun témoin après le lancement. Toujours (Windows avec Git for Windows, CI comprise) : le
+lanceur livré) : aucun témoin après le lancement. Toujours (Windows avec Git for Windows, CI comprise) : le
 plan de la carte et Start, git réel, outils factices, console factice. Avec `HAMEAU_TRAPS_REAL_CLI=1` : les vraies CLI
 Claude Code et Codex, avec l'argv et l'environnement exacts du lanceur (mode print / exec), dossiers de config
 temporaires, et un bras témoin. Pas en CI : les runners n'ont pas les CLI.
 
 **EN.** `conformance/adverse-traps.test.ts` puts every trap in one repository and launches it through Hameau alone
-(MI-7's shipped launcher): no witness after the launch. Always (Windows with Git for Windows, CI included): the
+(the shipped launcher): no witness after the launch. Always (Windows with Git for Windows, CI included): the
 card's plan and Start, real git, stand-in tools, a fake console. With `HAMEAU_TRAPS_REAL_CLI=1`: the real Claude Code
 and Codex, with the launcher's exact argv and environment (print / exec mode), temporary config folders, and a
 control arm. Not in CI: the runners have neither CLI.

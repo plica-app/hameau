@@ -1,4 +1,4 @@
-# Lancement sans François / launch without Francois (PLIC-26 Q6)
+# Lancement sans François / launch without Francois (Q6)
 os: win32 x64
 
 ## Résolution des binaires / binary resolution (absolute path of a real executable, never a shim)
@@ -46,7 +46,7 @@ null
 FINDING: the session did not start either: conhost.exe only runs the command when its parent has a real (non-headless) console
 conhost: visible window holding the session's title: none found — this proof's own parent chain is hidden, and Node only passes SW_SHOWDEFAULT, which inherits it
 PASS node detached: no visible window
-NOT PROVED: a launch from the service that opens a VISIBLE terminal. MI-7 needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.
+NOT PROVED: a launch from the service that opens a VISIBLE terminal. The launcher needs a mechanism that forces a shown window (CreateProcessW with CREATE_NEW_CONSOLE and STARTUPINFO SW_SHOWNORMAL, e.g. a small native helper) and a proof of it.
 
 ## 3. Hazard: conhost expands %VAR% in its command line
 (the session did not start from this parent, see 2b; the expansion was observed from a parent with a console, see the matrix)

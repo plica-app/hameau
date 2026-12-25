@@ -1,9 +1,9 @@
 // Missions: where a request goes once it passed every check (docs/spec/missions.md, "Launching",
-// "Hameau and Francois: mission.offer"). MI-5 (PLIC-25) routes; it never launches anything.
+// "Hameau and Francois: mission.offer"). It routes; it never launches anything.
 //
-// - Without Francois: a card in the Bureau. What it may start, and how, is MI-7's: it plugs in as a
+// - Without Francois: a card in the Bureau. What it may start, and how, is the launcher's: it plugs in as a
 //   `MissionLauncher`. Without one, the card only offers Refuse.
-// - With Francois: one offer through `mission.offer` (MI-8 is Francois's side). Hameau never starts
+// - With Francois: one offer through `mission.offer` (Francois has its own side). Hameau never starts
 //   Francois itself, and checks who serves its pipe before sending a byte (server/francois.ts).
 
 import type { MissionBlock, MissionCardPlan, MissionFailureCode, MissionProvider, MissionRefusalCode } from "../shared/protocol.ts";
@@ -32,10 +32,10 @@ export type PlanRefusal = Extract<MissionRefusalCode, "folder" | "head" | "branc
 export type PreparedPlan = { ok: true; card: MissionCardPlan } | { ok: false; code: PlanRefusal; blocked?: MissionBlock };
 
 /**
- * Without Francois (MI-7). `prepare` resolves the plan once, before the card is shown, and gives what
+ * Without Francois. `prepare` resolves the plan once, before the card is shown, and gives what
  * the card shows with its fingerprint; `start` is called when the person clicked Start on that card,
  * before its expiry, with that fingerprint, and reports what happened through `report` (accepted,
- * started, finished, failed + code). MI-5 never calls anything else.
+ * started, finished, failed + code). The inbox never calls anything else.
  */
 export interface MissionLauncher {
   prepare(h: MissionHandoff): Promise<PreparedPlan>;

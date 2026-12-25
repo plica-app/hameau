@@ -1,4 +1,4 @@
-// MI-7: the local API's Start on the Bureau's card takes a card id, a fingerprint and the Bureau view's id, nothing else.
+// the local API's Start on the Bureau's card takes a card id, a fingerprint and the Bureau view's id, nothing else.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

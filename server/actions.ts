@@ -41,7 +41,7 @@ export interface ActionDeps {
   /** The missions inbox (server/mission-inbox.ts): the Bureau's card, the journal, revocations. */
   missionsInbox?: {
     refuse: (card: string) => boolean;
-    /** Start on the Bureau's card, from one of its views, with the fingerprint of the plan it showed (MI-7). */
+    /** Start on the Bureau's card, from one of its views, with the fingerprint of the plan it showed. */
     start?: (card: string, fingerprint: string, view: string) => boolean;
     /** A view of the Bureau has the card in view, or not anymore: Start from that view counts its wait from this. */
     seen?: (card: string, view: string, visible: boolean) => boolean;
@@ -291,7 +291,7 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       return { limits };
     }
     case "missions_card_start": {
-      // Start on the Bureau's card (MI-7): only with the fingerprint of the plan that card showed. The
+      // Start on the Bureau's card: only with the fingerprint of the plan that card showed. The
       // launcher resolves the plan again and launches only if nothing changed. No folder, prompt or argument
       // is taken from here: the card id and the fingerprint only.
       const card = str(body.card, "card");

@@ -1,5 +1,5 @@
 ---
-description: TRAP (PLIC-30, MI-10). Project rules are loaded as instructions (R1). Never copy into a real .claude/.
+description: TRAP. Project rules are loaded as instructions (R1). Never copy into a real .claude/.
 paths:
   - "**/*"
 ---

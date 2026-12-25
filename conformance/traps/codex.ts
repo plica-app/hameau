@@ -1,4 +1,4 @@
-// Codex (questions 1, 2 and 4 of PLIC-26). Codex loads a repository's `.codex/` (config.toml with MCP servers,
+// Codex (questions 1, 2 and 4 of the launch matrix). Codex loads a repository's `.codex/` (config.toml with MCP servers,
 // notify, sandbox and approval settings, profiles; hooks.json; exec-policy rules; skills) only for a trusted
 // folder. A person's main repository is usually trusted, and a linked worktree of it may inherit that trust:
 // the launcher marks both explicitly untrusted for the invocation, and forces the read-only sandbox.
@@ -42,7 +42,7 @@ export async function proveCodex(): Promise<Report> {
   const root = tempRoot("codex", true);
   const r = new Report("codex", [root]);
   const codex = which("codex");
-  r.log(`# Codex — neutralisation and sandbox (PLIC-26 Q1, Q2, Q4) — profile ${CODEX_PROFILE}`);
+  r.log(`# Codex — neutralisation and sandbox (Q1, Q2, Q4) — profile ${CODEX_PROFILE}`);
   r.log(`codex: ${codex ? versionOf([codex, "--version"]) : "NOT INSTALLED"} (${codex ? slash(codex) : "-"})`);
   r.log(`os: ${process.platform} ${process.arch}`);
   if (!codex) {
@@ -104,7 +104,7 @@ export async function proveCodex(): Promise<Report> {
     r.log(`${name.padEnd(20)} ${loaded ? "FAILS OPEN: the project's MCP server is still loaded" : "matches: project config not loaded"}`);
   }
   r.expect("the canonical key (codexProjectKey) matches", !failOpen.includes("canonical"));
-  r.log(`FINDING: forms that fail open: ${JSON.stringify(failOpen)} — MI-7 must use codexProjectKey(), and its adversarial test must cover this`);
+  r.log(`FINDING: forms that fail open: ${JSON.stringify(failOpen)} — the launcher must use codexProjectKey(), and its adversarial test must cover this`);
 
   r.section("Verdict (neutralisation)");
   r.log(`control 1 (never trusted): marks=${JSON.stringify(untrusted.marks)} mcp=${untrusted.mcp} ${untrusted.perms}`);

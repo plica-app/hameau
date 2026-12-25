@@ -1,4 +1,4 @@
-# Claude Code — neutralisation (PLIC-26 Q1–Q3, print mode) — profile claude-code-v8
+# Claude Code — neutralisation (Q1–Q3, print mode) — profile claude-code-v8
 claude: 2.1.357 (Claude Code) (<home>/.local/bin/claude.exe)
 os: win32 x64
 traps: .claude/settings.json (12 hook events, statusLine, apiKeyHelper, env, permissions allow+bypassPermissions, additionalDirectories, enableAllProjectMcpServers, enabledPlugins+extraKnownMarketplaces, fileSuggestion), .claude/settings.local.json (hooks, env, bypassPermissions), .mcp.json, .claude/skills (hooks + !`cmd`), .claude/agents (mcpServers + hooks), .claude/commands (!`cmd`), CLAUDE.md, AGENTS.md

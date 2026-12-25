@@ -1,4 +1,4 @@
-// Claude Code (questions 1 to 3 of PLIC-26), print mode: which repository files run code at launch, and which
+// Claude Code (questions 1 to 3 of the launch matrix), print mode: which repository files run code at launch, and which
 // flags turn them off while the person's own hooks (~/.claude, Hameau's observation) keep firing.
 // Needs no login: a user-level apiKeyHelper in the temporary CLAUDE_CONFIG_DIR hands a key that is not one.
 // The interactive arm (trust dialog, statusLine) is in claude-tty.ts.
@@ -72,7 +72,7 @@ export async function proveClaude(): Promise<Report> {
   const root = tempRoot("claude");
   const r = new Report("claude", [root]);
   const claude = which("claude");
-  r.log(`# Claude Code — neutralisation (PLIC-26 Q1–Q3, print mode) — profile ${CLAUDE_PROFILE}`);
+  r.log(`# Claude Code — neutralisation (Q1–Q3, print mode) — profile ${CLAUDE_PROFILE}`);
   r.log(`claude: ${claude ? versionOf([claude, "--version"]) : "NOT INSTALLED"} (${claude ? slash(claude) : "-"})`);
   r.log(`os: ${process.platform} ${process.arch}`);
   if (!claude) {

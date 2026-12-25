@@ -1,4 +1,4 @@
-// MI-7 (PLIC-27), acceptance criterion 1: MI-6's trap repository runs nothing when the SHIPPED launcher
+// Missions, acceptance criterion 1: the trap repository runs nothing when the SHIPPED launcher
 // (server/mission-launch.ts) prepares the card and starts the mission; the `post-checkout` hook is not
 // triggered. Control arm: the same trap with a plain `git worktree add` does fire it, so the trap proves
 // something. Real git (Git for Windows, by absolute path); the tools are empty stand-in files and the console
@@ -19,7 +19,7 @@ import { buildGitTrap } from "./traps/git.ts";
 import { isolatedEnv, run, slash, tempRoot, witness } from "./traps/lib.ts";
 
 const git = process.platform === "win32" ? gitCandidates(process.env, process.env.USERPROFILE ?? "").find((p) => fs.existsSync(p)) : undefined;
-const skip = !git && "Windows with Git for Windows only (the only cells MI-6 allows)";
+const skip = !git && "Windows with Git for Windows only (the only cells the launch matrix allows)";
 
 /** The person already trusted this repository in Claude Code (the launcher starts nothing before that). */
 const trust = (env: NodeJS.ProcessEnv, repo: string) => fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR!, ".claude.json"), JSON.stringify({ projects: { [slash(repo)]: { hasTrustDialogAccepted: true } } }));
@@ -89,7 +89,7 @@ function handoff(folder: string, provider: "claude" | "codex", mission = "m-trap
 
 // Claude Code only: Codex without Francois is refused before any card (server/mission-route.ts, launchSupported).
 for (const provider of ["claude"] as const) {
-  test(`MI-6's trap repository runs nothing through the shipped launcher (${provider}); post-checkout not triggered`, { skip }, async () => {
+  test(`the trap repository runs nothing through the shipped launcher (${provider}); post-checkout not triggered`, { skip }, async () => {
     const root = tempRoot(`mi7-${provider}`);
     try {
       const env = isolatedEnv(root);

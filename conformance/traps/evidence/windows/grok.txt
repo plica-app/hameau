@@ -1,4 +1,4 @@
-# Grok — neutralisation and sandbox (PLIC-26 Q1, Q2, Q4) — profile grok-v1
+# Grok — neutralisation and sandbox (Q1, Q2, Q4) — profile grok-v1
 grok: grok 1.0.106 (f5c6f2a85b5a) (<GROK_HOME>/bin/grok.exe)
 os: win32 x64
 traps: .grok/config.toml (mcp_servers, env, permission.allow), .grok/hooks, .grok/lsp.json, .grok/skills, .grok/rules, .cursor/hooks.json, .cursor/mcp.json, and the Claude and Codex traps (.claude/, .mcp.json, .codex/)

@@ -1,4 +1,4 @@
-// Missions: the neutralisation profiles proved by MI-6 (docs/spec/missions-launch-matrix.md), in one place.
+// Missions: the neutralisation profiles proved by the launch matrix (docs/spec/missions-launch-matrix.md), in one place.
 // The launcher (server/mission-launch.ts) applies them; the trap kit (conformance/traps/) proves them with
 // these very values. Changing one of them means replaying the proof and bumping its version.
 

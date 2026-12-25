@@ -1,5 +1,5 @@
 // Missions, machine side: from a request on the server to a card, or to Francois (docs/spec/missions.md).
-// MI-5 (PLIC-25). Nothing here launches anything, and nothing listens: the daemon asks.
+// Nothing here launches anything, and nothing listens: the daemon asks.
 //
 // - Asks GET /v1/missions every 20 s, only on links where the person turned missions on (https://, no
 //   redirect followed, 4 KiB read at most).
@@ -9,7 +9,7 @@
 //   the local receipt.
 // - One card at a time on the machine, N per rolling hour; K human refusals in a row, or 3 invalid
 //   requests in 24 hours, lock the link out (missions off, as if the person had done it).
-// - Routes: without Francois, a card in the Bureau (MI-7's launcher starts it, if one is plugged in);
+// - Routes: without Francois, a card in the Bureau (the launcher starts it, if one is plugged in);
 //   with Francois, an offer through its pipe, after checking who serves it (server/francois.ts).
 
 import crypto from "node:crypto";
@@ -70,7 +70,7 @@ export interface InboxDeps {
   home?: string;
   platform?: NodeJS.Platform;
   francois: FrancoisRoute;
-  /** MI-7: absent, a card only offers Refuse. */
+  /** Absent, a card only offers Refuse. */
   launcher?: MissionLauncher;
   /** A refusal that comes from capabilities the server still shows: send them again at once. */
   capabilitiesTick?: () => void;
@@ -393,7 +393,7 @@ export class MissionInbox {
     this.advance(h.link.id, h.mission, "pending");
   }
 
-  /** The launcher's plan for the card (MI-7); without a launcher, only whether the folder is there. */
+  /** The launcher's plan for the card; without a launcher, only whether the folder is there. */
   private async plan(h: MissionHandoff): Promise<CardPlan> {
     if (!this.d.launcher) return folderExists(h.workspace.path) ? { ok: true } : { ok: false, code: "folder" };
     return this.d.launcher.prepare(h).catch(() => ({ ok: false as const, code: "unsupported" as const }));
@@ -503,7 +503,7 @@ export class MissionInbox {
   }
 
   /**
-   * Start clicked on the Bureau's card (MI-7), with the fingerprint of the plan that card showed. Refused
+   * Start clicked on the Bureau's card, with the fingerprint of the plan that card showed. Refused
    * after expiry, even by a millisecond, and for any other fingerprint (a card the Bureau showed before it
    * changed). Returns whether the launcher was handed the mission.
    */
@@ -787,7 +787,7 @@ export class MissionInbox {
 
   /**
    * Moves a mission forward and queues its status. A status that would go backward is never sent.
-   * MI-7 and MI-8 report through here (accepted, started, finished, failed).
+   * The launcher and Francois's route report through here (accepted, started, finished, failed).
    */
   advance(linkId: string, id: string, status: MissionStatus, code?: MissionRefusalCode | MissionFailureCode): boolean {
     const e = this.d.store.get(linkId, id);

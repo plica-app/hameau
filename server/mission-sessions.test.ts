@@ -1,10 +1,12 @@
-// MI-7: the sessions Hameau started for missions (the cap, the "mission" origin in the hamlet).
+// The sessions Hameau started for missions (the cap, the "mission" origin in the hamlet).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { Agent } from "../shared/protocol.ts";
 
 // Never the real ~/.config/hameau nor ~/.claude: set before the modules that read them are loaded.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-ms-home-"));
@@ -15,6 +17,7 @@ process.env.CLAUDE_SETTINGS = path.join(tmp, "claude", "settings.json");
 process.env.CLAUDE_PROJECTS_DIR = path.join(tmp, "claude", "projects");
 const { MissionSessions } = await import("./mission-sessions.ts");
 const { orphanAgents, ingestHook, setMissionOrigin } = await import("./sources/hooks.ts");
+const { scoped, toBuilding } = await import("./publish.ts");
 
 const T = "0123456789abcdef0123456789abcdef";
 
@@ -108,4 +111,27 @@ test("a quiet mission session (no event for long, its pid unknown) stays shown w
   } finally {
     setMissionOrigin(() => false);
   }
+});
+
+test("a mission's worktree is published with its repository, as an ordinary agent; excluding ~/hameau-missions keeps it out", (t) => {
+  if (spawnSync("git", ["--version"]).status !== 0) return t.skip("git isn't installed");
+  const repo = path.join(tmp, "dev", "api");
+  const cwd = path.join(tmp, "hameau-missions", "DEMO-1-abcdef01");
+  fs.mkdirSync(repo, { recursive: true });
+  const git = (...args: string[]) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "x");
+  git("worktree", "add", "--no-track", "-b", "mission/DEMO-1", cwd, "HEAD");
+
+  const agent = { id: "s1", first: "Lou", status: "working", cwd, interns: [], origin: "mission" } as unknown as Agent;
+  const inScope = scoped([agent], { include: [repo], exclude: [] });
+  assert.equal(inScope.length, 1);
+  assert.equal(scoped([agent], { include: [path.join(tmp, "dev", "other")], exclude: [] }).length, 0);
+  assert.equal(scoped([agent], { include: [repo], exclude: [path.join(tmp, "hameau-missions")] }).length, 0);
+  // Where it comes from stays on the machine.
+  const sent = JSON.stringify(toBuilding(inScope, { name: "x", secret: "s", direct: false }));
+  assert.doesNotMatch(sent, /mission|origin/);
 });

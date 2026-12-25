@@ -1,4 +1,4 @@
-# Lancement visible depuis le service / visible launch from the service (MI-7, PLIC-27)
+# Lancement visible depuis le service / visible launch from the service
 os: win32 x64
 default terminal application (HKCU\Console\%%Startup DelegationTerminal): {00000000-0000-0000-0000-000000000000} = let Windows decide (Windows Terminal when installed)
 C# compiler: present (.NET Framework 4, part of Windows)

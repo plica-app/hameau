@@ -114,7 +114,7 @@ export interface Agent {
   host?: string;
   /**
    * `"mission"`: Hameau started this session for a request from a linked server, after the person confirmed
-   * it on the Bureau's card (docs/spec/missions.md, MI-7). Absent otherwise. Local only: never published.
+   * it on the Bureau's card (docs/spec/missions.md). Absent otherwise. Local only: never published.
    */
   origin?: "mission";
 }
@@ -348,7 +348,7 @@ export type Action =
   /** Refuse the mission card shown in the Bureau (MissionsState.card): nothing starts. */
   | { action: "missions_card_refuse"; card: string }
   /**
-   * Start the mission card shown in the Bureau (MI-7), with the fingerprint of the plan it showed
+   * Start the mission card shown in the Bureau, with the fingerprint of the plan it showed
    * (MissionCardPlan.fingerprint). The launcher resolves the plan again and launches only if it is the same.
    */
   | { action: "missions_card_start"; card: string; fingerprint: string; view: string }
@@ -724,9 +724,9 @@ export interface MissionCard {
   /** Local time of receipt, and of expiry (receipt + 10 min). */
   receivedAt: number;
   expiresAt: number;
-  /** A launcher can start it (MI-7): without one, the card only offers Refuse. */
+  /** A launcher can start it: without one, the card only offers Refuse. */
   startable: boolean;
-  /** Without Francois: the plan the launcher resolved, as the card shows it (MI-7). Start sends its fingerprint. */
+  /** Without Francois: the plan the launcher resolved, as the card shows it. Start sends its fingerprint. */
   plan?: MissionCardPlan;
   /** Why nothing can start yet, when the person can settle it: the card says what to do, and has no plan meanwhile. */
   blocked?: MissionBlock;

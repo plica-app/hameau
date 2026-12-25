@@ -33,7 +33,7 @@ export interface FakeServer {
    */
   missions: unknown[] | string;
   /**
-   * MI-10: answers GET /v1/missions itself (a redirect, a body that never ends, a lying length…) once the
+   * Answers GET /v1/missions itself (a redirect, a body that never ends, a lying length…) once the
    * token is checked. Null: `missions` is served.
    */
   missionsRaw: ((res: http.ServerResponse) => void) | null;

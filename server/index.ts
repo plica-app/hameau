@@ -118,8 +118,8 @@ publisher = startPublisher(() => live.state.agents, ticketPrefixesFor);
 const costs = startCostPublisher({ prefixes: ticketPrefixesFor, accepted: costsAcceptedBy });
 // Missions capabilities: only to links where the person turned missions on, here (server/capabilities.ts).
 const capabilities = startCapabilityPublisher({ me: missionsMeFor, tools: () => missionTools(), francois: () => francois.answers() });
-// Missions without Francois (MI-7, server/mission-launch.ts): the sessions Hameau started (the cap, and the
-// "mission" origin in the hamlet), and the launcher the Bureau's card starts, Windows only (MI-6's matrix).
+// Missions without Francois (server/mission-launch.ts): the sessions Hameau started (the cap, and the
+// "mission" origin in the hamlet), and the launcher the Bureau's card starts, Windows only (the launch matrix).
 const missionSessions = new MissionSessions(paths.missionsSessions());
 setMissionOrigin(
   (id) => !!missionSessions.byAgentId(id),

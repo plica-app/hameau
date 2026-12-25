@@ -17,7 +17,7 @@ import type { FrancoisProbe, FrancoisRoute, MissionLauncher, PreparedPlan, Offer
 import { SeenStore } from "./mission-seen.ts";
 import type { CloudLink } from "./publish.ts";
 
-/** What a launcher's `prepare` gives the card (MI-7), with a fingerprint of the test's choosing. */
+/** What a launcher's `prepare` gives the card, with a fingerprint of the test's choosing. */
 function cardPlan(fingerprint = "f".repeat(64)): MissionCardPlan {
   return { fingerprint, commit: { hash: "a".repeat(40), author: "x", date: "2026-12-17T00:00:00Z", subject: "s" }, branch: "mission/DEMO-137", worktree: "~/wt", tool: "~/claude.exe", account: "~/.claude", mode: "plan", argv: ["~/claude.exe"], brief: "Ticket DEMO-137.", userAllowRules: 0, networkOpen: false };
 }
@@ -102,7 +102,7 @@ function setup(o: { platform?: NodeJS.Platform; francois?: Partial<FrancoisRoute
   return { dir, folder, clock, link, links, posted, inits, offers, cancels, inbox, deps, store, journal, list, raw, statusOf, changes };
 }
 
-test("a valid request: stored, a card in the Bureau, `pending` sent; no launch without MI-7", async () => {
+test("a valid request: stored, a card in the Bureau, `pending` sent; no launch without a launcher", async () => {
   const t = setup();
   const r = req();
   await t.list(r);
@@ -414,9 +414,9 @@ test("a status decided long after receipt (finished) is still posted once, not r
   assert.equal(t.statusOf(r.id).length, n, "no retry past the window");
 });
 
-// --- MI-7: the card carries the launcher's plan, Start its fingerprint -------------------------------------
+// --- the card carries the launcher's plan, Start its fingerprint -------------------------------------
 
-test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerprint, and hands it to the launcher", async () => {
+test("the card shows the launcher's plan; Start needs that plan's fingerprint, and hands it to the launcher", async () => {
   const got: string[] = [];
   const launcher: MissionLauncher = { prepare: async () => ({ ok: true, card: cardPlan("1".repeat(64)) }), start: async (_h, fp) => void got.push(fp) };
   const t = setup({ launcher });
@@ -443,7 +443,7 @@ test("MI-7: the card shows the launcher's plan; Start needs that plan's fingerpr
   assert.equal(t.inbox.state().card, null);
 });
 
-test("MI-7: a plan refused before the card (branch_exists, busy, unsupported) is the refusal sent, no card", async () => {
+test("a plan refused before the card (branch_exists, busy, unsupported) is the refusal sent, no card", async () => {
   for (const code of ["branch_exists", "busy", "unsupported", "head", "folder"] as const) {
     const t = setup({ launcher: { prepare: async () => ({ ok: false, code }), start: async () => {} } });
     const r = req();
@@ -502,7 +502,7 @@ test("a blocked card whose plan is then refused for another reason closes with t
   assert.deepEqual(t.statusOf(r.id), ["received", "pending", "refused:branch_exists"]);
 });
 
-test("MI-7: a launcher whose prepare throws refuses `unsupported`, never shows a card", async () => {
+test("a launcher whose prepare throws refuses `unsupported`, never shows a card", async () => {
   const t = setup({ launcher: { prepare: async () => { throw new Error("boom"); }, start: async () => {} } });
   const r = req();
   await t.list(r);
@@ -510,7 +510,7 @@ test("MI-7: a launcher whose prepare throws refuses `unsupported`, never shows a
   assert.deepEqual(t.statusOf(r.id), ["received", "refused:unsupported"]);
 });
 
-test("MI-7: after a restart, a session started here still running sends nothing; once its process ends, `finished`", async () => {
+test("after a restart, a session started here still running sends nothing; once its process ends, `finished`", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-inbox-started-"));
   let alive = true;
   const launcher: MissionLauncher = {

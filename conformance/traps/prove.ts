@@ -1,4 +1,4 @@
-// Replays the proofs of docs/spec/missions-launch-matrix.md (MI-6, PLIC-26) on this machine, against the CLIs
+// Replays the proofs of docs/spec/missions-launch-matrix.md on this machine, against the CLIs
 // installed here, and writes their scrubbed output to conformance/traps/evidence/<os>/<proof>.txt.
 //
 //   node conformance/traps/prove.ts [git|claude|codex|grok|launch|all]

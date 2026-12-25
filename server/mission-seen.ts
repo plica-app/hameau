@@ -1,5 +1,5 @@
 // Missions, what the machine remembers (docs/spec/missions.md, "Ids already seen", "Local caps and
-// lockout"). MI-5 (PLIC-25). One private file, missions-seen.json, written atomically:
+// lockout"). One private file, missions-seen.json, written atomically:
 //
 // - per link, every mission id seen with its local receipt time, its latest status (and code), whether
 //   the server acknowledged it, and the validated values a card needs after a restart;

@@ -1,6 +1,6 @@
-// Missions without Francois: the plan, the card's fingerprint and the launch (MI-7, PLIC-27).
+// Missions without Francois: the plan, the card's fingerprint and the launch.
 // docs/spec/missions.md ("The confirmation card and the fingerprint", "Launching") and
-// docs/spec/missions-launch-matrix.md ("What MI-7 must apply").
+// docs/spec/missions-launch-matrix.md ("What the launcher must apply").
 //
 // - The plan is resolved from local data only: the workspace (local table), HEAD read with git-v1, the
 //   branch derived from the validated ticket key, the tool's .exe by known absolute path, the profile's

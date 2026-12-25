@@ -1,4 +1,4 @@
-// The local missions journal (docs/spec/missions.md, "Journals"). MI-5 (PLIC-25).
+// The local missions journal (docs/spec/missions.md, "Journals").
 //
 // missions.log in the daemon's folder, private, one JSON line per event: time, link id, mission id,
 // ticket, tool, Francois or not, outcome, code. Only values that passed their pattern, and codes: never

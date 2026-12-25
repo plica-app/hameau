@@ -23,7 +23,7 @@ export interface RawAgent {
   wait?: { kind: WaitKind; since: number } | null;
   /** The application that starts the session and answers it (HAMEAU_HOST); absent when there is none. */
   host?: string;
-  /** Started by Hameau for a remote request (missions, MI-7); absent otherwise. */
+  /** Started by Hameau for a remote request (missions); absent otherwise. */
   origin?: "mission";
 }
 

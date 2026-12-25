@@ -1,4 +1,4 @@
-// Hameau: opens a mission session in a new, visible console window (Windows only). MI-7, PLIC-27.
+// Hameau: opens a mission session in a new, visible console window (Windows only).
 // docs/spec/missions-launch-matrix.md, section 6.
 //
 // Why a helper: the Hameau service runs under `conhost --headless`, and Node can neither ask for a new

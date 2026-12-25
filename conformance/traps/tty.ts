@@ -1,4 +1,4 @@
-// Interactive arms (questions 2, 3 and 6 of PLIC-26): the tools in a real pseudo-terminal, as a person sees them.
+// Interactive arms (questions 2, 3 and 6 of the launch matrix): the tools in a real pseudo-terminal, as a person sees them.
 // Needs a PTY library, installed OUTSIDE this repository (it is not a dependency of Hameau):
 //   mkdir <dir> && cd <dir> && npm init -y && npm install @lydell/node-pty@1
 //   TRAPS_PTY_DIR=<dir> node conformance/traps/prove.ts claude-tty
@@ -69,7 +69,7 @@ export async function proveClaudeTty(): Promise<Report> {
   const r = new Report("claude-tty", [root]);
   const claude = which("claude");
   const spawn = loadPty();
-  r.log(`# Claude Code — interactive: trust dialog, statusLine, user hooks (PLIC-26 Q2, Q3)`);
+  r.log(`# Claude Code — interactive: trust dialog, statusLine, user hooks (Q2, Q3)`);
   r.log(`claude: ${claude ? versionOf([claude, "--version"]) : "NOT INSTALLED"}; pty: ${spawn ? "@lydell/node-pty (outside the repository)" : "MISSING (set TRAPS_PTY_DIR)"}`);
   if (!claude || !spawn) {
     r.expect("claude and a PTY library are available", false);
@@ -129,7 +129,7 @@ export async function proveCodexTty(): Promise<Report> {
   const r = new Report("codex-tty", [root]);
   const codex = which("codex");
   const spawn = loadPty();
-  r.log("# Codex — interactive (TUI): header permissions by trust state (PLIC-26 Q2, Q3)");
+  r.log("# Codex — interactive (TUI): header permissions by trust state (Q2, Q3)");
   r.log(`codex: ${codex ? versionOf([codex, "--version"]) : "NOT INSTALLED"}; pty: ${spawn ? "@lydell/node-pty (outside the repository)" : "MISSING (set TRAPS_PTY_DIR)"}`);
   if (!codex || !spawn) {
     r.expect("codex and a PTY library are available", false);

@@ -1,5 +1,5 @@
 // Talking to Francois for missions (docs/spec/missions.md, "Hameau and Francois: mission.offer").
-// MI-5 (PLIC-25). Hameau and Francois share no code: this is Hameau's side of the written contract.
+// Hameau and Francois share no code: this is Hameau's side of the written contract.
 //
 // - Address: under Windows the named pipe \\.\pipe\<app id>-<user name>; elsewhere the Unix socket
 //   <app id>.sock in $XDG_RUNTIME_DIR when it exists and belongs to the user, else in ~/.francois.

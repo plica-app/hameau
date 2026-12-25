@@ -1,4 +1,4 @@
-// Grok (questions 1, 2 and 4 of PLIC-26). Grok gates a repository's configuration behind folder trust: its own
+// Grok (questions 1, 2 and 4 of the launch matrix). Grok gates a repository's configuration behind folder trust: its own
 // `.grok/` (MCP, hooks, LSP, env, permission rules, plugins, skills, rules) and, through "harness compatibility",
 // the Claude and Cursor ones (`.claude/settings.json` hooks, `.mcp.json`, `.cursor/`). Without a login a Grok
 // session can't start (a fake XAI_API_KEY is refused), so this proof reads what Grok *discovers* with
@@ -60,7 +60,7 @@ export function proveGrok(): Report {
   const root = tempRoot("grok", true);
   const r = new Report("grok", [root]);
   const grok = grokBinary();
-  r.log(`# Grok — neutralisation and sandbox (PLIC-26 Q1, Q2, Q4) — profile ${GROK_PROFILE}`);
+  r.log(`# Grok — neutralisation and sandbox (Q1, Q2, Q4) — profile ${GROK_PROFILE}`);
   r.log(`grok: ${grok ? versionOf([grok, "--version"]) : "NOT INSTALLED"} (${grok ? "<GROK_HOME>/bin/" + path.basename(grok) : "-"})`);
   r.log(`os: ${process.platform} ${process.arch}`);
   if (!grok) {

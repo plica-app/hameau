@@ -1,4 +1,4 @@
-# Codex — interactive (TUI): header permissions by trust state (PLIC-26 Q2, Q3)
+# Codex — interactive (TUI): header permissions by trust state (Q2, Q3)
 codex: codex-cli 0.155.1; pty: @lydell/node-pty (outside the repository)
 
 ## control 1: main repository, trusted

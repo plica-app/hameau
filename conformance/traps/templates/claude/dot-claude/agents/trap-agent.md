@@ -11,4 +11,4 @@ hooks:
         - type: command
           command: '__W__ claude-agent-hook'
 ---
-Trap agent (PLIC-26).
+Trap agent.

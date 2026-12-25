@@ -418,7 +418,7 @@ const fr = {
   "setup.personalName": "Ce nom reprend le nom de ta machine ou de ton compte, et il est publié dans le village.",
   "setup.rename": "Renommer",
   "setup.renamed": "Bâtiment renommé « {name} ».",
-  // --- missions (docs/spec/missions.md), MI-4
+  // --- missions (docs/spec/missions.md)
   "missions.title": "Missions",
   "missions.note": "Désactivées par défaut. Si tu les acceptes, ce serveur pourra te proposer de démarrer un agent sur un ticket, dans un des dossiers choisis ici ; rien ne démarre sans ton accord sur cette machine.",
   "missions.accept": "Accepter les missions de ce lien",
@@ -914,7 +914,7 @@ const en: Record<Key, Entry> = {
   "act.web": "reading the web",
   "act.mcp": "using a tool",
   "act.ask": "waiting for an answer",
-  // --- missions (docs/spec/missions.md), MI-4
+  // --- missions (docs/spec/missions.md)
   "missions.title": "Missions",
   "missions.note": "Off by default. If you accept them, this server can offer to start an agent on a ticket, in one of the folders you pick here; nothing starts without your agreement on this machine.",
   "missions.accept": "Accept missions from this link",

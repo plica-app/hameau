@@ -1,12 +1,12 @@
 # Missions, version 1.0
 
-> **Status: specified, not implemented.** No version of Hameau, Francois or Plica serves missions yet. This document
-> is the contract the three projects implement (epic PLIC-19, ticket MI-0). Until a release says otherwise, the
+> **Status: Hameau's side implemented, not released, off by default.** No released version of Hameau, Francois or a
+> team server serves missions yet. This document is the contract all of them implement. Until a release says otherwise, the
 > publication protocol stays one way, as [publication.md](publication.md) describes it.
 >
-> **V1 scope (Antoine's decision): Windows only, Claude Code only. Codex and Grok are excluded, with or without
-> Francois.** What this document says of Codex and Grok applies to a later version. / **Périmètre V1 (décision
-> d'Antoine) : Windows seulement, Claude Code seul ; Codex et Grok sont exclus, avec ou sans Francois.** Ce que ce
+> **V1 scope: Windows only, Claude Code only. Codex and Grok are excluded, with or without
+> Francois.** What this document says of Codex and Grok applies to a later version. / **Périmètre V1 :
+> Windows seulement, Claude Code seul ; Codex et Grok sont exclus, avec ou sans Francois.** Ce que ce
 > document dit de Codex et Grok vaut pour une version ultérieure.
 
 ## Résumé en français
@@ -94,25 +94,19 @@ administrators, the supply chain of the agent CLIs and of npm, and claude.ai's R
 
 ### What stops each threat
 
-Tickets: MI-1 (PLIC-21) server data, permissions, machine API, expiry, limits · MI-2 (PLIC-22) server audit and
-CSP · MI-3 (PLIC-23) server "New mission" screen · MI-4 (PLIC-24) Hameau opt-in, workspaces, capabilities · MI-5
-(PLIC-25) Hameau fetch, validate, route · MI-6 (PLIC-26) spike: repository neutralisation and sandbox per tool and
-OS · MI-7 (PLIC-27) Hameau launch without Francois · MI-8 (PLIC-28) Francois receives `mission.offer` · MI-9
-(PLIC-29) Francois policy for remote origins · MI-10 (PLIC-30) adversarial tests · MI-11 (PLIC-31) security review
-· MI-12 (PLIC-32) end-to-end trial and activation.
-
-MI-10 tests every line of this table and MI-11 reviews it; they are not repeated in each row.
+The conformance suite replays these threats against Hameau (`conformance/adverse-*.test.ts`); this is not repeated in
+each row.
 
 | Threat | What stops it | Implemented by | What is left |
 |---|---|---|---|
-| **M1** server compromised | It can only send the closed request of [invariant 2](#invariants): no text, path, mode, argument. Everything else is resolved on the machine (3). Nothing happens on a link or folder the person did not turn on locally (4). Every launch needs a human in front of the machine, on a card the launcher builds from local data only, launched by fingerprint (5). Read-only ceiling (7). The machine decides expiry, replay, caps and lockout (9). Requests for another account are refused (8) | MI-4, MI-5, MI-7, MI-8, MI-9; MI-6 for (6) and (7) | **R2**: it can still propose a plausible launch that a person accepts |
-| **M2** stolen web session, XSS | Same barriers as M1: the server has no more power than the request it can send. On the server: CSP, audit, durable limit of 20 requests per hour and per user, the screen sends only ids | MI-2, MI-3, MI-1 (limiter on PLIC-16); machine side as M1 | **R2** |
-| **M3** malicious org member | The server only lets a user target their own machines (8) and shows capabilities to the owner only (13). The machine compares the request's `requester` with the owner it pinned when missions were turned on, and refuses otherwise | MI-1, MI-4 (pins the owner), MI-5 (compares) | Nothing beyond M1 |
-| **M4** stolen device token | The device token can read the device's pending missions (ids and ticket keys) and post statuses, which only move forward. It **cannot create a mission**: creation needs the owner's web session (MI-1). It cannot change what the machine allowed: capabilities it posts don't widen anything on the machine, where the workspace table lives. Revocation stops it (10) | MI-1, MI-4, MI-5 | A thief can make the server display wrong statuses or capabilities |
-| **M5** Jira author | The server never relays ticket text (2). Without Francois there is no brief: a fixed local template holds the key only (3). With Francois, Francois reads the ticket with its own credentials and wraps it as untrusted data, with its author and last-modified date (5). Read-only ceiling (7). No Jira writes (14) | MI-7, MI-8, MI-9 | **R1**: the text can still steer the agent inside what read-only allows. **Not stopped, limited** |
-| **M6** repository pusher | At launch, git runs with hooks off, no filters, no LFS smudge, no submodules, no fetch; an existing branch is refused (6). The repository's settings, hooks and MCP servers are disabled per tool (list from MI-6). The card shows the commit that will be used | MI-6, MI-7, MI-8, MI-9 | **R1** (`CLAUDE.md`, `AGENTS.md` are read as text) and **R3** (write mode). **Not stopped, limited** |
-| **M7** replay, bursts, fatigue | Ids already seen are refused, kept on disk 24 h. Expiry counted from local receipt, clock skew bounded. One card at a time, N cards per hour, lockout after K refusals. Refuse is the default button, Start needs a deliberate click after a delay. Durable server limiter | MI-5, MI-7, MI-8, MI-1 | A determined server can still show up to N cards an hour until lockout |
-| **M8** Francois impersonated | Before sending anything, Hameau checks that the process serving the pipe (Windows) or the socket and its folder (macOS, Linux) belong to the current user (15). Francois ignores any mode, prompt or folder the caller sends; the folder only selects a project Francois already knows | MI-5, MI-8, MI-9 | Nothing beyond the same-account limit, which is out of scope |
+| **M1** server compromised | It can only send the closed request of [invariant 2](#invariants): no text, path, mode, argument. Everything else is resolved on the machine (3). Nothing happens on a link or folder the person did not turn on locally (4). Every launch needs a human in front of the machine, on a card the launcher builds from local data only, launched by fingerprint (5). Read-only ceiling (7). The machine decides expiry, replay, caps and lockout (9). Requests for another account are refused (8) | Hameau, Francois; the [launch matrix](missions-launch-matrix.md) for (6) and (7) | **R2**: it can still propose a plausible launch that a person accepts |
+| **M2** stolen web session, XSS | Same barriers as M1: the server has no more power than the request it can send. On the server: CSP, audit, durable limit of 20 requests per hour and per user, the screen sends only ids | The server; machine side as M1 | **R2** |
+| **M3** malicious org member | The server only lets a user target their own machines (8) and shows capabilities to the owner only (13). The machine compares the request's `requester` with the owner it pinned when missions were turned on, and refuses otherwise | The server; Hameau (pins the owner, compares) | Nothing beyond M1 |
+| **M4** stolen device token | The device token can read the device's pending missions (ids and ticket keys) and post statuses, which only move forward. It **cannot create a mission**: creation needs the owner's web session. It cannot change what the machine allowed: capabilities it posts don't widen anything on the machine, where the workspace table lives. Revocation stops it (10) | The server, Hameau | A thief can make the server display wrong statuses or capabilities |
+| **M5** Jira author | The server never relays ticket text (2). Without Francois there is no brief: a fixed local template holds the key only (3). With Francois, Francois reads the ticket with its own credentials and wraps it as untrusted data, with its author and last-modified date (5). Read-only ceiling (7). No Jira writes (14) | Hameau, Francois | **R1**: the text can still steer the agent inside what read-only allows. **Not stopped, limited** |
+| **M6** repository pusher | At launch, git runs with hooks off, no filters, no LFS smudge, no submodules, no fetch; an existing branch is refused (6). The repository's settings, hooks and MCP servers are disabled per tool (list from the matrix). The card shows the commit that will be used | Hameau, Francois | **R1** (`CLAUDE.md`, `AGENTS.md` are read as text) and **R3** (write mode). **Not stopped, limited** |
+| **M7** replay, bursts, fatigue | Ids already seen are refused, kept on disk 24 h. Expiry counted from local receipt, clock skew bounded. One card at a time, N cards per hour, lockout after K refusals. Refuse is the default button, Start needs a deliberate click after a delay. Durable server limiter | Hameau, Francois, the server | A determined server can still show up to N cards an hour until lockout |
+| **M8** Francois impersonated | Before sending anything, Hameau checks that the process serving the pipe (Windows) or the socket and its folder (macOS, Linux) belong to the current user (15). Francois ignores any mode, prompt or folder the caller sends; the folder only selects a project Francois already knows | Hameau, Francois | Nothing beyond the same-account limit, which is out of scope |
 
 ## Invariants
 
@@ -136,7 +130,7 @@ Every ticket respects them. They are numbered as in the epic.
 6. **The repository runs nothing at launch.** For every session of remote origin: git with hooks neutralised
    (`core.hooksPath` pointing to an empty folder), no filters, no LFS smudge, no submodules; no fetch, the local
    commit shown on the card is used; an existing branch is refused; the repository's settings, hooks and MCP
-   servers are disabled for each tool (exact list per tool: MI-6). `CLAUDE.md` and `AGENTS.md` can still be read as
+   servers are disabled for each tool (exact list per tool: the matrix). `CLAUDE.md` and `AGENTS.md` can still be read as
    text (R1; without Francois, Claude Code doesn't load them by itself). This is about **launch**: once the session runs, the agent works under the ceiling of invariant 7.
 7. **Permission ceiling, read-only by default**, whatever the project's setting: Claude `plan`, Codex and Grok in a
    read-only sandbox. The person widens it afterwards, locally, inside the session. Never `auto`, `acceptEdits`,
@@ -150,7 +144,7 @@ Every ticket respects them. They are numbered as in the epic.
    server; the real barrier is the local confirmation.
 9. **Time and caps are decided by the machine**: [expiry and clock skew](#expiry-and-clock-skew),
    [ids already seen](#ids-already-seen), [local caps and lockout](#local-caps-and-lockout). The server also
-   limits each user to 20 requests per hour, with a durable limiter (PLIC-16).
+   limits each user to 20 requests per hour, with a durable limiter.
 10. **Revocation and kill switches.** Revoking the machine, turning the option off or removing a folder cancels the
     pending requests. The server has a switch per organisation, the machine has its own
     ([details](#revocation-and-kill-switches)).
@@ -176,7 +170,7 @@ Assumed, and written in the public documentation (SECURITY.md, the security and 
   card built from local data, local caps, lockout after refusals, audit. Any future automatic acceptance will
   require requests signed by the person (passkey): not in V1.
 - **R3, write mode.** Once the person widens a Codex or Grok session to writing, the tool runs without asking the
-  commands its sandbox allows. MI-6 must prove, OS by OS, that the sandbox is really enforced; otherwise write mode
+  commands its sandbox allows. The matrix must prove, OS by OS, that the sandbox is really enforced; otherwise write mode
   stays forbidden for remote sessions on that OS.
 - **R4, the person's own rules, and the commands they approve.** Without Francois, a session has only the Claude Code
   tools the launcher lists. Those that run a command, edit a file, reach the web or start more work (a subagent, a
@@ -222,7 +216,7 @@ daemon relies on changes).
 
 ## Turning missions on, on the machine
 
-Implemented by MI-4. Missions are off on every link, existing or new, until the person turns them on in the Bureau
+Missions are off on every link, existing or new, until the person turns them on in the Bureau
 (**Settings → My villages → Missions**) or with the `hameau` command, on the machine. No route of the publication
 protocol changes them.
 
@@ -394,7 +388,7 @@ only when `/v1/me` says `missions: 1`. **Full replacement**: the server forgets 
 - Body 8 KiB at most. Sent when it changes, when missions are turned on, and at least every 6 hours while on.
 - **Withdrawal**: turning missions off, or removing the link's last workspace, sends `"workspaces": []`. The server
   deletes what it had. A lockout ([below](#local-caps-and-lockout)) sends it too.
-- Only the owner of the device sees these on the server, never the organisations the device is shared with (MI-1).
+- Only the owner of the device sees these on the server, never the organisations the device is shared with.
 - `francois: true` means the person allows it **and** Francois answers with mission support at that moment.
 - `providers` lists only the tools a request would really launch: installed, and launched by Hameau on this platform
   (V1: Claude Code under Windows), or by Francois for a workspace announced with it (today: Claude Code). A
@@ -520,7 +514,7 @@ before the schema, so that the answer for a known id never depends on what the s
   capabilities the person just changed on the machine. They are journaled, and the daemon sends its capabilities
   again at once.
 - With Francois, its card's answers count the same way (Hameau learns them from [`mission.wait`](#missionwait)).
-- On the server: 20 requests per hour and per user, with the durable limiter of PLIC-16 (MI-1).
+- On the server: 20 requests per hour and per user, with the durable limiter.
 
 ## Statuses
 
@@ -569,7 +563,7 @@ Refusal codes (`refused`):
 | `folder` | The workspace's folder is gone or not a git repository |
 | `head` | `HEAD` can't be read |
 | `branch_exists` | The derived branch already exists |
-| `unsupported` | The tool's neutralisation or read-only sandbox isn't available on this OS (MI-6) |
+| `unsupported` | The tool's neutralisation or read-only sandbox isn't available on this OS |
 | `declined` | The person clicked Refuse |
 | `expired` | 10 minutes passed |
 | `revoked` | The option was turned off, the folder removed, or the link locked while it waited |
@@ -588,7 +582,7 @@ Failure codes (`failed`):
 
 ### The card
 
-Shown by the launcher only: in the Bureau without Francois (MI-7), in Francois with it (MI-8). With Francois,
+Shown by the launcher only: in the Bureau without Francois, in Francois with it. With Francois,
 **Hameau shows no card and no button**, only a line "waiting for your answer in Francois".
 
 It shows, from local data only:
@@ -628,7 +622,7 @@ The plan is a JSON object holding every parameter that the launch uses:
 | `branch`, `worktree` | Derived names |
 | `account`, `model` | Resolved account (its local id) and model |
 | `mode`, `sandbox` | Effective permission mode and sandbox |
-| `neutralisation` | The id and version of the per-tool neutralisation profile (MI-6) |
+| `neutralisation` | The id and version of the per-tool neutralisation profile |
 | `argv` | The full argument vector of the tool, program included |
 | `env` | The environment variables the launcher sets or removes, names and values (the inherited environment is not included) |
 | `brief` | With Francois: SHA-256 of the exact text given to the agent. Without: SHA-256 of the template filled with the key |
@@ -649,16 +643,18 @@ The fingerprint never leaves the machine.
 
 ## Launching
 
-Without Francois: Hameau, MI-7. With Francois: Francois, MI-8 and MI-9. Both follow the same rules.
+Without Francois: Hameau. With Francois: Francois. Both follow the same rules.
 
 - **Branch**: `mission/<KEY>` (`mission/DEMO-137`). If it exists, the request is refused before the card
   (`branch_exists`); never reused.
 - **Worktree**: created from the `head` on the card, in a folder of the launcher's choice outside the repository,
-  never in a path the request could influence.
+  never in a path the request could influence. For the [publication](publication.md#principles), that worktree counts as its
+  repository, like any other: the session is published on the links that cover the folder, as an ordinary agent (its
+  origin stays on the machine), unless the person excludes the worktrees' folder.
 - **git**: every call with `-c core.hooksPath=<empty folder>`, no filter driver, `GIT_LFS_SKIP_SMUDGE=1`, no
   submodule update, no fetch, no checkout of the main working tree.
 - **Tool settings**: the repository's settings, hooks and MCP servers are disabled per tool. The exact files and
-  flags come from MI-6. A tool for which MI-6 found no reliable way on this OS is refused (`unsupported`).
+  flags come from the matrix. A tool for which it found no reliable way on this OS is refused (`unsupported`).
 - **Mode**: read-only ceiling (invariant 7). Profile `extraArgs` are ignored. Grok never gets `--always-approve`.
 - **Brief**: without Francois, a fixed local template that holds the ticket key and nothing else. With Francois, the
   ticket as Francois read it, wrapped as untrusted data.
@@ -699,7 +695,7 @@ Before it sends a single byte, on the **same connection** that will carry the re
 - Any failure: nothing is sent, the request is refused `francois_untrusted`, the Bureau shows an alert.
 
 Hameau runs on Node alone ([why](local-api.md#why-not-a-native-module)), and Node can't ask Windows who serves a
-pipe. MI-5 chooses how to do it without shipping a binary, for example a helper run with Windows' own PowerShell
+pipe. Hameau chooses how to do it without shipping a binary, for example a helper run with Windows' own PowerShell
 that opens the pipe, checks its server, and relays the single exchange on that handle. The check and the exchange
 must use the same handle ([open question 4](#open-questions)).
 
@@ -736,7 +732,7 @@ branch or base.
 the projects it already knows (same normalisation on both sides, no link followed). No match:
 `MISSION_UNKNOWN_PROJECT`. Francois never creates a project, opens a folder or changes a working directory because
 a caller named it. Everything else (account, model, mode capped read-only, branch, worktree, brief) Francois
-resolves itself, with its own rules for remote origins (MI-9), and shows on its card.
+resolves itself, with its own rules for remote origins, and shows on its card.
 
 Result, at once (the card waits up to 10 minutes; the connection doesn't):
 
@@ -791,7 +787,7 @@ Hameau.
 | `MISSION_NOT_FOUND` | Unknown `offerId` (wait, cancel) | `failed` `francois` |
 | `CLI_BUSY` | Too many connections | retried once after 1 s, then `refused` `francois_unavailable` |
 
-### What Francois must do with an offer (MI-8, MI-9)
+### What Francois must do with an offer
 
 - Have missions off by default, turned on in its own settings only.
 - Show its card (as [above](#the-card)), and apply the fingerprint rule with its own plan. Francois doesn't know
@@ -810,14 +806,14 @@ Hameau.
   offers are cancelled, status `refused` `revoked`, capabilities sent again.
 - **Machine switch**: one setting in the Bureau, and `hameau missions off`, turns missions off for every link at
   once. Same effects.
-- **Server switch per organisation** (MI-1): the server stops listing missions for that organisation's users, and
+- **Server switch per organisation**: the server stops listing missions for that organisation's users, and
   refuses to create new ones. The machine needs nothing for it.
 - A started session is never stopped by any of these: it runs under the person's control, in their terminal or in
   Francois.
 
 ## Journals
 
-- **Server** (MI-2): an audit log of every creation, status, capability change and switch: who, what, when, which
+- **Server**: an audit log of every creation, status, capability change and switch: who, what, when, which
   machine, from which IP.
 - **Daemon**: `missions.log` in its folder, private, one JSON line per event: time, link id, mission id, ticket,
   provider, francois, outcome, code. Never ticket text, never a path the server could have chosen. Kept 30 days,
@@ -825,7 +821,7 @@ Hameau.
 
 ## Open questions
 
-For Antoine to decide before MI-1, MI-4 and MI-5 start.
+The code applies the proposals below until decided otherwise.
 
 1. **`requester`, a seventh field.** Invariant 8 needs the requester's id on the machine; the epic's invariant 2
    lists six fields. Proposal: add `requester` (opaque, pinned from `/v1/me.owner` when missions are turned on,
@@ -833,13 +829,13 @@ For Antoine to decide before MI-1, MI-4 and MI-5 start.
    the cost of invariant 8's machine-side check.
 2. **N, K and retention.** Proposed N = 6 cards per hour, K = 3 human refusals in a row, 3 invalid requests per 24 h,
    ids kept 24 h, 2,000 ids per link.
-3. **No `http://` even on loopback.** As written, MI-10 can't run missions against `conformance/fake-server.ts` over
+3. **No `http://` even on loopback.** As written, the adversarial tests can't run missions against `conformance/fake-server.ts` over
    plain HTTP. Proposal: the conformance suite serves HTTPS on loopback with a test certificate trusted for the test
    process only (`NODE_EXTRA_CA_CERTS`), and the daemon has no exception.
 4. **Checking Francois's pipe from Node.** Node can't call `GetNamedPipeServerProcessId`. A PowerShell helper adds
    about half a second per offer and depends on PowerShell being allowed. Alternative: a mutual proof like
    [Hameau's own pipe](local-api.md#the-mutual-proof), with a key in a file only the user can read, which needs
-   Francois to write that file (MI-9).
+   Francois to write that file.
 5. **Ticket pattern.** Missions accept `^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}$`, stricter than publication (no `_`,
    prefix up to 10). Jira projects with `_` in their key can't be used for missions in V1.
 6. **Branch name.** `mission/<KEY>`, refused when it exists: a second mission on the same ticket needs the person

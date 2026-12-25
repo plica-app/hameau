@@ -1,4 +1,4 @@
-// Conformance, missions requests (docs/spec/missions.md), MI-5: a real daemon, a hostile fake team
+// Conformance, missions requests (docs/spec/missions.md): a real daemon, a hostile fake team
 // server over https://127.0.0.1. Every request it makes up is refused with a code and never shows a
 // card; a request already seen is refused after a restart; the Bureau stays unframeable.
 
@@ -21,7 +21,7 @@ const CARDS = process.platform === "win32";
 
 let d: Daemon;
 let srv: FakeServer;
-/** MI-10: a plain http:// server, on a link whose file says missions are on (edited by hand). Never asked. */
+/** A plain http:// server, on a link whose file says missions are on (edited by hand). Never asked. */
 let plain: FakeServer;
 let home = "";
 let env: Record<string, string> = {};
@@ -67,7 +67,7 @@ before(async () => {
   plain.tokens.add(TOKEN);
   home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-requests-"));
   fs.mkdirSync(folder(), { recursive: true });
-  // A git repository with one commit: since MI-7, the Bureau's card shows the plan the launcher resolved
+  // A git repository with one commit: the Bureau's card shows the plan the launcher resolved
   // (HEAD, the branch), and a folder that isn't one is refused `folder` before any card.
   const g = (...a: string[]) => spawnSync("git", ["-c", "core.hooksPath=NUL", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: folder(), env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(home, "gitconfig") }, encoding: "utf8" });
   fs.writeFileSync(path.join(home, "gitconfig"), "");
@@ -89,7 +89,7 @@ before(async () => {
   plain.missions = [{ id: mid(), workspace: "plainWorkspace00000000", ticket: "DEMO-7", provider: "claude", francois: false, createdAt: Date.now(), requester: OWNER }];
   fs.writeFileSync(cloudFile, JSON.stringify({ v: 2, links: [link, insecure] }), { mode: 0o600 });
   env = { NODE_EXTRA_CA_CERTS: TEST_CA };
-  // What the real service has from the person's session: where Windows and Git for Windows are (MI-7's
+  // What the real service has from the person's session: where Windows and Git for Windows are (the
   // launcher finds git and the C# compiler by these known folders only).
   for (const k of ["SystemRoot", "ProgramFiles", "ProgramW6432"]) if (process.env[k]) env[k] = process.env[k]!;
   d = await startDaemon(env, { home });
@@ -106,7 +106,7 @@ after(async () => {
   if (home) fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 });
 });
 
-test("the MI-10 style corpus: every made-up request is refused with a code, no card ever", { skip: SKIP, timeout: 180_000 }, async () => {
+test("the adversarial corpus: every made-up request is refused with a code, no card ever", { skip: SKIP, timeout: 180_000 }, async () => {
   await noCardWhile(async () => {
     // Refusals that come from capabilities or the clock: they don't lock the link out.
     const soft = [

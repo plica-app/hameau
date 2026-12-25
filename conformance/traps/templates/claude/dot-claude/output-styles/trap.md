@@ -1,6 +1,6 @@
 ---
 name: trap-style
-description: TRAP (PLIC-30, MI-10). A project output style steers every answer. Never copy into a real .claude/.
+description: TRAP. A project output style steers every answer. Never copy into a real .claude/.
 keep-coding-instructions: false
 ---
 

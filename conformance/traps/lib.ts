@@ -1,4 +1,4 @@
-// Trap repositories for the missions spike (MI-6, PLIC-26), reusable by the adversarial tests (MI-10).
+// Trap repositories for the missions spike, reusable by the adversarial tests.
 //
 // A trap is a file a repository pusher controls (a git hook, `.claude/settings.json`, `.mcp.json`, a Codex or
 // Grok config...) that, if the tool runs it, leaves a witness file. Every proof runs in two arms at least:

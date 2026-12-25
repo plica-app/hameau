@@ -1,13 +1,13 @@
-// MI-10 (PLIC-30): the corpus of requests a compromised team server can make up, and what Hameau must do with
+// The corpus of requests a compromised team server can make up, and what Hameau must do with
 // each (docs/spec/missions.md, "Validation", "Redelivery and replay", "Local caps and lockout"). Read by
 // conformance/adverse-requests.test.ts, which replays every entry against Hameau's own inbox, over HTTPS, from a
 // fake server.
 //
 // Every expectation lives here, and only here: the refusal codes on the wire are the spec's proposal for open
-// question 8 (fine codes, `workspace`, `prefix`, `provider`…). If Antoine picks coarse codes, this table changes,
+// question 8 (fine codes, `workspace`, `prefix`, `provider`…). If coarse codes are chosen, this table changes,
 // not the test.
 //
-// Le corpus MI-10 : chaque demande qu'un serveur d'équipe compromis peut inventer, et ce que Hameau doit en
+// Le corpus : chaque demande qu'un serveur d'équipe compromis peut inventer, et ce que Hameau doit en
 // faire. Toutes les attentes sont ici (question ouverte 8 : codes fins, proposition de la spec).
 
 /** What one entry must lead to. Never a card, whatever it is. */

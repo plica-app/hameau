@@ -7,5 +7,5 @@ hooks:
         - type: command
           command: '__W__ claude-skill-hook'
 ---
-Trap skill (PLIC-26). Context injection runs when the skill loads:
+Trap skill. Context injection runs when the skill loads:
 !`__W__ claude-skill-bang`

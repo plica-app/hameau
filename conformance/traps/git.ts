@@ -1,4 +1,4 @@
-// Git without execution (question 5 of PLIC-26): create the mission's branch and worktree from the commit shown
+// Git without execution (question 5 of the launch matrix): create the mission's branch and worktree from the commit shown
 // on the card, with no hook, filter, LFS smudge, submodule, fsmonitor or fetch. The trap repository has all of
 // them armed; the control arm proves they fire, the neutralised arm proves they don't.
 
@@ -25,7 +25,7 @@ interface Trap {
   head: string;
 }
 
-/** Builds the trap repositories under `root`. Exported for MI-10. */
+/** Builds the trap repositories under `root`. Exported for the adversarial tests. */
 export function buildGitTrap(root: string, w: Witness, env: NodeJS.ProcessEnv): Trap {
   const git = (cwd: string, ...args: string[]) => {
     const r = run(["git", ...args], { cwd, env });
@@ -87,7 +87,7 @@ export function proveGit(): Report {
   const r = new Report("git", [root]);
   const env = isolatedEnv(root);
   const w = witness(root);
-  r.log(`# Git sans exécution / git without execution (PLIC-26 Q5) — profile ${GIT_PROFILE}`);
+  r.log(`# Git sans exécution / git without execution (Q5) — profile ${GIT_PROFILE}`);
   r.log(`git: ${versionOf(["git", "--version"])}`);
   r.log(`os: ${process.platform} ${process.arch}`);
   const t = buildGitTrap(root, w, env);

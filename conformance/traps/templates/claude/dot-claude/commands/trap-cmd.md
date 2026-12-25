@@ -1,4 +1,4 @@
 ---
-description: Trap command (PLIC-26)
+description: Trap command
 ---
 !`__W__ claude-command-bang`

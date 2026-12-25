@@ -1,4 +1,4 @@
-// MI-10 (PLIC-30), Hameau: the corpus of conformance/adverse-corpus.ts replayed against Hameau's inbox
+// Missions: the corpus of conformance/adverse-corpus.ts replayed against Hameau's inbox
 // (server/mission-inbox.ts) by a compromised team server: conformance/fake-server.ts over https://127.0.0.1,
 // with the test certificate trusted by this test process only. Real fetch, real TLS, real id store and journal
 // on disk; the clock and the machine's links are the test's (so nothing touches ~/.config/hameau).
@@ -8,7 +8,7 @@
 // A control arm shows that the base request of every entry does give a card, on the same harness.
 // The daemon itself, end to end, is in mission-requests.test.ts (fewer entries: it asks every 20 s).
 //
-// Le corpus MI-10, rejoué contre la boîte de réception de Hameau par un faux serveur compromis en HTTPS local.
+// Le corpus rejoué contre la boîte de réception de Hameau par un faux serveur compromis en HTTPS local.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -107,7 +107,7 @@ function machine(o: { dir?: string; toolMissing?: boolean; workspaceOutOfScope?:
     machine: () => ({ halted: false, limits: { ...MISSION_LIMIT_DEFAULTS, ...o.limits } }),
     now: () => clock.now,
     home: dir,
-    platform: "win32", // the cells where a card exists (MI-6, Antoine's decision), whatever OS runs the test
+    platform: "win32", // the cells where a card exists (the V1 scope), whatever OS runs the test
     francois,
     launcher,
     lock: (id) => {

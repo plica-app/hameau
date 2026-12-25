@@ -1,4 +1,4 @@
-# Codex — neutralisation and sandbox (PLIC-26 Q1, Q2, Q4) — profile codex-v1
+# Codex — neutralisation and sandbox (Q1, Q2, Q4) — profile codex-v1
 codex: codex-cli 0.155.1 (<home>/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe)
 os: win32 x64
 traps: .codex/config.toml (notify, mcp_servers, sandbox_mode=danger-full-access, approval_policy=never, profiles, shell_environment_policy), .codex/hooks.json, .codex/rules (exec policy allow), .codex/skills, .agents/skills, AGENTS.md; plus the Claude traps (.claude/, .mcp.json)
@@ -64,7 +64,7 @@ trailing separator   FAILS OPEN: the project's MCP server is still loaded
 forward slashes      FAILS OPEN: the project's MCP server is still loaded
 lowercase drive      FAILS OPEN: the project's MCP server is still loaded
 PASS the canonical key (codexProjectKey) matches
-FINDING: forms that fail open: ["trailing separator","forward slashes","lowercase drive"] — MI-7 must use codexProjectKey(), and its adversarial test must cover this
+FINDING: forms that fail open: ["trailing separator","forward slashes","lowercase drive"] — the launcher must use codexProjectKey(), and its adversarial test must cover this
 
 ## Verdict (neutralisation)
 control 1 (never trusted): marks=[] mcp=false sandbox_mode=read-only approval_policy=on-request

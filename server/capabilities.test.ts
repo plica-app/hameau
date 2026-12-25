@@ -134,7 +134,7 @@ test("the body of /v1/capabilities holds no path, folder name, version or accoun
   }
 });
 
-test("Francois is announced only when it takes missions (MI-5); the person's no always wins", () => {
+test("Francois is announced only when it takes missions; the person's no always wins", () => {
   freshLinks();
   ml.setWorkspace("A", { path: api, prefixes: ["DEMO"], providers: ["claude"], francois: true });
   ml.setWorkspace("A", { path: web, prefixes: ["WEB"], providers: ["claude"], francois: false });

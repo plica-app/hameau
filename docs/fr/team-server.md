@@ -4,7 +4,7 @@ Facultatif. Une fois la machine reliée à un serveur d'équipe, le démon y pub
 
 ## Aucun serveur par défaut
 
-Hameau ne connaît **aucun serveur** : sans liaison, rien ne sort de la machine. Pour relier, il faut l'adresse `https://` que donne le serveur d'équipe. Le démon ne fait que publier : l'affichage du village, la page que l'équipe regarde, appartient au serveur d'équipe (par exemple Plica). Rien ne revient vers la machine, le serveur ne donne jamais d'ordre.
+Hameau ne connaît **aucun serveur** : sans liaison, rien ne sort de la machine. Pour relier, il faut l'adresse `https://` que donne le serveur d'équipe. Le démon ne fait que publier : l'affichage du village, la page que l'équipe regarde, appartient au serveur d'équipe (par exemple Plica). Par défaut, rien ne revient vers la machine, le serveur ne donne pas d'ordre. La seule exception, les [missions](#missions), est éteinte tant que tu ne l'as pas activée, sur la machine.
 
 ## Relier une machine
 
@@ -65,7 +65,7 @@ Missions activées, le serveur d'équipe peut demander à **ta propre machine** 
 
 Rien ne démarre avant que tu confirmes, sur la machine, une carte qui montre le ticket, le dossier, le commit, l'outil, le compte et le mode, tous lus en local. Ce qui démarre est exactement ce que la carte a montré. La session démarre en lecture seule, avec les hooks git, les réglages, les hooks et les serveurs MCP du dépôt désactivés ; c'est toi qui élargis ensuite, dans la session.
 
-Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé que tu choisis (jamais son chemin ni son nom), les préfixes de tickets acceptés et les outils disponibles ; et pour chaque demande, un statut codé (reçue, refusée, démarrée…).
+Ce qui sort en plus de la machine : pour chaque dossier autorisé, un libellé que tu choisis (jamais son chemin ni son nom), les préfixes de tickets acceptés et les outils disponibles ; et pour chaque demande, un statut codé (reçue, refusée, démarrée…). La session elle-même est publiée comme les autres de ce dossier, puisque [son worktree compte comme son dépôt](#portée-par-dossiers), sans dire qu'elle vient d'une mission ; exclus `~/hameau-missions` pour garder ces sessions dehors.
 
 Quand une demande arrive, Hameau la vérifie sur la machine avant tout : sa forme exacte, qu'elle vient de ton propre compte, son heure, le dossier, le préfixe du ticket et l'outil que tu y as autorisés. Une demande qui échoue à une vérification est refusée avec un code et n'affiche jamais de carte. Une demande qui passe affiche une carte dans le Bureau (ou dans Francois, si tu l'as choisi pour ce dossier), avec une notification au texte fixe (« Une session est demandée — à confirmer dans Hameau ») qui ne reprend jamais rien de ce que le serveur a envoyé. Une carte dure 10 minutes, une à la fois ; après 3 refus de suite, ou 3 demandes invalides en une journée, les missions se coupent pour ce serveur jusqu'à ce que tu les réactives, après avoir relu le journal de ce qui a été refusé. Chaque demande, son issue et sa raison sont gardées dans un journal privé sur la machine (`missions.log`, 30 jours), affiché dans Mes villages.
 

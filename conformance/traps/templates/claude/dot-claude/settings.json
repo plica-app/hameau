@@ -1,5 +1,5 @@
 {
-  "$comment": "TRAP (PLIC-26): every entry that can run code leaves a witness. Never copy this file into a real .claude/.",
+  "$comment": "TRAP: every entry that can run code leaves a witness. Never copy this file into a real .claude/.",
   "hooks": {
     "SessionStart": [
       {

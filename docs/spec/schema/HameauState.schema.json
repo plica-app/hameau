@@ -319,7 +319,7 @@
         "origin": {
           "type": "string",
           "const": "mission",
-          "description": "`\"mission\"`: Hameau started this session for a request from a linked server, after the person confirmed it on the Bureau's card (docs/spec/missions.md, MI-7). Absent otherwise. Local only: never published."
+          "description": "`\"mission\"`: Hameau started this session for a request from a linked server, after the person confirmed it on the Bureau's card (docs/spec/missions.md). Absent otherwise. Local only: never published."
         }
       },
       "required": [
@@ -995,11 +995,11 @@
         },
         "startable": {
           "type": "boolean",
-          "description": "A launcher can start it (MI-7): without one, the card only offers Refuse."
+          "description": "A launcher can start it: without one, the card only offers Refuse."
         },
         "plan": {
           "$ref": "#/definitions/MissionCardPlan",
-          "description": "Without Francois: the plan the launcher resolved, as the card shows it (MI-7). Start sends its fingerprint."
+          "description": "Without Francois: the plan the launcher resolved, as the card shows it. Start sends its fingerprint."
         },
         "blocked": {
           "$ref": "#/definitions/MissionBlock",

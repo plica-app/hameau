@@ -1,4 +1,4 @@
-// Visible launch from the Hameau service, Windows (MI-7, PLIC-27; question 6 of PLIC-26, left open by launch.ts).
+// Visible launch from the Hameau service, Windows (question 6 of the launch matrix, left open by launch.ts).
 //
 // The real situation, not a stand-in for it: a temporary scheduled task of this user, shaped like the service's
 // (InteractiveToken, least privilege, `conhost.exe --headless` → node), runs a parent that calls the SHIPPED launch
@@ -96,7 +96,7 @@ function proofTaskXml(sid: string, node: string, parent: string, spec: string, c
 export async function proveVisibleLaunch(): Promise<Report> {
   const root = tempRoot("visible");
   const r = new Report("visible-launch", [root]);
-  r.log("# Lancement visible depuis le service / visible launch from the service (MI-7, PLIC-27)");
+  r.log("# Lancement visible depuis le service / visible launch from the service");
   r.log(`os: ${process.platform} ${process.arch}`);
   if (process.platform !== "win32") {
     r.expect("running on Windows", false);

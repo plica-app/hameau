@@ -1,5 +1,5 @@
 // Missions, what the server sends (docs/spec/missions.md, "GET /v1/missions", "The mission request").
-// MI-5 (PLIC-25). Everything here is pure: no file, no network, no clock.
+// Everything here is pure: no file, no network, no clock.
 //
 // - The body is read up to 4 KiB and no further, whatever the server announces.
 // - It is parsed by a strict JSON reader: a duplicate key is a refusal (JSON.parse keeps the last one,
