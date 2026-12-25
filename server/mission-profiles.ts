@@ -334,7 +334,8 @@ export function placedPath(p: string, realpath: (p: string) => string | null): s
  * `folder`: each repository-scope (local, worktree) include's target, as an absolute path. git expands `~/` and
  * `%(prefix)/`; a relative one is relative to the folder of the file that holds it (its origin, relative to `folder`).
  */
-export function includeTargets(listing: string, folder: string): string[] {
+export function includeTargets(listing: string, folder: string, platform: NodeJS.Platform = process.platform): string[] {
+  const p = platform === "win32" ? path.win32 : path.posix;
   const out: string[] = [];
   const f = listing.split("\0");
   for (let i = 0; i + 2 < f.length; i += 3) {
@@ -343,8 +344,8 @@ export function includeTargets(listing: string, folder: string): string[] {
     const nl = entry.indexOf("\n");
     const value = nl < 0 ? "" : entry.slice(nl + 1);
     if (!value || !origin.startsWith("file:")) continue;
-    const from = path.resolve(folder, origin.slice("file:".length));
-    out.push(path.resolve(path.dirname(from), value));
+    const from = p.resolve(folder, origin.slice("file:".length));
+    out.push(p.resolve(p.dirname(from), value));
   }
   return out;
 }

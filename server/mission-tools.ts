@@ -117,7 +117,7 @@ const folderVersions = (dir: string) => (fsx: ToolFs) => highest(fsx.list(dir));
 /** The leading version of where a link points (Codex: current -> releases/0.155.1-x86_64-pc-windows-msvc). */
 const linkedVersion = (link: string) => (fsx: ToolFs) => {
   const real = fsx.realpath(link);
-  const m = real ? /^(\d{1,6}(?:\.\d{1,6}){1,3})/.exec(path.basename(real)) : null;
+  const m = real ? /^(\d{1,6}(?:\.\d{1,6}){1,3})/.exec(path.win32.basename(real)) : null; // either separator, whatever runs this
   return m ? cleanVersion(m[1]) : null;
 };
 

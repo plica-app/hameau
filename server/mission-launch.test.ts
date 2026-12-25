@@ -493,7 +493,7 @@ test("a tree that holds a folder shaped like a git directory, or a config whose 
 test("includeTargets and pathInside: an include's target, relative to the file that holds it", () => {
   const folder = "C:\\r";
   const listing = ["local", "file:.git/config", "include.path\n../shared.gitconfig", "local", "file:.git/../sub/inc.cfg", "include.path\n../inner.cfg", "global", "file:C:/u/.gitconfig", "include.path\nx.cfg", ""].join("\0");
-  assert.deepEqual(includeTargets(listing, folder).map((p) => p.replace(/\\/g, "/").toLowerCase()), ["c:/r/shared.gitconfig", "c:/r/inner.cfg"]);
+  assert.deepEqual(includeTargets(listing, folder, "win32").map((p) => p.replace(/\\/g, "/").toLowerCase()), ["c:/r/shared.gitconfig", "c:/r/inner.cfg"]);
   assert.ok(pathInside("C:\\R\\shared.gitconfig", "c:/r", "win32"));
   assert.ok(!pathInside("C:\\rx\\a", "C:\\r", "win32"));
   assert.ok(pathInside("C:\\r", "C:\\r\\", "win32"));

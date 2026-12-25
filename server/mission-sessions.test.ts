@@ -115,8 +115,10 @@ test("a quiet mission session (no event for long, its pid unknown) stays shown w
 
 test("a mission's worktree is published with its repository, as an ordinary agent; excluding ~/hameau-missions keeps it out", (t) => {
   if (spawnSync("git", ["--version"]).status !== 0) return t.skip("git isn't installed");
-  const repo = path.join(tmp, "dev", "api");
-  const cwd = path.join(tmp, "hameau-missions", "DEMO-1-abcdef01");
+  // As git writes it: no short name (RUNNER~1), no link (/var on macOS).
+  const base = fs.realpathSync.native(tmp);
+  const repo = path.join(base, "dev", "api");
+  const cwd = path.join(base, "hameau-missions", "DEMO-1-abcdef01");
   fs.mkdirSync(repo, { recursive: true });
   const git = (...args: string[]) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" });
@@ -129,8 +131,8 @@ test("a mission's worktree is published with its repository, as an ordinary agen
   const agent = { id: "s1", first: "Lou", status: "working", cwd, interns: [], origin: "mission" } as unknown as Agent;
   const inScope = scoped([agent], { include: [repo], exclude: [] });
   assert.equal(inScope.length, 1);
-  assert.equal(scoped([agent], { include: [path.join(tmp, "dev", "other")], exclude: [] }).length, 0);
-  assert.equal(scoped([agent], { include: [repo], exclude: [path.join(tmp, "hameau-missions")] }).length, 0);
+  assert.equal(scoped([agent], { include: [path.join(base, "dev", "other")], exclude: [] }).length, 0);
+  assert.equal(scoped([agent], { include: [repo], exclude: [path.join(base, "hameau-missions")] }).length, 0);
   // Where it comes from stays on the machine.
   const sent = JSON.stringify(toBuilding(inScope, { name: "x", secret: "s", direct: false }));
   assert.doesNotMatch(sent, /mission|origin/);
