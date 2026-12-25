@@ -160,6 +160,10 @@ see [docs/spec/README.md](docs/spec/README.md).
   `.grok/`) is launched through Hameau alone: no trap runs (once the tool runs git itself, the clean filters of your
   own git configuration still can: residual risk, see the matrix). These tests run in CI on Linux, macOS and Windows; the
   real Claude Code and Codex arms need `HAMEAU_TRAPS_REAL_CLI=1` and the CLIs installed.
+- A village's folders cover the git worktrees of their repositories, wherever they were created: the agents of
+  `git worktree add ../acme-feat` are published with `~/dev/acme`, and so is their consumption per ticket. Only a
+  worktree its repository knows counts; an exclude still applies inside it, and one on where it really is keeps it
+  out.
 
 ### Fixed
 
