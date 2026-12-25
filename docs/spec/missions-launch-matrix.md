@@ -352,7 +352,7 @@ What was measured (real CLI in a pseudo-terminal, windows of 40 x 24, 80 x 24, 1
 | A workflow's arguments | 3,900 characters, as one line of JSON | 6,000: a notice | 1,900 characters |
 | Path of a file | 160 columns | 170: "[+N chars]" | 150 columns |
 | File already there, replaced | 2,000 lines, scrolling up | 10,000 lines; stacked marks in the old text | the same limits on the old text; 2 MB |
-| File already there, edited | a small edit in 60,000 lines | several places (`replace_all`); a line of more than 2,000 or stacked marks around the edit, sometimes without a notice | `old_string` there exactly once; the same limits on the edit and 5 lines around it |
+| File already there, edited | a small edit in 60,000 lines | several places (`replace_all`); a line of more than 2,000 or stacked marks around the edit | `old_string` there exactly once; the same limits on the edit and 5 lines around it |
 
 - **Characters**, in every string of the call, and in the part of the file concerned. Refused: three combining marks or more in a row (a letter of a script
   that writes its own marks, Hindi, Arabic, Hebrew, Thai, Tibetan…, may carry three: `पढ़ें`, `ٱللَّٰهِ`); a control character other than
