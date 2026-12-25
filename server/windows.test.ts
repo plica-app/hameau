@@ -7,6 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { daemonTransport, readAddress } from "../hooks/pipe-client.mjs";
+import { listenPipe } from "./pipe.ts";
 
 // The real daemon (server/index.ts) under Windows, with a temporary profile and data folder: nothing
 // here reads or writes the real ones. The other systems are covered by daemon.test.ts.
@@ -152,6 +153,39 @@ test("two daemons started at the same moment: one stays, and it is the one the f
   assert.match(both.find((d) => d.proc.exitCode !== null)!.out(), /une autre instance/);
   assert.equal(readAddress(s.sock)!.pid, left[0]!.proc.pid);
   assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+});
+
+test("the missions hooks' transport held by another daemon: this one stays, and takes it back once it is free", options, async (t) => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  const file = path.join(s.data, "mission-hooks.sock");
+  const ours = async (pid: number) => {
+    for (let i = 0; i < 200 && readAddress(file)?.pid !== pid; i++) await sleep(50);
+    return readAddress(file)?.pid === pid;
+  };
+  const hold = async (at: string) => {
+    const server = http.createServer((_q, r) => r.end("{}"));
+    const { address, remove } = await listenPipe(server, at, { checkMs: 3_600_000 });
+    t.after(() => (remove(), server.close(), server.closeAllConnections()));
+    return { address, close: () => new Promise((r) => (server.close(r), server.closeAllConnections())) };
+  };
+  // Held when the daemon starts…
+  const first = await hold(file);
+  const d = await start(s.env);
+  const pid = d.proc.pid!;
+  await sleep(500);
+  assert.equal(readAddress(file)!.pipe, first.address.pipe);
+  await first.close();
+  assert.ok(await ours(pid), d.out());
+  // …or taken from it while it runs, as by a daemon started at the same moment (the last to write the file).
+  const second = await hold(path.join(s.data, "other.sock"));
+  fs.renameSync(path.join(s.data, "other.sock"), file);
+  await sleep(1500);
+  assert.equal(d.proc.exitCode, null, d.out());
+  assert.equal(readAddress(file)!.pipe, second.address.pipe);
+  await second.close();
+  assert.ok(await ours(pid), d.out());
+  assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+  assert.equal((await ask(file, "GET", "/api/health")).status, 200);
 });
 
 test("a data folder others can open is closed and its token replaced, once", options, async () => {

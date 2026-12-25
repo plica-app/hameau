@@ -228,20 +228,30 @@ try {
 // The hooks' own transport, for the sessions the missions launcher starts (Windows): their HAMEAU_SOCKET points
 // here, where hook events are taken and nothing else answers (no action, no state, no opening code).
 let removeHookLocal = () => {};
-if (missionLauncher) {
+let hookLocalFailed = false;
+// Only the main transport decides which of two daemons stays: deciding here too, two daemons started at the same
+// moment could each lose one and both leave. Taken by another one, this transport is tried again until that one is gone.
+async function openHookLocal(): Promise<void> {
+  const server = makeServer(app, { socket: true, ipv6: () => ipv6 }, HOOK_ROUTES);
+  const again = () => void setTimeout(() => void openHookLocal(), POLL_MS).unref();
   try {
-    removeHookLocal = await openLocal(makeServer(app, { socket: true, ipv6: () => ipv6 }, HOOK_ROUTES), HOOK_SOCKET_FILE, {
+    removeHookLocal = await openLocal(server, HOOK_SOCKET_FILE, {
       checkMs: POLL_MS,
       onReplaced: () => {
-        console.error(`une autre instance de Hameau répond déjà sur ${HOOK_SOCKET_FILE} : celle-ci s'arrête`);
-        process.exit(1);
+        server.close();
+        again();
       },
     });
+    hookLocalFailed = false;
   } catch (e) {
-    // The sessions of missions then go unseen by their hooks; nothing else changes.
-    console.error(`transport des hooks des missions impossible (${HOOK_SOCKET_FILE}) : ${(e as Error).message}`);
+    // Until then the sessions of missions go unseen by their hooks; nothing else changes.
+    if (!hookLocalFailed) console.error(`transport des hooks des missions impossible (${HOOK_SOCKET_FILE}), nouvel essai régulier : ${(e as Error).message}`);
+    hookLocalFailed = true;
+    server.close();
+    again();
   }
 }
+if (missionLauncher) await openHookLocal();
 // Windows: Ctrl+C (SIGINT), Ctrl+Break (SIGBREAK) and a closed console (SIGHUP, which leaves a few
 // seconds) come here. Another process can only end this one at once (SIGTERM never arrives): the
 // address file then stays, and the next start replaces it.
