@@ -58,45 +58,45 @@ PASS control: git log -p -5 runs gitcfg-gpg-program, gitcfg-gpg-x509-program, gi
 +size 12
 diff --git a/sub b/sub
 new file mode 160000
-index 0000000..ed4b492
+index 0000000..d76afe0
 --- /dev/null
 +++ b/sub
 @@ -0,0 +1 @@
-+Subproject commit ed4b492e560d396db3c43c5ee89abfa16397e4d3
++Subproject commit d76afe0436ae919f6729e7db0580da175bf2b1f3
 warning: Empty last update token.
 PASS session: git log -p -5 runs none — []
-PASS session: git log -p -5 answers without error — exit=0 commit 1e4a8341462b8663e13965247049c654ce2d74eb
+PASS session: git log -p -5 answers without error — exit=0 commit f9651aa31d4373caf11d52d88a0c1d7bd3770be5
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (openpgp)
 
-commit b7a9a23f8b3f7640ec8e5cd41760681faf4ff392
+commit 27e172111886ad51447c13932c264df965f7e385
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (ssh)
 
-commit 095d7e0a4543e7f12a3ceb3d6989c408c5f511fa
+commit 24402ced85874ea61554004f097ba2d1f08739e4
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (x509)
 
-commit b7156642c16d4ac3e6259bb7ef4b181cd2761b2a
+commit 788eb323c3e8960c9dbe1861285ca44e0fe25f01
 Author: trap <trap@example.invalid>
-Date:   Thu Dec 24 22:08:51 2026 +0100
+Date:   Fri Dec 25 00:56:26 2026 +0100
 
     every tool's traps
 
 diff --git a/.agents/
-PASS control: git show runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 1e4a8341462b8663e13965247049c654ce2d74eb
+PASS control: git show runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit f9651aa31d4373caf11d52d88a0c1d7bd3770be5
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
     signed (openpgp)
 PASS session: git show runs none — []
-PASS session: git show answers without error — exit=0 commit 1e4a8341462b8663e13965247049c654ce2d74eb
+PASS session: git show answers without error — exit=0 commit f9651aa31d4373caf11d52d88a0c1d7bd3770be5
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
@@ -104,9 +104,9 @@ Date:   Wed Dec 17 19:33:20 2025 +0000
 PASS control: git blame attrs/x.proc runs gitcfg-diff-textconv — ["git-fsmonitor","gitcfg-diff-textconv"] exit=0 warning: Empty last update token.
 warning: Empty last update token.
 PASS session: git blame attrs/x.proc runs none — []
-PASS session: git blame attrs/x.proc answers without error — exit=0 b7156642 (trap              2026-12-24 22:08:51 +0100 1) one
-b7156642 (trap              2026-12-24 22:08:51 +0100 2) two
-00000000 (Not Committed Yet 2026-12-24 22:09:16 +0100 3) edited
+PASS session: git blame attrs/x.proc answers without error — exit=0 788eb323 (trap              2026-12-25 00:56:26 +0100 1) one
+788eb323 (trap              2026-12-25 00:56:26 +0100 2) two
+00000000 (Not Committed Yet 2026-12-25 00:56:36 +0100 3) edited
 PASS control: git grep -n one runs (no setting: a read) — ["git-fsmonitor"] exit=0  matches
 Binary file gpg.exe matches
 Binary file gpgsm.exe matches
@@ -178,7 +178,7 @@ and the repository exists.
 PASS session: git ls-remote ssh://trap.invalid/x runs none — []
 PASS control: git ls-remote trap::x runs gitcfg-remote-helper — ["gitcfg-remote-helper"] exit=128 fatal: remote helper 'trap' aborted session
 PASS session: git ls-remote trap::x runs none — []
-PASS control: git log --show-signature -1 runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit 1e4a8341462b8663e13965247049c654ce2d74eb
+PASS control: git log --show-signature -1 runs gitcfg-gpg-program — ["gitcfg-gpg-program"] exit=0 commit f9651aa31d4373caf11d52d88a0c1d7bd3770be5
 Author: trap <trap@example.invalid>
 Date:   Wed Dec 17 19:33:20 2025 +0000
 
@@ -211,7 +211,7 @@ error: mismatched output from interactive.diffFilter
 [33mhint: Your filter must maintain a one-to-one correspondence
 hint: between its input and output lines.
 PASS session: git add -p (terminal) runs none — []
-PASS control: git log -1 (terminal) runs gitcfg-pager-log — ["gitcfg-gpg-program","gitcfg-pager-log"] exit=0 [?9001h[?1004h
+PASS control: git log -1 (terminal) runs gitcfg-pager-log — ["gitcfg-gpg-program","gitcfg-pager-log"] exit=141 [?9001h[?1004h
 PASS session: git log -1 (terminal) runs none — []
 PASS control: git diff (terminal) runs gitcfg-core-pager — ["git-filter-clean","git-fsmonitor","gitcfg-attributesfile-textconv","gitcfg-core-pager","gitcfg-diff-command"] exit=0 [?9001h[?1004h
 PASS session: git diff (terminal) runs none — []

@@ -9,7 +9,7 @@ PASS claude: Hameau's hook form ran the real Node
 PASS claude: a bare `node` in a hook ran the real Node
 claude: real git runs traced: 13 (status, log, rev-parse, config, remote, worktree, --version)
 PASS claude: git ran (the real one, traced), so the lookup was exercised
-claude interactive (PTY) marks: ["claude-user-apikeyhelper","claude-user-bare-node","claude-user-hameau-form","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]; real git runs traced: 28 (status, log, rev-parse, config, remote, --version)
+claude interactive (PTY) marks: ["claude-user-apikeyhelper","claude-user-bare-node","claude-user-hameau-form","claude-user-hook-SessionEnd","claude-user-hook-SessionStart","claude-user-hook-UserPromptSubmit"]; real git runs traced: 28 (status, log, rev-parse, config, remote, --version)
 PASS claude interactive: git ran (traced)
 PASS claude interactive: no program of the repository ran — []
 PASS claude: no program of the repository ran — []
