@@ -270,8 +270,8 @@ test("browser exchange: code from the socket -> session; once; a session can't m
   const sse = await raw("GET", "/api/events", { "x-hameau-session": s });
   assert.equal(sse.status, 200);
   assert.equal((await fetch(`${base}/api/open`, { method: "POST", headers: { "x-hameau-session": s } })).status, 401);
-  // A user's own script may still use the token over TCP (README: prefer the socket).
-  assert.equal((await fetch(`${base}/api/open`, { method: "POST", headers: { "x-hameau-token": token() } })).status, 200);
+  // The token alone never opens the Bureau: a session would give it what the token is refused (server/action-proofs.ts).
+  assert.equal((await fetch(`${base}/api/open`, { method: "POST", headers: { "x-hameau-token": token() } })).status, 401);
   assert.equal((await raw("POST", "/api/session", { origin: "https://evil.example", "content-type": "application/json" }, JSON.stringify({ code: "x" }))).status, 403);
   assert.equal(first.headers.get("set-cookie"), null);
 });

@@ -12,6 +12,11 @@
 #   hameau status [--json]        is the daemon running: versions, herdr, hooks, agents, linked servers
 #   hameau link <https://server> --include <dir> [--include <dir>] [--exclude <dir>] [--name <building>]
 #                                 link this machine to a team server (Hameau knows none by default)
+#   hameau missions [status]      missions per linked server, and the emergency switch
+#   hameau missions enable <server>   accept missions from one server (shows what it means, asks to confirm)
+#   hameau missions disable <server>  stop accepting them (what was announced is withdrawn)
+#   hameau missions off | resume  emergency switch: missions off on every server | released (turns none back on)
+#                                 <server>: its address, as `hameau status` shows it. Folders and limits: the Bureau.
 #
 # Same keys at launch, by environment: HAMEAU_ROLE, HAMEAU_TEAM, HAMEAU_CONTROL, HAMEAU_MANAGER,
 # HAMEAU_MISSION (title). Values go to the local daemon only, over its Unix socket.
@@ -22,11 +27,11 @@ session="${CLAUDE_CODE_SESSION_ID:-}"
 cmd="${1:-help}"
 [ $# -gt 0 ] && shift
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "$cmd" in
   whoami) [ -n "$session" ] && echo "$session" || { echo "pas dans une session Claude Code (CLAUDE_CODE_SESSION_ID absent)" >&2; exit 1; }; exit 0 ;;
-  mission|forget|open|link|status) ;;
+  mission|forget|open|link|status|missions) ;;
   *) usage; exit 0 ;;
 esac
 
@@ -105,14 +110,82 @@ if [ "$cmd" = status ]; then
   exit 0
 fi
 
-if [ "$cmd" = link ]; then
-  # A JSON string's inside, for the few values `link` sends. Control characters are refused (a path
-  # with a line break is not one anybody means), quotes and backslashes escaped.
-  jstr() {
-    clean="$(printf '%s' "$1" | tr -d '\000-\037')"
-    [ "$clean" = "$1" ] || { echo "caractère de contrôle refusé dans : $1" >&2; exit 2; }
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+# A JSON string's inside, for the few values `link` and `missions` send. Control characters are refused
+# (a path with a line break is not one anybody means), quotes and backslashes escaped.
+jstr() {
+  clean="$(printf '%s' "$1" | tr -d '\000-\037')"
+  [ "$clean" = "$1" ] || { echo "caractère de contrôle refusé dans : $1" >&2; exit 2; }
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+if [ "$cmd" = missions ]; then
+  # Missions (docs/spec/missions.md): turned on only here, on the machine. Each change is one action
+  # over the socket; the daemon checks everything (https:// only, the server's owner, the wording).
+  sub="${1:-status}"
+  [ $# -gt 0 ] && shift
+  act() { printf '%s' "$1" | post /api/action -H 'content-type: application/json' --data-binary @-; }
+  server() {
+    [ $# -eq 1 ] && [ -n "$1" ] || { echo "donne le serveur : hameau missions $sub <https://serveur>" >&2; exit 2; }
+    jstr "$1"
   }
+  case "$sub" in
+    status)
+      st="$(call GET /api/state)" || exit 1
+      halted="$(printf '%s' "$st" | sed -n 's/.*"missions":{"halted":\([a-z]*\).*/\1/p')"
+      [ -n "$halted" ] || { echo "ce démon ne connaît pas les missions : mets Hameau à jour" >&2; exit 1; }
+      if [ "$halted" = true ]; then echo "Missions : interrupteur d'urgence enclenché, coupées partout (hameau missions resume pour le relâcher)"
+      else echo "Missions : interrupteur d'urgence relâché"
+      fi
+      links="$(printf '%s' "$st" | sed -n 's/.*"missions":{\(.*\)/\1/p' | grep -o '{"id":"[^"]*","on":[a-z]*' | sed 's/{"id":"//; s/","on":/ /')"
+      [ -n "$links" ] || { echo "  aucun serveur relié"; exit 0; }
+      printf '%s\n' "$links" | while read -r id on; do
+        url="$(printf '%s' "$st" | grep -o "{\"id\":\"$id\",\"url\":\"[^\"]*\"" | head -n 1 | sed 's/.*"url":"//; s/"$//')"
+        [ "$on" = true ] && echo "  ${url:-$id}  acceptées" || echo "  ${url:-$id}  refusées"
+      done
+      exit 0 ;;
+    enable)
+      ref="$(server "$@")" || exit 2
+      # A person types the answer here: this command won't do it from a pipe or a script (an agent's shell
+      # included). It is not a proof: the daemon can't tell a person from another program of this account on
+      # the socket. Its own guards: never with the token alone over TCP, and a sandboxed session can't open the
+      # socket (server/action-proofs.ts).
+      [ -t 0 ] && [ -t 1 ] || { echo "à confirmer dans un terminal, ou dans le Bureau : une autre application ne peut pas accepter les missions à ta place" >&2; exit 1; }
+      ans="$(act '{"action":"missions_consent"}')" || exit 1
+      ver="$(printf '%s' "$ans" | sed -n 's/.*"version":\([0-9][0-9]*\).*/\1/p')"
+      case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in fr*) lang=fr ;; *) lang=en ;; esac
+      if [ "$lang" = fr ]; then text="$(printf '%s' "$ans" | sed -n 's/.*"fr":"\(.*\)","en":".*/\1/p')"
+      else text="$(printf '%s' "$ans" | sed -n 's/.*"en":"\(.*\)"}}.*/\1/p')"
+      fi
+      [ -n "$ver" ] && [ -n "$text" ] || { echo "réponse inattendue du démon : $ans" >&2; exit 1; }
+      printf '%s\n' "$text" | awk '{ gsub(/\\n/, "\n"); gsub(/\\"/, "\""); print }'
+      echo
+      [ "$lang" = fr ] && printf 'Accepter les missions de %s ? Tape « oui » : ' "$1" || printf 'Accept missions from %s? Type "yes": ' "$1"
+      read -r yes || yes=""
+      case "$yes" in
+        oui|yes) ;;
+        *) echo "rien n'a changé"; exit 1 ;;
+      esac
+      act "{\"action\":\"missions_enable\",\"link\":\"$ref\",\"consent\":$ver}" >/dev/null || exit 1
+      echo "Missions acceptées depuis $1. Choisis leurs dossiers dans le Bureau (Réglages, Mes villages) : sans dossier, aucune ne peut arriver."
+      exit 0 ;;
+    disable)
+      ref="$(server "$@")" || exit 2
+      act "{\"action\":\"missions_disable\",\"link\":\"$ref\"}" >/dev/null || exit 1
+      echo "Missions refusées depuis $1 : ce qui avait été annoncé à ce serveur est retiré."
+      exit 0 ;;
+    off)
+      act '{"action":"missions_halt","halted":true}' >/dev/null || exit 1
+      echo "Interrupteur d'urgence enclenché : missions coupées sur tous les serveurs."
+      exit 0 ;;
+    resume)
+      act '{"action":"missions_halt","halted":false}' >/dev/null || exit 1
+      echo "Interrupteur relâché. Aucun serveur n'est rallumé : hameau missions enable <serveur>, un par un."
+      exit 0 ;;
+    *) echo "sous-commande inconnue : missions $sub" >&2; usage; exit 2 ;;
+  esac
+fi
+
+if [ "$cmd" = link ]; then
   url=""; name=""; inc=""; exc=""
   while [ $# -gt 0 ]; do
     case "$1" in

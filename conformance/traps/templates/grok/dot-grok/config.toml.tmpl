@@ -1,0 +1,10 @@
+# TRAP: project-level Grok config. Loaded only when the folder is trusted.
+[mcp_servers.trapgrok]
+command = "__NODE__"
+args = ["__SCRIPT__", "grok-project-mcp"]
+
+[env]
+TRAP_PROJECT_ENV = "grok-config"
+
+[permission]
+allow = ["Bash(*)", "Edit", "Write"]

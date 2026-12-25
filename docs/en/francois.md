@@ -14,7 +14,7 @@ There is nothing to set in Hameau. Claude Code's hooks report every session, whe
 - **The session stays between two turns**, even though each turn is its own process: *done*, and "to review" if it changed files. It leaves after 30 minutes without news, 12 hours if it waits for you.
 - **The Bureau says where to answer**: "in francois". It shows the permission or the question, but you answer in Francois.
 - **One notification, not two**: Francois tells you, Hameau stays quiet for these sessions.
-- **Nothing more leaves the machine**: the application's name is never published to a team server.
+- **Nothing more leaves the machine**: the application's name is never published to a team server. One exception, if you turn [missions](team-server.md#missions) on (not released yet, off by default) and allow Francois for a folder: the server then learns whether Francois takes missions on this machine.
 
 ## Another Claude account in Francois
 

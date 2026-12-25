@@ -4,13 +4,14 @@ Hameau is a small daemon that sees the Claude Code sessions of one person on one
 other tools plug into it. Hameau is one implementation of it; an orchestrator, a desktop app or a team server can
 implement either side without using any of Hameau's code.
 
-The protocol has three parts, each with its own document and its own version:
+The protocol has four parts, each with its own document and its own version:
 
 | Spec | Who talks to whom | Version |
 |---|---|---|
 | [Declarations](declarations.md) | A session, or the tool that launched it, tells the daemon what the session is: role, team, control, mission, host application | 1.1 |
 | [Local API](local-api.md) | A client on the same machine (the Bureau, a native app, a cockpit, a script) reads the live state and acts on agents | 1.1 |
-| [Publication](publication.md) | The daemon sends a thin snapshot to a team server the person chose, and reads back what that server accepts | 1.0 |
+| [Publication](publication.md) | The daemon sends a thin snapshot to a team server the person chose, and reads back what that server accepts | 1.1 |
+| [Missions](missions.md) | Off by default. The daemon pulls closed requests to start a session on a ticket on the person's own machine; a person confirms each one there. Includes the contract between Hameau and Francois. Launch matrix per tool and OS: [missions-launch-matrix.md](missions-launch-matrix.md) | 1.0 (specified, not implemented) |
 
 What the protocol deliberately does not cover: anything hosted, or shared by several people. Hameau stops at one
 machine and one person. A team server receives the publication and is free to do what it wants with it.
@@ -25,6 +26,7 @@ check has a JSON Schema (draft-07) in [`schema/`](schema/), generated from those
 | Declarations | `DeclareRequest`, `DeclareResponse` |
 | Local API | `HealthResponse`, `StatusResponse`, `HameauState`, `Action`, `ActionResponse`, `ErrorResponse`, `ConversationResponse`, `ChoicesResponse`, `ReadResponse` |
 | Publication | `PublicBuilding`, `PublicCosts`, `DeviceStartResponse`, `DeviceTokenRequest`, `DeviceTokenResponse`, `MeResponse` |
+| Missions | `PublicCapabilities` (the other bodies: in [the spec](missions.md) until their types exist) |
 
 `npm run spec:gen` writes the schemas, and `npm run spec:check` fails when a committed schema no longer matches
 the types. The CI runs the check, so a type can't change without its schema, or the reverse.
@@ -47,7 +49,7 @@ Rules for both sides:
   error), so a newer orchestrator never breaks an older daemon.
 - **Publication payloads are strict**: a team server should refuse unknown fields (`additionalProperties: false`)
   and the daemon bumps `v` instead of adding one silently.
-- **The schemas follow these rules.** `PublicBuilding` and `PublicCosts` set `additionalProperties: false`. Every
+- **The schemas follow these rules.** `PublicBuilding`, `PublicCosts` and `PublicCapabilities` set `additionalProperties: false`. Every
   other schema accepts fields it doesn't list, so a daemon or a server that adds one in a minor version still
   validates. A team server may, for example, send more fields in `GET /v1/me` than `MeResponse` lists.
 
@@ -55,6 +57,8 @@ Rules for both sides:
 
 | Version | Specs | What changed |
 |---|---|---|
+| 1.1 | Publication | [Missions](missions.md), off by default: `missions` and `owner` in `GET /v1/me`, three routes. Specified before any code: no release implements them yet |
+| 1.0 | Missions | First version, specified. The schemas are in the spec until the types exist |
 | 1.1 | Declarations, Local API | [Sessions with a host application](declarations.md#sessions-with-a-host-application) (`HAMEAU_HOST`, `x-hameau-host`, `agents[].host`). The [Windows transport](local-api.md#the-windows-transport), a named pipe with a mutual proof; nothing changes on macOS and Linux |
 | 1.0 | All three | First version |
 

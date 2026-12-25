@@ -34,6 +34,15 @@
     "validUntil": {
       "type": "number",
       "description": "Until when this answer may be used offline (ms); the daemon caps it at 7 days."
+    },
+    "missions": {
+      "type": "number",
+      "const": 1,
+      "description": "Since 1.1. `1`: the server serves missions version 1 (docs/spec/missions.md). Absent: no mission, no capability."
+    },
+    "owner": {
+      "type": "string",
+      "description": "Since 1.1. The owner's opaque id (`^[A-Za-z0-9_-]{16,64}$`), pinned by the machine when missions are turned on."
     }
   },
   "description": "GET /v1/me with the device token: what the server says about the account and what it accepts.",

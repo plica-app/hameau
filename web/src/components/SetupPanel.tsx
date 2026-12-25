@@ -6,6 +6,7 @@ import { isSafeVerificationUrl } from "../urls.ts";
 import { HERDR_COMMAND } from "../host.ts";
 import { logout, logoutEverywhere } from "../auth.ts";
 import { LANGS, setLang, t, tCode, useLang } from "../i18n.ts";
+import { LinkMissions, MissionsMachineSection } from "./MissionsSettings.tsx";
 
 const NAME_KEY = "hameau:building-name";
 
@@ -126,6 +127,9 @@ export function SetupPanel({ state, onClose, onToast }: Props) {
       {/* One primary button per screen: linking a village is the main action only once the hooks are in. */}
       <VillageSection state={state} onToast={onToast} primary={hooks.installed && !hooks.outdated} />
 
+      {/* The emergency switch stays in sight as soon as a link exists, or while it is on. */}
+      {state.missions && (state.village.links.length > 0 || state.missions.halted) && <MissionsMachineSection missions={state.missions} onToast={onToast} />}
+
       <section>
         <h3>{t("setup.security")}</h3>
         <p className="setup-note">{t("setup.securityNote")}</p>
@@ -222,6 +226,9 @@ function VillageSection({ state, onToast, primary }: { state: HameauState; onToa
               <summary>{t("setup.directMore")}</summary>
               <p>{t("setup.directNote")}</p>
             </details>
+            {state.missions?.links.some((m) => m.id === l.id) && (
+              <LinkMissions missions={state.missions} link={state.missions.links.find((m) => m.id === l.id)!} name={l.name} onToast={onToast} />
+            )}
             {l.direct && !l.costs && (
               <p className="setup-note">
                 {t("setup.costsAsk")}{" "}

@@ -12,3 +12,7 @@ regexes = ['''data-cf-beacon='\{"token": "[0-9a-f]{32}"\}''']
 description = "The sample nonce of RFC 6455 (section 1.3), used in a WebSocket upgrade test"
 regexTarget = "line"
 regexes = ['''"sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ=="''']
+
+[[allowlists]]
+description = "Test-only TLS key of the conformance suite's fake team server on https://127.0.0.1 (conformance/fixtures/tls/README.md): public on purpose, trusted by the daemon under test only"
+paths = ['''^conformance/fixtures/tls/key\.pem$''']

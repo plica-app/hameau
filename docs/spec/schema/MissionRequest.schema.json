@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hameau.io/spec/schema/MissionRequest.schema.json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Opaque, chosen by the server, unique per device.",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$"
+    },
+    "workspace": {
+      "type": "string",
+      "description": "A workspace id this machine announced on this link.",
+      "pattern": "^[A-Za-z0-9_-]{22}$"
+    },
+    "ticket": {
+      "type": "string",
+      "description": "A Jira key: no `_`, prefix of 2 to 10, no leading zero.",
+      "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}$"
+    },
+    "provider": {
+      "$ref": "#/definitions/MissionProvider"
+    },
+    "francois": {
+      "type": "boolean",
+      "description": "`true`: the mission goes to Francois, which shows the card. `false`: the Bureau does."
+    },
+    "createdAt": {
+      "type": "integer",
+      "description": "The server's clock when the person asked (ms). Only checked against the local clock (±2 min).",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "requester": {
+      "type": "string",
+      "description": "The opaque id of the account that asked: must equal the owner pinned on the link.",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$"
+    }
+  },
+  "required": [
+    "id",
+    "workspace",
+    "ticket",
+    "provider",
+    "francois",
+    "createdAt",
+    "requester"
+  ],
+  "additionalProperties": false,
+  "description": "One mission, as GET /v1/missions gives it: seven closed fields, nothing else (strict schema). Never a prompt, a path, a branch, a mode, a model, an account or an argument.",
+  "definitions": {
+    "MissionProvider": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "grok"
+      ]
+    }
+  }
+}

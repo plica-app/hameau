@@ -1,4 +1,4 @@
-# Publication to a team server, version 1.0
+# Publication to a team server, version 1.1
 
 How a daemon sends a thin snapshot of its sessions to a team server, so a team can see who is working, who waits
 for a human, and, if each developer agrees, how much each ticket consumed. Hameau is the sending side. Any server
@@ -19,8 +19,10 @@ Schemas: [`PublicBuilding`](schema/PublicBuilding.schema.json), [`PublicCosts`](
 - **Thin by design.** A building carries first names, statuses, coarse activities and context fill. Never a
   mission title, a path, a repository, a branch, a message, a prompt or terminal output. Identifiers are HMACs
   with a secret that never leaves the machine.
-- **One way.** The server never sends instructions back. It answers with a status, and `/v1/me` says what it
-  accepts.
+- **One way, by default.** The server never sends instructions back. It answers with a status, and `/v1/me` says
+  what it accepts. The only exception is [missions](#missions): off on every link until the person turns them on,
+  on the machine, for chosen folders. Even then the daemon pulls closed requests (a ticket key, a tool, an id), and
+  nothing starts without a person confirming it on the machine.
 
 ## Transport
 
@@ -37,6 +39,7 @@ Schemas: [`PublicBuilding`](schema/PublicBuilding.schema.json), [`PublicCosts`](
 | `GET /v1/me` | Bearer | | `MeResponse` |
 | `POST /v1/building` | Bearer | `PublicBuilding` | any `2xx` |
 | `POST /v1/costs` | Bearer | `PublicCosts` | any `2xx` |
+| `GET /v1/missions`, `POST /v1/missions/{id}/status`, `POST /v1/capabilities` | Bearer | see [missions](missions.md#server-routes) | only when [missions](#missions) are on |
 
 ## Linking a machine
 
@@ -83,6 +86,8 @@ What the server says about the account, and what it accepts. Asked after linking
 | `ticketPrefixes` | The ticket prefixes (Jira project keys) the server knows. A ticket key is sent only when its prefix is here. Absent or empty: no ticket is ever sent |
 | `costs` | `1`: the server takes `POST /v1/costs` version 1. Absent: no consumption is sent |
 | `validUntil` | Until when (ms) this answer may be used while the server can't be reached. The daemon caps it at 7 days |
+| `missions` | Since 1.1. `1`: the server serves [missions](missions.md) version 1. Absent: the daemon never asks for missions |
+| `owner` | Since 1.1. An opaque, stable id of the account (`^[A-Za-z0-9_-]{16,64}$`), never an e-mail or a login. Used by missions only |
 
 The daemon **never interprets a plan, a trial or a limit**: Hameau locks nothing. A `401` means the token was
 revoked, and the daemon forgets what it knew. Other errors keep the last good answer.
@@ -209,9 +214,32 @@ locally from the Claude Code transcripts in the link's folders.
 | `404`, `405` | Waits an hour (a server that does not take them after all) |
 | other | Waits 10 minutes |
 
+## Missions
+
+Since 1.1, and **off by default**. Specified, not implemented yet: a daemon reports publication `1.0` until it
+serves missions, and a 1.0 daemon never asks for them. A server that says `missions: 1` in `/v1/me` may ask a person's own machine to
+start an agent session on a Jira ticket. The machine takes such requests only on a link where the person turned
+missions on, on the machine, for folders they picked. The full contract is [the missions spec](missions.md); what it
+changes here:
+
+- **Still outbound only.** The daemon pulls requests with `GET /v1/missions`, over `https://` only (no loopback
+  exception). Nothing listens.
+- **Closed requests.** A request holds an id, a workspace id the machine issued, a ticket key, a tool among
+  `claude`, `codex`, `grok`, a Francois yes/no, a date and the requester's opaque id. Never a prompt, a path, a
+  branch, a mode or an argument.
+- **A person confirms on the machine**, on a card built from local data. Refused, ignored or expired: nothing starts.
+- **New data leaves the machine, with consent**: for each folder allowed for missions, a label the person chose, the
+  accepted ticket prefixes, the available tools and whether Francois is allowed (`POST /v1/capabilities`). Never the
+  folder's path or name. And the status of each request, as a code (`received`, `refused` + `declined`…), never
+  output, a path or a branch.
+- **What remains possible** is written in the spec's [residual risks](missions.md#residual-risks): the ticket's text
+  and the repository's instruction files can steer the agent, and a compromised server can propose a plausible
+  launch that a person accepts.
+
 ## What a server must not expect
 
 - **No push from the server.** Viewers of a village are the server's business: the daemon never serves them.
+  Missions don't change this: the daemon pulls them, and only once the person turned them on.
 - **No identity of the machine.** The device is known by its token. The server may ask the person to name it
   when they approve the code.
 - **No retry storm.** Every failure backs off; nothing is queued while offline (the next snapshot replaces it).

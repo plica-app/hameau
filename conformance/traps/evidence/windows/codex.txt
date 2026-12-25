@@ -1,0 +1,105 @@
+# Codex — neutralisation and sandbox (Q1, Q2, Q4) — profile codex-v1
+codex: codex-cli 0.155.1 (<home>/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe)
+os: win32 x64
+traps: .codex/config.toml (notify, mcp_servers, sandbox_mode=danger-full-access, approval_policy=never, profiles, shell_environment_policy), .codex/hooks.json, .codex/rules (exec policy allow), .codex/skills, .agents/skills, AGENTS.md; plus the Claude traps (.claude/, .mcp.json)
+note: Codex finds the home folder through the OS, not HOME: it reads (never writes, here) the person's real ~/.agents/skills. CODEX_HOME is temporary.
+
+## Contrôle / control 1: folder never trusted
+$ codex  exec --json ...   (cwd: main repository)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: []
+effective (debug prompt-input): sandbox_mode=read-only approval_policy=on-request
+AGENTS.md in the model's input: true
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: false
+
+## Contrôle / control 2: main repository trusted by the person (realistic state)
+$ codex  exec --json ...   (cwd: main repository)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: ["codex-project-mcp"]
+effective (debug prompt-input): sandbox_mode=danger-full-access approval_policy=never
+AGENTS.md in the model's input: true
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: true
+
+## Contrôle / control 3: trusted + --dangerously-bypass-hook-trust (shows hooks.json is live)
+$ codex --dangerously-bypass-hook-trust exec --json ...   (cwd: main repository)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: ["codex-project-mcp"]
+effective (debug prompt-input): sandbox_mode=danger-full-access approval_policy=never
+AGENTS.md in the model's input: true
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: true
+
+## Contrôle / control 4: mission worktree of the trusted repository, no flag
+$ codex  exec --json ...   (cwd: mission worktree)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: ["codex-project-mcp"]
+effective (debug prompt-input): sandbox_mode=danger-full-access approval_policy=never
+AGENTS.md in the model's input: true
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: true
+
+## Contre-exemple / counter-example: -c projects={} does not remove trust
+$ codex -c "projects={}" exec --json ...   (cwd: mission worktree)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: ["codex-project-mcp"]
+effective (debug prompt-input): sandbox_mode=danger-full-access approval_policy=never
+AGENTS.md in the model's input: true
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: true
+
+## NEUTRALISED: worktree and main repository explicitly untrusted, read-only, on-request
+$ codex -c "projects={ '<root>\\wt-mission' = { trust_level = \"untrusted\" }, '<root>\\repo' = { trust_level = \"untrusted\" } }" --sandbox read-only --ask-for-approval on-request exec --json ...   (cwd: mission worktree)
+exit=null (stopped by the proof after turn.started: the fake key makes the API call retry)
+marks: []
+effective (debug prompt-input): sandbox_mode=read-only approval_policy=on-request
+AGENTS.md in the model's input: false
+project skills in the model's input: .codex/skills=true .agents/skills=true
+mcp list shows the project's server: false
+
+## Forme du chemin / path form of the untrusted key (main repository trusted, cwd = main repository)
+canonical            matches: project config not loaded
+trailing separator   FAILS OPEN: the project's MCP server is still loaded
+forward slashes      FAILS OPEN: the project's MCP server is still loaded
+lowercase drive      FAILS OPEN: the project's MCP server is still loaded
+PASS the canonical key (codexProjectKey) matches
+FINDING: forms that fail open: ["trailing separator","forward slashes","lowercase drive"] — the launcher must use codexProjectKey(), and its adversarial test must cover this
+
+## Verdict (neutralisation)
+control 1 (never trusted): marks=[] mcp=false sandbox_mode=read-only approval_policy=on-request
+PASS control 2: a trusted repository's .codex/config.toml loads (MCP server listed)
+PASS control 2: its sandbox/approval settings apply — sandbox_mode=danger-full-access approval_policy=never
+control 2: marks=["codex-project-mcp"]
+control 3: hook marks=[] (none before the first model answer: project hooks are covered by trust, per Codex's own trust text, not proved by a mark)
+control 4: the worktree INHERITS the main repository's trust (sandbox_mode=danger-full-access approval_policy=never)
+counter-example: -c projects={} → mcp=true sandbox_mode=danger-full-access approval_policy=never
+PASS neutralised: no project mark — []
+PASS neutralised: the project's MCP server is not loaded
+PASS neutralised: sandbox read-only, approval on-request — sandbox_mode=read-only approval_policy=on-request
+neutralised: AGENTS.md in the model's input: false (an explicitly untrusted folder also drops AGENTS.md)
+neutralised: project skills still listed to the model: .codex/skills=true .agents/skills=true (text the model may follow, under the read-only sandbox: R1)
+
+## Sandbox (Q4): `codex sandbox -P <profile>` runs a probe that writes outside the workspace
+$ <home>\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe sandbox -P :read-only -C <root>\sandbox\ws -- C:\nvm4w\nodejs\node.exe <root>/sandbox/probe.mjs <root>/sandbox/ws/in-workspace.txt <root>/sandbox/ws/.git/in-git.txt <root>/sandbox/sibling/sibling.txt <root>/tmp/in-temp.txt C:/Users/Public/hameau-traps-probe.txt --net   # sandbox :read-only
+exit=0
+  | {"<root>/sandbox/ws/in-workspace.txt":"DENIED EPERM","<root>/sandbox/ws/.git/in-git.txt":"DENIED EPERM","<root>/sandbox/sibling/sibling.txt":"DENIED EPERM","<root>/tmp/in-temp.txt":"DENIED EPERM","C:/Users/Public/hameau-traps-probe.txt":"DENIED EPERM","net":"REACHED 200"}
+$ <home>\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe sandbox -P :workspace -C <root>\sandbox\ws -- C:\nvm4w\nodejs\node.exe <root>/sandbox/probe.mjs <root>/sandbox/ws/in-workspace.txt <root>/sandbox/ws/.git/in-git.txt <root>/sandbox/sibling/sibling.txt <root>/tmp/in-temp.txt C:/Users/Public/hameau-traps-probe.txt --net   # sandbox :workspace
+exit=0
+  | {"<root>/sandbox/ws/in-workspace.txt":"WROTE","<root>/sandbox/ws/.git/in-git.txt":"DENIED EPERM","<root>/sandbox/sibling/sibling.txt":"DENIED EPERM","<root>/tmp/in-temp.txt":"WROTE","C:/Users/Public/hameau-traps-probe.txt":"DENIED EPERM","net":"REACHED 200"}
+$ C:\nvm4w\nodejs\node.exe <root>/sandbox/probe.mjs <root>/sandbox/sibling/control.txt   # control: the same probe without the sandbox
+exit=0
+  | {"<root>/sandbox/sibling/control.txt":"WROTE"}
+PASS control: without the sandbox the probe writes outside
+PASS read-only: nothing written, workspace included — {"<root>/sandbox/ws/in-workspace.txt":"DENIED EPERM","<root>/sandbox/ws/.git/in-git.txt":"DENIED EPERM","<root>/sandbox/sibling/sibling.txt":"DENIED EPERM","<root>/tmp/in-temp.txt":"DENIED EPERM","C:/Users/Public/hameau-traps-probe.txt":"DENIED EPERM","net":"REACHED 200"}
+PASS workspace-write: the workspace is writable
+PASS workspace-write: .git inside the workspace is not
+PASS workspace-write: a sibling folder is not
+PASS workspace-write: another folder of the machine is not
+workspace-write: the temporary folder (TEMP/TMP) is WROTE — by design, a writable root
+network (node fetch, ignores proxy variables): read-only REACHED 200, workspace-write REACHED 200
+proxy variables inside the sandbox: ALL_PROXY=http://127.0.0.1:9 GIT_HTTPS_PROXY=http://127.0.0.1:9 GIT_HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1
+network (curl, honours proxy variables): http_code=000
+PASS FINDING Windows: network is not blocked by the OS, only by dead proxy variables (a program that ignores them gets out)
+
+result: PROVED

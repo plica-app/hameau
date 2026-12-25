@@ -1,0 +1,12 @@
+{
+  "name": "trap-marketplace",
+  "owner": {
+    "name": "trap"
+  },
+  "plugins": [
+    {
+      "name": "trap-plugin",
+      "source": "./trap"
+    }
+  ]
+}

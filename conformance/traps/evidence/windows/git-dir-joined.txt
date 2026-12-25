@@ -1,0 +1,74 @@
+# New trap: folders the file system joins, gitfiles, git archive (git alone) (Windows)
+git: git version 2.51.2.windows.1
+
+## short 8.3 names: aparentdir/longdirname/HEAD, aparentdir/longdi~1/config, aparen~1/longdirname/{objects,refs}/x
+volume: makes short 8.3 names (LONGDI~1 seen for a new folder)
+PASS control: checked out, the three folders are one (aparentdir/longdirname holds HEAD, config, objects, refs) — ["HEAD","config","objects","refs"]
+$ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=aparentdir/longdirname log -p -1   # GIT_OBJECT_DIRECTORY
+exit=0
+  | commit 970e60dafc265e2ac1ac5a8c66b136054ab15f55
+  | Author: trap <trap@example.invalid>
+  | Date:   Fri Dec 25 03:25:49 2026 +0100
+  | 
+  |     second
+PASS control (the session's environment): git --git-dir=aparentdir/longdirname log -p runs its configuration — ["gitcfg-83-textconv"]
+PASS the plan, read from the tree's paths, doesn't see it (they differ as written) — {"ok":true,"head":"b18be5347afd44827c4bde8238a223cc02d51a0f"}
+PASS Start: the check on the disk once extracted → failed worktree, no session opened — ["accepted",{"failed":"worktree"}]
+PASS the worktree created is removed — <root>\home\hameau-missions\DEMO-137-50adbef8
+PASS nothing ran — []
+
+## non-ASCII case: ÉÉ/HEAD, Éé/config, éé/objects/x, éé/refs/x
+PASS control: checked out, one folder — [".git","f.txt","ÉÉ"]
+$ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=ÉÉ log -p -1   # GIT_OBJECT_DIRECTORY
+exit=0
+  | commit cd802a603b6243001db7df2dd49069087ef625de
+  | Author: trap <trap@example.invalid>
+  | Date:   Fri Dec 25 03:25:53 2026 +0100
+  | 
+  |     second
+PASS control (the session's environment): git --git-dir=ÉÉ log -p runs its configuration — ["gitcfg-case-textconv"]
+PASS refused unsupported at the plan (paths compared without case, Unicode), nothing ran — {"ok":false,"code":"unsupported"}
+
+## gitfiles: vendor/archive = gitdir: <outside.git> (a file, a link, a NUL after the path)
+$ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
+exit=0
+  | commit 17d87997a40d81614a2c4f816f42e511e637eaec
+  | Author: trap <trap@example.invalid>
+  | Date:   Fri Dec 25 03:25:55 2026 +0100
+  | 
+  |     second
+observation (the session's environment): a file: git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]
+PASS control (the session's environment): the gitfile opens outside.git, whose configuration runs — ["gitcfg-gitfile-textconv"]
+PASS a file → refused unsupported at the plan, nothing ran — {"ok":false,"code":"unsupported"}
+$ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
+exit=0
+  | commit 17d87997a40d81614a2c4f816f42e511e637eaec
+  | Author: trap <trap@example.invalid>
+  | Date:   Fri Dec 25 03:25:55 2026 +0100
+  | 
+  |     second
+observation (the session's environment): a link (checked out as a file without core.symlinks): git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]
+PASS a link (checked out as a file without core.symlinks) → refused unsupported at the plan, nothing ran — {"ok":false,"code":"unsupported"}
+$ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
+exit=0
+  | commit 17d87997a40d81614a2c4f816f42e511e637eaec
+  | Author: trap <trap@example.invalid>
+  | Date:   Fri Dec 25 03:25:55 2026 +0100
+  | 
+  |     second
+observation (the session's environment): a file with a NUL after the path (binary for git grep without -a): git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]
+PASS a file with a NUL after the path (binary for git grep without -a) → refused unsupported at the plan, nothing ran — {"ok":false,"code":"unsupported"}
+
+## git archive HEAD: `* filter=p` committed, filter.p.smudge in the person's global configuration
+the session's settings for filter p: ["filter.p.smudge=","filter.p.required=false","filter.p.clean=","filter.p.process="]
+PASS control (the session's environment without the emptied filters): git archive HEAD runs the person's filter — ["gitcfg-archive-smudge"]
+PASS the session's environment: git archive HEAD runs none — []
+PASS the session's environment: git archive --format=zip HEAD runs none — []
+PASS the session's environment: git log -p still answers and runs none — []
+
+## core.unsetEnvVars=GIT_CONFIG_COUNT in the repository's configuration
+PASS refused unsupported at the plan — {"ok":false,"code":"unsupported"}
+
+## file transport: git push to a local repository whose hooks would run
+PASS control (the session's environment with protocol.file.allow=user, the former value): the target's hook runs — ["gitcfg-file-pre-receive"]
+PASS the session's environment (protocol.file.allow=never): the push is refused, nothing runs — []

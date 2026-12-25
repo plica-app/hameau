@@ -81,6 +81,10 @@
       "$ref": "#/definitions/VillageState",
       "description": "The villages this machine publishes to, and a link in progress (code to enter)."
     },
+    "missions": {
+      "$ref": "#/definitions/MissionsState",
+      "description": "Missions (docs/spec/missions.md): off everywhere until turned on here, per link. Local only."
+    },
     "home": {
       "type": "string",
       "description": "The user's home folder, to show and suggest folders as \"~/…\"."
@@ -311,6 +315,11 @@
         "host": {
           "type": "string",
           "description": "The application that starts this session and answers it (HAMEAU_HOST, \"francois\"), cleaned, at most 40 characters. Absent when there is none: never null, never empty. Not the terminal host (HameauState.host). Clients don't notify for such an agent. Local only: never published."
+        },
+        "origin": {
+          "type": "string",
+          "const": "mission",
+          "description": "`\"mission\"`: Hameau started this session for a request from a linked server, after the person confirmed it on the Bureau's card (docs/spec/missions.md). Absent otherwise. Local only: never published."
         }
       },
       "required": [
@@ -721,6 +730,404 @@
         "include",
         "exclude"
       ]
+    },
+    "MissionsState": {
+      "type": "object",
+      "properties": {
+        "halted": {
+          "type": "boolean",
+          "description": "The emergency switch is on: missions are off on every link."
+        },
+        "limits": {
+          "$ref": "#/definitions/MissionLimits"
+        },
+        "consent": {
+          "type": "number",
+          "description": "Version of the consent wording the Bureau must show before turning missions on."
+        },
+        "tools": {
+          "type": "object",
+          "properties": {
+            "claude": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "codex": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "grok": {
+              "$ref": "#/definitions/MissionTool"
+            },
+            "francois": {
+              "$ref": "#/definitions/MissionTool"
+            }
+          },
+          "required": [
+            "claude",
+            "codex",
+            "grok",
+            "francois"
+          ]
+        },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MissionCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one mission card pending on this machine, if any (docs/spec/missions.md, \"The card\")."
+        },
+        "francoisUntrusted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Francois's pipe or socket was not served by this user at the last offer: the Bureau alerts."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean",
+                "description": "Missions are on for this link (under the current wording, not halted)."
+              },
+              "insecure": {
+                "type": "boolean",
+                "const": true,
+                "description": "http:// link: missions are never possible there, loopback included."
+              },
+              "supported": {
+                "type": "boolean",
+                "description": "The server says it serves missions (`/v1/me`), with an owner id."
+              },
+              "alert": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ownerChanged",
+                  "locked",
+                  null
+                ],
+                "description": "Why missions went off without the person: the owner changed, or a lockout."
+              },
+              "reconfirm": {
+                "type": "boolean",
+                "const": true,
+                "description": "Turned on under an older wording: off until confirmed again."
+              },
+              "workspaces": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "The folder, as \"~/…\" when under home. Local only."
+                    },
+                    "prefixes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/MissionProvider"
+                      }
+                    },
+                    "francois": {
+                      "type": "boolean"
+                    },
+                    "unannounced": {
+                      "type": "string",
+                      "enum": [
+                        "scope",
+                        "tools"
+                      ],
+                      "description": "Not announced: outside the link's folders now, or none of its tools installed."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "path",
+                    "prefixes",
+                    "providers",
+                    "francois"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "on",
+              "supported",
+              "alert",
+              "workspaces"
+            ]
+          }
+        }
+      },
+      "required": [
+        "halted",
+        "limits",
+        "consent",
+        "tools",
+        "links"
+      ],
+      "description": "What the Bureau shows of missions. Paths are shown here, on the machine; they never leave it."
+    },
+    "MissionLimits": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "number",
+          "description": "Sessions of remote origin running at once on this machine."
+        },
+        "cardsPerHour": {
+          "type": "number",
+          "description": "Confirmation cards per rolling hour, whole machine (N)."
+        },
+        "refusals": {
+          "type": "number",
+          "description": "Human refusals in a row on one link before its missions lock (K)."
+        }
+      },
+      "required": [
+        "sessions",
+        "cardsPerHour",
+        "refusals"
+      ],
+      "description": "Local limits of missions (docs/spec/missions.md, \"Local caps and lockout\")."
+    },
+    "MissionTool": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "installed",
+        "version"
+      ],
+      "description": "A tool found on this machine, by its known install paths only (nothing is run). The version stays local."
+    },
+    "MissionCard": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Local id of this card (never the server's mission id)."
+        },
+        "link": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "name"
+          ],
+          "description": "The link: its local id, its address as the person typed it, and its local name."
+        },
+        "ticket": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "#/definitions/MissionProvider"
+        },
+        "francois": {
+          "type": "boolean",
+          "description": "`true`: the card is in Francois; the Bureau shows a line, no button."
+        },
+        "workspace": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "path"
+          ],
+          "description": "The workspace's local label and folder (as \"~/…\" when under home)."
+        },
+        "receivedAt": {
+          "type": "number",
+          "description": "Local time of receipt, and of expiry (receipt + 10 min)."
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "startable": {
+          "type": "boolean",
+          "description": "A launcher can start it: without one, the card only offers Refuse."
+        },
+        "plan": {
+          "$ref": "#/definitions/MissionCardPlan",
+          "description": "Without Francois: the plan the launcher resolved, as the card shows it. Start sends its fingerprint."
+        },
+        "blocked": {
+          "$ref": "#/definitions/MissionBlock",
+          "description": "Why nothing can start yet, when the person can settle it: the card says what to do, and has no plan meanwhile."
+        }
+      },
+      "required": [
+        "id",
+        "link",
+        "ticket",
+        "provider",
+        "francois",
+        "workspace",
+        "receivedAt",
+        "expiresAt",
+        "startable"
+      ],
+      "description": "The card of a mission waiting in the Bureau (without Francois), or the line saying it waits in Francois. Built from local data only: the ticket key and the tool are the only values that came from the request, after validation. Local only: never sent anywhere."
+    },
+    "MissionProvider": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "grok"
+      ]
+    },
+    "MissionCardPlan": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "description": "hex(SHA-256(JCS(plan))): Start sends it back, the launch happens only if the plan resolved again matches."
+        },
+        "commit": {
+          "type": "object",
+          "properties": {
+            "hash": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "author",
+            "date",
+            "subject"
+          ],
+          "description": "HEAD's full hash; author, date and first line are text FROM THE REPOSITORY (shown marked as such)."
+        },
+        "branch": {
+          "type": "string",
+          "description": "The branch that will be created (`mission/<KEY>`)."
+        },
+        "worktree": {
+          "type": "string",
+          "description": "The worktree's folder (\"~/…\" when under home)."
+        },
+        "tool": {
+          "type": "string",
+          "description": "The tool's program, by absolute path (\"~/…\")."
+        },
+        "account": {
+          "type": "string",
+          "description": "The tool's own configuration folder in use (its login), \"~/…\"."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "read-only"
+          ],
+          "description": "Effective mode: Claude Code's `plan`, or Codex's read-only sandbox."
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The exact argument vector, program first."
+        },
+        "brief": {
+          "type": "string",
+          "description": "The fixed local message the agent starts with."
+        },
+        "userAllowRules": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many \"allow\" rules of the person's own apply (R4); null when they can't be read."
+        },
+        "networkOpen": {
+          "type": "boolean",
+          "description": "Codex under Windows: its sandbox doesn't block the network."
+        }
+      },
+      "required": [
+        "fingerprint",
+        "commit",
+        "branch",
+        "worktree",
+        "tool",
+        "account",
+        "mode",
+        "argv",
+        "brief",
+        "userAllowRules",
+        "networkOpen"
+      ],
+      "description": "What the Bureau's card shows of a mission's plan (docs/spec/missions.md, \"The card\"). Built by the launcher from local data only: nothing here comes from the server but the ticket key, inside `brief` and `branch`. Shown as plain text."
+    },
+    "MissionBlock": {
+      "type": "string",
+      "enum": [
+        "trust",
+        "version",
+        "hooks"
+      ],
+      "description": "`trust`: the person hasn't decided yet, in a session of their own, whether Claude Code trusts this repository. `version`: the Claude Code installed is older than the one the missions were proved with, or its file can't say its version. `hooks`: the person's own Claude Code settings turn every hook off, the mission's included."
     },
     "Account": {
       "type": "object",

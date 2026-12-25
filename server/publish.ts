@@ -45,6 +45,11 @@ export interface CloudLink {
    * developer confirms again: an earlier consent is never silently widened.
    */
   costs?: boolean;
+  /**
+   * Missions on this link (docs/spec/missions.md): absent on every link until the person turns them on,
+   * on the machine. Read through server/mission-links.ts only, which trusts nothing malformed.
+   */
+  missions?: unknown;
 }
 
 interface CloudFile {
@@ -372,6 +377,20 @@ export function renameLink(linkId: string, name: string): string {
   if (link.id === "legacy") link.id = crypto.randomBytes(6).toString("base64url");
   writeLinks(links);
   return clean;
+}
+
+/**
+ * Changes one link and saves every link. The single-link file of older versions gets an id of its own.
+ * Throws unknownLink when the link is gone.
+ */
+export function updateLink(linkId: string, change: (link: CloudLink) => void): CloudLink {
+  const links = readLinks();
+  const link = links.find((l) => l.id === linkId);
+  if (!link) throw new CodedError("liaison inconnue", "unknownLink");
+  change(link);
+  if (link.id === "legacy") link.id = crypto.randomBytes(6).toString("base64url");
+  writeLinks(links);
+  return link;
 }
 
 export function setScope(linkId: string, scope: Scope): Scope {

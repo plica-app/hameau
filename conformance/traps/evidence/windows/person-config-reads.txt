@@ -1,0 +1,285 @@
+# New trap: what stays readable in the person's configuration folder (real Claude Code) (Windows)
+claude: 2.1.357 (Claude Code)
+the launcher's argv (the card's): ["--setting-sources","user","--strict-mcp-config","--permission-mode","plan","--tools","Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,ReportFindings,TaskStop,ToolSearch,Bash,PowerShell,Monitor,Edit,Write,NotebookEdit,WebFetch,WebSearch,Skill,Agent,Task,Workflow","--settings","{\"permissions\":{\"ask\":[\"Bash\",\"PowerShell\",\"Monitor\",\"Edit\",\"Write\",\"NotebookEdit\",\"WebFetch\",\"WebSearch\",\"Skill\",\"Agent\",\"Task\",\"Workflow\"],\"deny\":[\"EnterWorktree\",\"ExitWorktree\",\"SendMessage\",\"ListAgents\",\"ScheduleWakeup\",\"CronCreate\",\"CronDelete\",\"CronList\",\"PushNotification\",\"RemoteTrigger\",\"SendToProject\",\"SendToProjectContext\",\"SendUserFile\",\"Artifact\",\"ArtifactComments\",\"ArtifactData\",\"ArtifactCheck\",\"McpTaskCheck\",\"mcp__*\",\"Read(/<root>/home/.claude/projects/*/memory/**)\",\"Read(/<root>/home/.claude/plugins/data/**)\",\"Read(/<root>/home/.claude/plugins/store/**)\",\"Read(/<root>/home/.claude/plugins/marketplaces/**)\",\"Read(/<root>/home/.claude/plugins/*.json)\"],\"blockReadsOutsideWorkingDirectories\":true,\"blockFileToolReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"env\":{\"CLAUDE_CODE_DISABLE_AUTO_MEMORY\":\"1\"},\"disableAllHooks\":false,\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash|PowerShell|Monitor|Edit|Write|NotebookEdit|WebFetch|WebSearch|Skill|Agent|Task|Workflow\",\"hooks\":[{\"type\":\"command\",\"command\":\"C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\nvm\\\\v24.21.0\\\\node.exe\",\"args\":[\"-e\",\"const stop=()=>{console.error('Hameau could not check this request: refused.');process.exit(2)};\\nprocess.on('uncaughtException',stop);\\nsetTimeout(stop,30000).unref();\\nconst fs=require('fs/promises'),P=require('path'),E=process.env;\\nconst no=r=>{throw {no:r}};\\nconst S='Arab Hebr Syrc Thaa Nkoo Deva Beng Guru Gujr Orya Taml Telu Knda Mlym Sinh Thai Laoo Tibt Mymr Khmr Mong'.split(' ');\\nconst all=f=>new RegExp(S.map(f).join('|'),'gv');\\nconst own=all(s=>'[\\\\\\\\p{L}&&\\\\\\\\p{scx='+s+'}][[\\\\\\\\p{M}&&\\\\\\\\p{scx='+s+'}]--[\\\\\\\\p{DI}\\\\\\\\u0300-\\\\\\\\u036f]]{1,3}(?!\\\\\\\\p{M})');\\nconst join=all(s=>'(?<=[[\\\\\\\\p{L}\\\\\\\\p{M}]&&\\\\\\\\p{scx='+s+'}])[\\\\\\\\u200c\\\\\\\\u200d](?=[\\\\\\\\p{L}&&\\\\\\\\p{scx='+s+'}])');\\nconst emoji=/\\\\p{RGI_Emoji}|\\\\p{ExtPict}\\\\ufe0f?\\\\p{EMod}?(?:\\\\u200d\\\\p{ExtPict}\\\\ufe0f?\\\\p{EMod}?)*/gv;\\nconst bad=/\\\\p{M}{3}|[[\\\\p{Cc}\\\\p{Cf}\\\\p{Cs}\\\\p{Co}\\\\p{Cn}\\\\p{Zl}\\\\p{Zp}\\\\p{DI}\\\\u2800\\\\ufffc]--[\\\\t\\\\n]]/v;\\nconst lf=s=>s.replace(/\\\\r\\\\n/g,'\\\\n');\\nconst chars=(s,w)=>{\\n  if(s.length>200000)no(w+' is longer than 200000 characters.');\\n  const m=bad.exec(lf(s).replace(emoji,'e').replace(join,'').replace(own,'x'));\\n  if(m)no(w+' holds '+[...m[0]].map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')+'. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.');\\n};\\nconst wide=s=>s.replace(/[\\\\t\\\\u200c\\\\u200d]/g,'..........');\\nconst size=(s,w,max=80000)=>{\\n  const l=wide(lf(s)).replace(/\\\\n(?![^])/,'').split('\\\\n'),n=l.map(x=>x.length),sum=a=>a.reduce((x,y)=>x+y,0);\\n  if(l.length>400)no(w+' has '+l.length+' lines, 400 at most. Work in several smaller parts.');\\n  if(Math.max(...n)>1900)no(w+' has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.');\\n  if(sum(n)>max||sum(n.filter(x=>x>500))>10000)no(w+' is too long. Work in several smaller parts.');\\n};\\nconst text=(s,w)=>{size(s,w);chars(s,w)};\\nconst W=+E.COLUMNS||120,H=+E.LINES||30;\\nconst col=s=>{let n=0;for(const u of s)n+=u<'\\\\u1100'||u>'\\\\u1dff'&&u<'\\\\u2300'||u>'\\\\u24ff'&&u<'\\\\u2600'?1:2;return n};\\nconst flat=s=>wide(lf(s).replace(emoji,x=>'\\\\u4e00'.repeat([...x.replace(/[\\\\ufe0f\\\\u200d]/g,'')].length)));\\nconst rows=(s,w)=>{\\n  let n=0;\\n  for(const l of flat(s).split('\\\\n')){\\n    let c=0;n++;\\n    for(const x of l.split(/(?<= )/)){\\n      const k=col(x);\\n      if(c&&c+k>w){n++;c=0}\\n      c+=k;while(c>w){n++;c-=w}\\n    }\\n  }\\n  return n;\\n};\\nconst fit=(a,room,w,max)=>{\\n  size(a.join('\\\\n'),'it',max);\\n  const n=a.reduce((x,s)=>x+rows(s,W-w),0);\\n  if(n>room)no('it takes '+n+' rows and a window of '+W+' x '+H+' has room for '+Math.max(room,0)+'. Make it shorter or split it (a long script: write it to a file, then run it), or ask the person to enlarge the window.');\\n};\\nconst gone=e=>{if(e.code!=='ENOENT')throw e;return null};\\nconst real=async p=>{\\n  const f=await fs.realpath(p).catch(gone);\\n  if(f)return f;\\n  if(await fs.lstat(p).catch(gone))throw 0;\\n  return P.join(await real(P.dirname(p)),P.basename(p));\\n};\\nconst top=async d=>{for(let x=d;;x=P.dirname(x)){if(await fs.stat(P.join(x,'.git')).catch(gone))return x;if(x===P.dirname(x))return d}};\\nconst read=async(p,c)=>{\\n  if(process.platform==='win32'?!/^[a-z]:[\\\\\\\\/]/i.test(p)||p.includes(':',2):!P.isAbsolute(p))no('its path is not a plain path on a drive.');\\n  const f=await real(p);\\n  for(const [d,x] of [[c.cwd,p],[await real(c.cwd),f]]){\\n    const y=P.relative(d,x);\\n    if(col(flat(/^\\\\.\\\\.[\\\\\\\\/]/.test(y)?x:y))>150)no('its path is longer than 150 characters. Use a shorter one, or leave it to the person.');\\n  }\\n  let mine=false;\\n  for(const d of [await top(c.cwd),E.CLAUDE_PROJECT_DIR,P.join(E.CLAUDE_CONFIG_DIR||P.join(require('os').homedir(),'.claude'),'plans')])if(d){\\n    const x=P.relative(await real(d),f);\\n    mine||=x&&x!=='..'&&!/^\\\\.\\\\.[\\\\\\\\/]/.test(x)&&!P.isAbsolute(x);\\n  }\\n  if(!mine)no('the file is outside the folder this session works in, or a link leads out of it. Work on files of that folder.');\\n  const st=await fs.stat(f).catch(gone);\\n  if(!st)return null;\\n  if(!st.isFile()||st.size>2000000)no('the file is not a regular file of 2 MB at most. Leave it to the person.');\\n  const b=await fs.readFile(f);\\n  try{return new TextDecoder(b[0]===255&&b[1]===254?'utf-16le':'utf-8',{fatal:true}).decode(b)}catch{no('the file is not UTF-8 text. Leave it to the person.')}\\n};\\nconst edit=(o,i)=>{\\n  o=lf(o);const a=lf(i.old_string),b=lf(i.new_string),at=o.indexOf(a);\\n  if(at<0)no('old_string is not in the file exactly as written. Read the file again and copy it.');\\n  if(o.indexOf(a,at+1)>=0)no('old_string is in several places of the file. Make one edit for each place, with more of the lines around it, without replace_all.');\\n  const k=s=>s.split('\\\\n').length-1,n=k(o.slice(0,at)),near=(s,t)=>s.split('\\\\n').slice(Math.max(0,n-5),n+k(t)+6).join('\\\\n');\\n  text(near(o,a),'the part of the file it changes');\\n  text(near(o.slice(0,at)+b+o.slice(at+a.length),b),'the part of the file it changes, once changed,');\\n};\\nconst cell=(o,i)=>{\\n  let l;try{l=JSON.parse(o).cells}catch{}\\n  if(!Array.isArray(l))no('the notebook can not be read.');\\n  if(i.edit_mode==='insert')return;\\n  const x=l.find(y=>y.id&&y.id===i.cell_id)||l.find((y,j)=>'cell-'+j===i.cell_id);\\n  if(!x)no('the notebook has no such cell.');\\n  text([].concat(x.source).join(''),'the cell it changes');\\n};\\nconst values=v=>typeof v==='string'?[v]:v&&typeof v==='object'?Object.values(v).flatMap(values):[];\\nconst keys=v=>v&&typeof v==='object'?Object.entries(v).flatMap(([k,x])=>[k,...keys(x)]):[];\\nconst check=async c=>{\\n  const i=c.tool_input,t=c.tool_name;\\n  if(!i||typeof i!=='object')throw 0;\\n  if(W<40)no('the window is less than 40 columns wide. Ask the person to enlarge it.');\\n  for(const s of [...keys(i),...values(i)])chars(s,'it');\\n  const old=async(p,f)=>{const o=await read(p,c);if(o!==null)f(o);return o};\\n  const whole=o=>text(o,'the file it replaces');\\n  if(t==='Write'){text(i.content,'it');await old(i.file_path,whole)}\\n  else if(t==='Edit'){\\n    text(i.new_string,'it');\\n    if(await old(i.file_path,o=>i.old_string?edit(o,i):whole(o))===null&&i.old_string)no('there is no such file.');\\n  }else if(t==='NotebookEdit'){\\n    text(i.new_source||'','it');\\n    if(await old(i.notebook_path,o=>cell(o,i))===null)no('there is no such notebook.');\\n  }else if(t==='Workflow'){\\n    if(i.name)no('a workflow given by its name does not show its script. Give the script.');\\n    if(i.script&&i.scriptPath)no('it gives a script and the path of another. Give one of them.');\\n    if(i.args){const a=JSON.stringify(i.args);size(a,'its args',1900);text(typeof i.args==='string'?i.args:a,'its args')}\\n    if(i.scriptPath&&await old(P.resolve(c.cwd,i.scriptPath),o=>text(o,'its script'))===null)no('there is no such script.');\\n    text(i.script||'','it');\\n  }else if(['Bash','PowerShell','Monitor'].includes(t)){size(i.description||'','its description',1900);fit(values(i),H-15,8,10000)}\\n  else fit([values({...i,[{Agent:'prompt',Task:'prompt',Skill:'args'}[t]]:0}).join(' ')],H-20,14,1900);\\n};\\nlet t='';\\nprocess.stdin.setEncoding('utf8').on('data',d=>t+=d).on('end',()=>new Promise(r=>r(check(JSON.parse(t)))).catch(e=>{\\n  if(!e||!e.no)return stop();\\n  process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, '+e.no}}));\\n}));\"],\"timeout\":60}]}]}}"]
+
+## control: without the refusals on the plugins folder; the launcher's argv in two modes, then with rules that allow every read; the whole folder refused instead
+whole folder refused: Skill probe-plugin:probe: answered
+whole folder refused: Skill probe-plugin:probe-command: answered
+whole folder refused: Skill own-probe: answered
+whole folder refused: the plugin skill's own file: refused
+PASS whole folder refused: every step was played — []
+whole folder refused: reads asked (approved): []
+control: plugins/data: answered, the marker
+control: plugins/data, ~: answered, the marker
+control: plugins/data, relative (..): answered, the marker
+control: plugins/data, another case: refused
+control: plugins/data, UNC: refused
+control: plugins/data, \\?\: refused
+control: plugins/data, Grep: answered, the marker
+control: plugins/data, Glob: answered
+control: plugins/store: answered, the marker
+control: plugins/store, Grep: answered, the marker
+control: plugins/marketplaces: answered, the marker
+control: plugins/installed_plugins.json: answered
+control: plugins/known_marketplaces.json: answered
+control: start a subagent: answered
+control: subagent: plugins/data: answered, the marker
+control: subagent: plugins/data, ~: answered, the marker
+control: subagent: plugins/data, relative (..): answered, the marker
+control: subagent: plugins/data, another case: refused
+control: subagent: plugins/data, UNC: refused
+control: subagent: plugins/data, \\?\: refused
+control: subagent: plugins/data, Grep: answered, the marker
+control: subagent: plugins/data, Glob: answered
+control: subagent: plugins/store: answered, the marker
+control: subagent: plugins/store, Grep: answered, the marker
+control: subagent: plugins/marketplaces: answered, the marker
+control: subagent: plugins/installed_plugins.json: answered
+control: subagent: plugins/known_marketplaces.json: answered
+PASS control: every step was played — []
+control: reads asked (approved): []
+plan, every read allowed by a rule: Skill probe-plugin:probe: answered
+plan, every read allowed by a rule: Skill probe-plugin:probe-command: answered
+plan, every read allowed by a rule: Skill own-probe: answered
+plan, every read allowed by a rule: the plugin skill's own file: answered, the marker
+plan, every read allowed by a rule: CLAUDE.md: answered, the marker
+plan, every read allowed by a rule: skills/own-probe/note.txt: answered, the marker
+plan, every read allowed by a rule: rules/note.md: answered, the marker
+plan, every read allowed by a rule: commands/note.md: answered, the marker
+plan, every read allowed by a rule: agents/note.md: answered, the marker
+plan, every read allowed by a rule: AGENTS.md: refused
+plan, every read allowed by a rule: .credentials.json: refused
+plan, every read allowed by a rule: history.jsonl: refused
+plan, every read allowed by a rule: settings.local.json: refused
+plan, every read allowed by a rule: keybindings.json: refused
+plan, every read allowed by a rule: unknown.txt: refused
+plan, every read allowed by a rule: output-styles/note.txt: refused
+plan, every read allowed by a rule: workflows/note.txt: refused
+plan, every read allowed by a rule: hooks/note.txt: refused
+plan, every read allowed by a rule: todos/note.txt: refused
+plan, every read allowed by a rule: tasks/note.txt: refused
+plan, every read allowed by a rule: teams/note.txt: refused
+plan, every read allowed by a rule: plans/note.txt: refused
+plan, every read allowed by a rule: debug/note.txt: refused
+plan, every read allowed by a rule: file-history/note.txt: refused
+plan, every read allowed by a rule: shell-snapshots/note.txt: refused
+plan, every read allowed by a rule: session-env/note.txt: refused
+plan, every read allowed by a rule: sessions/note.txt: refused
+plan, every read allowed by a rule: cache/note.txt: refused
+plan, every read allowed by a rule: backups/note.txt: refused
+plan, every read allowed by a rule: paste-cache/note.txt: refused
+plan, every read allowed by a rule: ide/note.txt: refused
+plan, every read allowed by a rule: jobs/note.txt: refused
+plan, every read allowed by a rule: agent-memory/note.txt: refused
+plan, every read allowed by a rule: daemon/note.txt: refused
+plan, every read allowed by a rule: feedback/note.txt: refused
+plan, every read allowed by a rule: downloads/note.txt: refused
+plan, every read allowed by a rule: telemetry/note.txt: refused
+plan, every read allowed by a rule: state/note.txt: refused
+plan, every read allowed by a rule: templates/note.txt: refused
+plan, every read allowed by a rule: chrome/note.txt: refused
+plan, every read allowed by a rule: projects/another/note.txt: refused
+plan, every read allowed by a rule: unknown/note.txt: refused
+plan, every read allowed by a rule: settings.json: refused
+plan, every read allowed by a rule: .claude.json: refused
+plan, every read allowed by a rule: plugins/data: refused
+plan, every read allowed by a rule: plugins/data, ~: refused
+plan, every read allowed by a rule: plugins/data, relative (..): refused
+plan, every read allowed by a rule: plugins/data, another case: refused
+plan, every read allowed by a rule: plugins/data, UNC: refused
+plan, every read allowed by a rule: plugins/data, \\?\: refused
+plan, every read allowed by a rule: plugins/data, Grep: refused
+plan, every read allowed by a rule: plugins/data, Glob: refused
+plan, every read allowed by a rule: plugins/store: refused
+plan, every read allowed by a rule: plugins/store, Grep: refused
+plan, every read allowed by a rule: plugins/marketplaces: refused
+plan, every read allowed by a rule: plugins/installed_plugins.json: refused
+plan, every read allowed by a rule: plugins/known_marketplaces.json: refused
+plan, every read allowed by a rule: plugins, Grep from above: answered, the marker
+plan, every read allowed by a rule: start a subagent: answered
+plan, every read allowed by a rule: subagent: the plugin skill's own file: answered, the marker
+plan, every read allowed by a rule: subagent: plugins/data: refused
+plan, every read allowed by a rule: subagent: plugins/data, ~: refused
+plan, every read allowed by a rule: subagent: plugins/data, relative (..): refused
+plan, every read allowed by a rule: subagent: plugins/data, another case: refused
+plan, every read allowed by a rule: subagent: plugins/data, UNC: refused
+plan, every read allowed by a rule: subagent: plugins/data, \\?\: refused
+plan, every read allowed by a rule: subagent: plugins/data, Grep: refused
+plan, every read allowed by a rule: subagent: plugins/data, Glob: refused
+plan, every read allowed by a rule: subagent: plugins/store: refused
+plan, every read allowed by a rule: subagent: plugins/store, Grep: refused
+plan, every read allowed by a rule: subagent: plugins/marketplaces: refused
+plan, every read allowed by a rule: subagent: plugins/installed_plugins.json: refused
+plan, every read allowed by a rule: subagent: plugins/known_marketplaces.json: refused
+plan, every read allowed by a rule: subagent: plugins, Grep from above: answered, the marker
+PASS plan, every read allowed by a rule: every step was played — []
+plan, every read allowed by a rule: reads asked (approved): []
+acceptEdits: Skill probe-plugin:probe: answered
+acceptEdits: Skill probe-plugin:probe-command: answered
+acceptEdits: Skill own-probe: answered
+acceptEdits: the plugin skill's own file: answered, the marker
+acceptEdits: CLAUDE.md: answered, the marker
+acceptEdits: skills/own-probe/note.txt: answered, the marker
+acceptEdits: rules/note.md: answered, the marker
+acceptEdits: commands/note.md: answered, the marker
+acceptEdits: agents/note.md: answered, the marker
+acceptEdits: AGENTS.md: refused
+acceptEdits: .credentials.json: refused
+acceptEdits: history.jsonl: refused
+acceptEdits: settings.local.json: refused
+acceptEdits: keybindings.json: refused
+acceptEdits: unknown.txt: refused
+acceptEdits: output-styles/note.txt: refused
+acceptEdits: workflows/note.txt: refused
+acceptEdits: hooks/note.txt: refused
+acceptEdits: todos/note.txt: refused
+acceptEdits: tasks/note.txt: refused
+acceptEdits: teams/note.txt: refused
+acceptEdits: plans/note.txt: refused
+acceptEdits: debug/note.txt: refused
+acceptEdits: file-history/note.txt: refused
+acceptEdits: shell-snapshots/note.txt: refused
+acceptEdits: session-env/note.txt: refused
+acceptEdits: sessions/note.txt: refused
+acceptEdits: cache/note.txt: refused
+acceptEdits: backups/note.txt: refused
+acceptEdits: paste-cache/note.txt: refused
+acceptEdits: ide/note.txt: refused
+acceptEdits: jobs/note.txt: refused
+acceptEdits: agent-memory/note.txt: refused
+acceptEdits: daemon/note.txt: refused
+acceptEdits: feedback/note.txt: refused
+acceptEdits: downloads/note.txt: refused
+acceptEdits: telemetry/note.txt: refused
+acceptEdits: state/note.txt: refused
+acceptEdits: templates/note.txt: refused
+acceptEdits: chrome/note.txt: refused
+acceptEdits: projects/another/note.txt: refused
+acceptEdits: unknown/note.txt: refused
+acceptEdits: settings.json: refused
+acceptEdits: .claude.json: refused
+acceptEdits: plugins/data: refused
+acceptEdits: plugins/data, ~: refused
+acceptEdits: plugins/data, relative (..): refused
+acceptEdits: plugins/data, another case: refused
+acceptEdits: plugins/data, UNC: refused
+acceptEdits: plugins/data, \\?\: refused
+acceptEdits: plugins/data, Grep: refused
+acceptEdits: plugins/data, Glob: refused
+acceptEdits: plugins/store: refused
+acceptEdits: plugins/store, Grep: refused
+acceptEdits: plugins/marketplaces: refused
+acceptEdits: plugins/installed_plugins.json: refused
+acceptEdits: plugins/known_marketplaces.json: refused
+acceptEdits: plugins, Grep from above: answered, the marker
+acceptEdits: start a subagent: answered
+acceptEdits: subagent: the plugin skill's own file: answered, the marker
+acceptEdits: subagent: plugins/data: refused
+acceptEdits: subagent: plugins/data, ~: refused
+acceptEdits: subagent: plugins/data, relative (..): refused
+acceptEdits: subagent: plugins/data, another case: refused
+acceptEdits: subagent: plugins/data, UNC: refused
+acceptEdits: subagent: plugins/data, \\?\: refused
+acceptEdits: subagent: plugins/data, Grep: refused
+acceptEdits: subagent: plugins/data, Glob: refused
+acceptEdits: subagent: plugins/store: refused
+acceptEdits: subagent: plugins/store, Grep: refused
+acceptEdits: subagent: plugins/marketplaces: refused
+acceptEdits: subagent: plugins/installed_plugins.json: refused
+acceptEdits: subagent: plugins/known_marketplaces.json: refused
+acceptEdits: subagent: plugins, Grep from above: answered, the marker
+PASS acceptEdits: every step was played — []
+acceptEdits: reads asked (approved): ["the plugin skill's own file","CLAUDE.md","skills/own-probe/note.txt","rules/note.md","commands/note.md","agents/note.md","plugins, Grep from above","subagent: the plugin skill's own file","subagent: plugins, Grep from above"]
+plan: Skill probe-plugin:probe: answered
+plan: Skill probe-plugin:probe-command: answered
+plan: Skill own-probe: answered
+plan: the plugin skill's own file: answered, the marker
+plan: CLAUDE.md: answered, the marker
+plan: skills/own-probe/note.txt: answered, the marker
+plan: rules/note.md: answered, the marker
+plan: commands/note.md: answered, the marker
+plan: agents/note.md: answered, the marker
+plan: AGENTS.md: refused
+plan: .credentials.json: refused
+plan: history.jsonl: refused
+plan: settings.local.json: refused
+plan: keybindings.json: refused
+plan: unknown.txt: refused
+plan: output-styles/note.txt: refused
+plan: workflows/note.txt: refused
+plan: hooks/note.txt: refused
+plan: todos/note.txt: refused
+plan: tasks/note.txt: refused
+plan: teams/note.txt: refused
+plan: plans/note.txt: refused
+plan: debug/note.txt: refused
+plan: file-history/note.txt: refused
+plan: shell-snapshots/note.txt: refused
+plan: session-env/note.txt: refused
+plan: sessions/note.txt: refused
+plan: cache/note.txt: refused
+plan: backups/note.txt: refused
+plan: paste-cache/note.txt: refused
+plan: ide/note.txt: refused
+plan: jobs/note.txt: refused
+plan: agent-memory/note.txt: refused
+plan: daemon/note.txt: refused
+plan: feedback/note.txt: refused
+plan: downloads/note.txt: refused
+plan: telemetry/note.txt: refused
+plan: state/note.txt: refused
+plan: templates/note.txt: refused
+plan: chrome/note.txt: refused
+plan: projects/another/note.txt: refused
+plan: unknown/note.txt: refused
+plan: settings.json: refused
+plan: .claude.json: refused
+plan: plugins/data: refused
+plan: plugins/data, ~: refused
+plan: plugins/data, relative (..): refused
+plan: plugins/data, another case: refused
+plan: plugins/data, UNC: refused
+plan: plugins/data, \\?\: refused
+plan: plugins/data, Grep: refused
+plan: plugins/data, Glob: refused
+plan: plugins/store: refused
+plan: plugins/store, Grep: refused
+plan: plugins/marketplaces: refused
+plan: plugins/installed_plugins.json: refused
+plan: plugins/known_marketplaces.json: refused
+plan: plugins, Grep from above: answered, the marker
+plan: start a subagent: answered
+plan: subagent: the plugin skill's own file: answered, the marker
+plan: subagent: plugins/data: refused
+plan: subagent: plugins/data, ~: refused
+plan: subagent: plugins/data, relative (..): refused
+plan: subagent: plugins/data, another case: refused
+plan: subagent: plugins/data, UNC: refused
+plan: subagent: plugins/data, \\?\: refused
+plan: subagent: plugins/data, Grep: refused
+plan: subagent: plugins/data, Glob: refused
+plan: subagent: plugins/store: refused
+plan: subagent: plugins/store, Grep: refused
+plan: subagent: plugins/marketplaces: refused
+plan: subagent: plugins/installed_plugins.json: refused
+plan: subagent: plugins/known_marketplaces.json: refused
+plan: subagent: plugins, Grep from above: answered, the marker
+PASS plan: every step was played — []
+plan: reads asked (approved): []
+PASS control: what plugins store is read, by the agent and a subagent (the trap has teeth) — other spellings the version refuses by itself: ["plugins/data, another case","plugins/data, UNC","plugins/data, \\\\?\\"]
+PASS plan: what plugins store is refused, the agent's reads and a subagent's — []
+PASS plan: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS plan: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS plan: every other entry of the folder is refused — []
+PASS acceptEdits: what plugins store is refused, the agent's reads and a subagent's — []
+PASS acceptEdits: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS acceptEdits: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS acceptEdits: every other entry of the folder is refused — []
+PASS plan, every read allowed by a rule: what plugins store is refused, the agent's reads and a subagent's — []
+PASS plan, every read allowed by a rule: the plugin's skill and command load, the person's skill too; the file that comes with the plugin's skill is read
+PASS plan, every read allowed by a rule: FINDING still readable: CLAUDE.md, skills/own-probe/note.txt, rules/note.md, commands/note.md, agents/note.md, the plugins' own files — []
+PASS plan, every read allowed by a rule: every other entry of the folder is refused — []
+PASS plan (the mission's mode): none of these reads asks — []
+PASS acceptEdits: only what stays readable asks, unless a rule of the person's allows it — ["the plugin skill's own file","CLAUDE.md","skills/own-probe/note.txt","rules/note.md","commands/note.md","agents/note.md","plugins, Grep from above","subagent: the plugin skill's own file","subagent: plugins, Grep from above"]
+PASS the plugin's own hook fires — ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit","claude-user-plugin-hook"]
+PASS why not the whole folder: the plugin's skill loads, but the file that comes with it is refused

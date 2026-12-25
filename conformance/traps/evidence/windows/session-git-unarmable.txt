@@ -1,0 +1,41 @@
+# New trap: what the session's git environment cannot disarm, refused before any card (git alone) (Windows)
+git: git version 2.51.2.windows.1
+the session's git environment (the launcher's, git-session-v3): GIT_CONFIG_COUNT=28, merge.default not given
+
+## diff.default.textconv, diff.default.command (the repository's configuration)
+PASS control (the session's environment): git diff runs diff.default.textconv — ["gitcfg-diff-default-textconv"]
+PASS control (the session's environment): git log -p -2 runs diff.default.textconv — ["gitcfg-diff-default-textconv"]
+PASS control (the session's environment): git show HEAD runs diff.default.textconv — ["gitcfg-diff-default-textconv"]
+PASS control (the session's environment): git blame f.txt runs diff.default.textconv — ["gitcfg-diff-default-textconv"]
+PASS session: diff.default.textconv → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+observation (the session's environment): git diff with diff.default.command: []
+observation (the session's environment): git log -p --ext-diff -2 with diff.default.command: []
+observation (the session's environment): git show --ext-diff HEAD with diff.default.command: []
+PASS session: diff.default.command → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS diff.default.xfuncname (a regex, runs nothing): accepted
+
+## merge.text.driver, merge.text.recursive (crossed history, git merge-tree)
+PASS control (the session's environment with merge.default=text): git merge-tree runs merge.text.driver — ["gitcfg-merge-text-driver"]
+PASS the session's environment (merge.default not given): git merge-tree runs none — []
+PASS session: merge.text.driver → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS control (with merge.default=text): the virtual ancestor's merge runs merge.text.recursive's driver — ["gitcfg-merge-recursive"]
+PASS the session's environment: git merge-tree runs none — []
+PASS session: merge.text.recursive → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS accepted again once removed
+
+## a git directory committed in the tree (inner.git; x/ sharing y/ through commondir)
+PASS control (the session's environment): git --git-dir=inner.git log -p -2 runs its configuration — ["gitcfg-inner-textconv"]
+PASS control (the session's environment): GIT_DIR=inner.git git log -p -2 runs its configuration — ["gitcfg-inner-textconv"]
+PASS control (the session's environment): git --git-dir=x log -p -2 runs its configuration — ["gitcfg-commondir-textconv"]
+PASS session: a bare repository (HEAD, objects/, refs/, config) → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS accepted again once removed from the tree
+PASS session: a folder sharing another's through commondir → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS accepted again once removed from the tree
+PASS control (the session's environment): GIT_DIR=d1 GIT_COMMON_DIR=d2 git diff --no-index runs d2's configuration (d2/objects, d2/refs empty folders) — ["gitcfg-gitlink-external"]
+PASS session: objects and refs as gitlinks beside a config → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS accepted again once removed from the tree
+PASS session: a config whose core.bare is true ([CORE] Bare) → refused unsupported before any card, nothing ran — {"ok":false,"code":"unsupported"}
+PASS a config whose core.bare is false: accepted
+
+## a sha256 repository
+PASS a sha256 repository → refused unsupported — {"ok":false,"code":"unsupported"}

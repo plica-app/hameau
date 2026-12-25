@@ -34,7 +34,7 @@ Once linked, the daemon publishes a reduced snapshot of its building, for the fo
 - how full the context is;
 - the interns' first names.
 
-It **never** publishes mission titles, paths, repositories, branches, messages, prompts or terminal output. Identifiers are replaced by an HMAC computed with a secret that never leaves the machine. The team server sends nothing back to drive your machine: it only answers, and `GET /v1/me` says what it accepts.
+It **never** publishes mission titles, paths, repositories, branches, messages, prompts or terminal output. Identifiers are replaced by an HMAC computed with a secret that never leaves the machine. By default, the team server sends nothing back to drive your machine: it only answers, and `GET /v1/me` says what it accepts. The one exception, [missions](#missions), is off until you turn it on, on the machine.
 
 The Bureau on your machine always shows everything, whatever you publish.
 
@@ -70,6 +70,44 @@ Active time is defined in [`server/costs.ts`](../../server/costs.ts): the moment
 The keys already sent are kept in `~/.config/hameau/costs-sent.json` (`0600`, keys and days only), so Hameau can withdraw, by sending zeros, what the server must no longer keep: folders or prefixes reduced, option turned off, link removed.
 
 The exact payloads are in [the publication spec](../spec/publication.md#the-direct-option).
+
+## Missions
+
+**Specified, not released yet. Off by default**, per server and per folder, and only you can turn it on, on your machine. The contract is [the missions spec](../spec/missions.md).
+
+With missions on, the team server can ask **your own machine** to start an agent session on a Jira ticket, with or without Francois. **V1: Windows, Claude Code only; Codex and Grok are excluded, with or without Francois.** What it can send is closed: a ticket key, a tool, an id for one of the folders you allowed, Francois yes or no. Never a prompt, a path, a branch, a permission mode or an argument. Hameau fetches these requests itself; nothing new listens on your machine.
+
+Nothing starts until you confirm it on the machine, on a card that shows the ticket, the folder, the commit, the tool, the account and the mode, all read locally. What starts is exactly what the card showed. The session starts read-only, with the repository's git hooks, settings, hooks and MCP servers disabled; you widen it yourself, in the session.
+
+What leaves the machine in addition: for each folder you allowed, a label you choose (never its path or name), the accepted ticket prefixes and the available tools; and for each request, a status code (received, refused, started…). The session itself is published like any other of that folder, since [its worktree counts as its repository](#scope-the-folders-you-choose), without saying that it comes from a mission; exclude `~/hameau-missions` to keep these sessions out.
+
+When a request arrives, Hameau checks it on the machine before anything else: its exact shape, that it comes from your own account, its time, the folder, the ticket prefix and the tool you allowed there. A request that fails any check is refused with a code and never shows a card. A request that passes shows a card in the Bureau (or in Francois, if you chose it for that folder), with a fixed notification ("A session is requested — to confirm in Hameau") that never repeats anything the server sent. A card lasts 10 minutes, one at a time; after 3 refusals in a row, or 3 invalid requests in a day, missions turn off for that server until you turn them back on, after reading the journal of what was refused. Every request, its outcome and why are kept in a private journal on the machine (`missions.log`, 30 days), shown in My villages.
+
+**Without Francois, on Windows only**, with Claude Code only (Codex and Grok are excluded in V1; macOS and Linux are
+until there is proof), the Bureau's card also shows what will run, read on the machine: the full `HEAD` commit (its
+author, date and first line marked as text from the repository), the branch created (`mission/<KEY>`, refused if it
+already exists), the working folder (`~/hameau-missions/…`, outside the repository), the program by its path, the
+tool's configuration folder (its account), the effective mode (read-only), the exact command and the first message
+("Ticket ESP-123. Start by reading the ticket and proposing a plan.": no ticket text, the agent reads it with your
+own tools). It also says what the session will
+ask you, what is refused to it, that its reading tools stay in the working folder, and that in the session git starts no program the repository's configuration names (and your filters are off). **Start** works only with a click, once the
+card has been in view for 2 seconds (counted again when it comes back in view), and only from the Bureau. Just before launching, Hameau works
+everything out again: if anything changed (the commit, a branch that appeared, a setting, the program updated),
+nothing starts and the request fails with the code `changed`. The session opens in a new window, without a shell,
+and shows in the hamlet with the origin "mission". For this, Hameau compiles once, on your machine, a small
+launcher from its source (`server/native/hameau-launch.cs`), with the C# compiler that ships with Windows. The
+request's folder must be the root of a git repository (not a subfolder, not a linked worktree). One such session at
+a time by default (up to 4).
+
+Starting an agent runs code on your machine, and some risks remain:
+
+- the ticket's text and the repository's `CLAUDE.md` or `AGENTS.md` can steer the agent, within what read-only allows;
+- a compromised server can propose a launch that looks plausible: read the card before you click;
+- once you widen a session to writing, it runs what you allow (Codex and Grok, which would run what their sandbox allows without asking, are not in V1);
+- a command you approve can do anything you can: your own "allow" rules in `~/.claude` don't lift these questions, but your other settings apply;
+- resumed by hand (`claude --resume`), the session is an ordinary one: these rules are gone.
+
+They are detailed in the spec's [residual risks](../spec/missions.md#residual-risks).
 
 ## Building name
 

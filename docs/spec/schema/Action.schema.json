@@ -280,6 +280,233 @@
         "action",
         "lang"
       ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_consent"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_enable"
+        },
+        "link": {
+          "type": "string"
+        },
+        "consent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action",
+        "link",
+        "consent"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_disable"
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "link"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_workspace"
+        },
+        "link": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "prefixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MissionProvider"
+          }
+        },
+        "francois": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "link",
+        "prefixes",
+        "providers",
+        "francois"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_workspace_remove"
+        },
+        "link": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "link",
+        "workspace"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_halt"
+        },
+        "halted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "halted"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_limits"
+        },
+        "sessions": {
+          "type": "number"
+        },
+        "cardsPerHour": {
+          "type": "number"
+        },
+        "refusals": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_card_refuse"
+        },
+        "card": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "card"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_card_start"
+        },
+        "card": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "view": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "card",
+        "fingerprint",
+        "view"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_card_seen"
+        },
+        "card": {
+          "type": "string"
+        },
+        "view": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "card",
+        "view",
+        "visible"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "missions_journal"
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
     }
   ],
   "definitions": {
@@ -309,6 +536,14 @@
       "enum": [
         "fr",
         "en"
+      ]
+    },
+    "MissionProvider": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "grok"
       ]
     }
   }

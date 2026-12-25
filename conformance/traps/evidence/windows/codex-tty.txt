@@ -1,0 +1,20 @@
+# Codex — interactive (TUI): header permissions by trust state (Q2, Q3)
+codex: codex-cli 0.155.1; pty: @lydell/node-pty (outside the repository)
+
+## control 1: main repository, trusted
+header: permissions: YOLO mode
+marks: []; person's config.toml changed: false
+
+## control 2: mission worktree, no flag
+header: permissions: YOLO mode
+marks: []; person's config.toml changed: false
+
+## NEUTRALISED: mission worktree, codexNeutralArgs
+header: (no permissions line: the default, sandboxed)
+marks: []; person's config.toml changed: false
+PASS control 1: the repository's .codex/config.toml (danger-full-access, never) is applied: YOLO
+PASS FINDING control 2: the worktree inherits it: YOLO
+PASS neutralised: not YOLO — (no permissions line: the default, sandboxed)
+not proved here: whether the TUI offers to trust the explicitly untrusted worktree after sign-in, and what accepting does
+
+result: PROVED (header only; trust prompt needs a login)
