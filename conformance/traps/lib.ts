@@ -114,7 +114,8 @@ export function tempRoot(name: string, outsideTemp = false): string {
   // Windows: the drive's root (any user may create a folder there). macOS, Linux: the home folder.
   const base = outsideTemp ? (process.platform === "win32" ? path.join(path.parse(TRAPS).root, ".hameau-traps") : path.join(os.homedir(), ".hameau-traps")) : os.tmpdir();
   fs.mkdirSync(base, { recursive: true });
-  return fs.mkdtempSync(path.join(base, `hameau-traps-${name}-`));
+  // The real path, as git and the launcher give it: no short name (RUNNER~1), no link.
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(base, `hameau-traps-${name}-`)));
 }
 
 /** Writes a probe that tries to write each path given, then (with --net) to reach the network; prints JSON. */

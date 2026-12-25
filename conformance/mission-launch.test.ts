@@ -152,10 +152,14 @@ test("a partial clone: the launcher fails closed (no lazy fetch, no hook), and r
     g("config", "--local", "--unset", "remote.origin.uploadpack");
     g("config", "--global", "remote.origin.uploadpack", wrapper);
     const plan = await resolvePlan(h, d);
-    assert.ok(plan.ok, JSON.stringify(plan));
-    const reports: unknown[] = [];
-    await new WindowsMissionLauncher(d).start(h, plan.card.fingerprint, (s) => reports.push(s));
-    assert.deepEqual(reports, ["accepted", { failed: "worktree" }], "missing blobs: the worktree fails instead of fetching");
+    if (plan.ok) {
+      const reports: unknown[] = [];
+      await new WindowsMissionLauncher(d).start(h, plan.card.fingerprint, (s) => reports.push(s));
+      assert.deepEqual(reports, ["accepted", { failed: "worktree" }], "missing blobs: the worktree fails instead of fetching");
+    } else {
+      // A recent git (2.56) stops `git grep` on a missing blob, where 2.51 skips it: refused before any card.
+      assert.deepEqual(plan, { ok: false, code: "unsupported" });
+    }
     assert.deepEqual(w.marks(), [], "no lazy fetch, no hook");
     assert.notEqual(run([git!, "-c", "core.hooksPath=NUL", "show-ref", "--verify", "--quiet", "refs/heads/mission/DEMO-137"], { cwd: t.partial, env }).status, 0, "branch removed");
     assert.equal(opened.length, 0, "nothing launched");

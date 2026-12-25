@@ -244,14 +244,15 @@ export function gitCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
 }
 
 /**
- * Git for Windows' `<Git>\cmd\git.exe` is a launcher: it runs `<Git>\<arch>\bin\git.exe`. That core program is in the
- * plan beside it (its file in the fingerprint), so swapping either is `changed`. null: not that layout (refused).
+ * Git for Windows' `<Git>\cmd\git.exe` is a launcher: it runs `<Git>\<arch>\bin\git.exe` (ucrt64 since 2.56, mingw64
+ * before). Every one there is in the plan beside it (its file in the fingerprint), so swapping any is `changed`,
+ * whichever the launcher prefers. Empty: not that layout (refused).
  */
-export function gitCore(launcher: string, stat: (p: string) => FileId | null): string | null {
+export function gitCores(launcher: string, stat: (p: string) => FileId | null): string[] {
   const dir = path.win32.dirname(launcher);
-  if (path.win32.basename(dir).toLowerCase() !== "cmd") return null;
+  if (path.win32.basename(dir).toLowerCase() !== "cmd") return [];
   const root = path.win32.dirname(dir);
-  return ["mingw64", "clangarm64", "mingw32"].map((a) => path.win32.join(root, a, "bin", "git.exe")).find((p) => !!stat(p)) ?? null;
+  return ["ucrt64", "mingw64", "clangarm64", "mingw32"].map((a) => path.win32.join(root, a, "bin", "git.exe")).filter((p) => !!stat(p));
 }
 
 /** The tool's configuration folder in use, as the tool would pick it from this environment. */
@@ -344,12 +345,12 @@ export async function resolvePlan(h: MissionHandoff, d: LaunchDeps): Promise<Res
   const helper = await d.helper();
   const gitExe = d.gitExe();
   if (!helper || !gitExe) return { ok: false, code: "unsupported" };
-  const core = d.platform === "win32" ? gitCore(gitExe, d.stat) : null;
-  if (d.platform === "win32" && !core) return { ok: false, code: "unsupported" };
+  const cores = d.platform === "win32" ? gitCores(gitExe, d.stat) : [];
+  if (d.platform === "win32" && !cores.length) return { ok: false, code: "unsupported" };
   // Node's real path: a link to it (a version manager's) could be moved after the card.
   const node = d.realpath(d.node);
   if (!node || !path.win32.isAbsolute(node)) return { ok: false, code: "unsupported" };
-  const files = [exe, helper, gitExe, ...(core ? [core] : []), ...(h.provider === "claude" ? [node] : [])].map((p) => d.stat(p));
+  const files = [exe, helper, gitExe, ...cores, ...(h.provider === "claude" ? [node] : [])].map((p) => d.stat(p));
   if (files.some((f) => !f)) return { ok: false, code: "unsupported" };
 
   // The cap on sessions of remote origin.

@@ -13,5 +13,5 @@ claude interactive (PTY) marks: ["claude-user-apikeyhelper","claude-user-bare-no
 PASS claude interactive: git ran (traced)
 PASS claude interactive: no program of the repository ran — []
 PASS claude: no program of the repository ran — []
-codex (read-only, exec) marks: []; real git runs traced: 16 (status, rev-parse, config, remote, ls-remote)
+codex (read-only, exec) marks: ["git-filter-clean","git-lfs-clean"]; real git runs traced: 16 (status, rev-parse, config, remote, ls-remote)
 PASS codex: no program of the repository ran — []

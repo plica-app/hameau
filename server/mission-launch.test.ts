@@ -523,7 +523,15 @@ test("git for Windows: its core program, beside the launcher, is in the plan; mi
   const r = await resolvePlan(handoff("claude", m.folder), m.d);
   assert.ok(r.ok);
   assert.ok(r.plan.files.some((f) => f.path === m.gitCore), "mingw64\\bin\\git.exe pinned");
+  // Since Git for Windows 2.56: ucrt64. Both there (an upgrade's leftover): both pinned.
+  const ucrt = m.gitCore.replace("mingw64", "ucrt64");
+  m.files.set(ucrt, { size: 100, mtimeMs: 1_000 });
+  const both = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(both.ok && [ucrt, m.gitCore].every((p) => both.plan.files.some((f) => f.path === p)));
   m.files.delete(m.gitCore);
+  const only = await resolvePlan(handoff("claude", m.folder), m.d);
+  assert.ok(only.ok && only.plan.files.some((f) => f.path === ucrt));
+  m.files.delete(ucrt);
   assert.deepEqual(await resolvePlan(handoff("claude", m.folder), m.d), { ok: false, code: "unsupported" });
 });
 

@@ -699,7 +699,7 @@ That a restart of the Hameau service leaves a running session alone (the helper 
 | Tool | Windows | Note |
 |---|---|---|
 | Claude Code | `%USERPROFILE%\.local\bin\claude.exe` | native installer |
-| git (the launcher's own calls) | `<Git>\cmd\git.exe` under `%ProgramW6432%`, `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` | a launcher: it runs `<Git>\mingw64\bin\git.exe` (or `clangarm64`, `mingw32`), which the plan pins beside it (path, size, time: a swap of either is `changed`); without it, `unsupported` |
+| git (the launcher's own calls) | `<Git>\cmd\git.exe` under `%ProgramW6432%`, `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` | a launcher: it runs `<Git>\ucrt64\bin\git.exe` (since 2.56; `mingw64` before, or `clangarm64`, `mingw32`), which the plan pins beside it, every one there (path, size, time: a swap of any is `changed`); without it, `unsupported` |
 | Codex | `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe` | |
 | Grok | `%GROK_HOME%\bin\grok.exe` (default `%USERPROFILE%\.grok\bin`) | `grok` on PATH is `grok.cmd` → node → bootstrap → this file |
 

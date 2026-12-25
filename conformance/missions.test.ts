@@ -86,6 +86,16 @@ test("turned on, on the machine: the capabilities fit the strict schema and hold
   const ws = await (await bureau(d))("POST", "/api/action", { action: "missions_workspace", link: "k1Link", path: folder(), prefixes: ["DEMO"], providers: ["claude", "codex"], francois: true });
   assert.equal(ws.status, 200, ws.text);
 
+  // V1 launches on Windows only: elsewhere no tool is offered, so no folder is announced.
+  if (process.platform !== "win32") {
+    const none = await until("an empty announcement", () => srv.received.find((r) => r.path === "/v1/capabilities"), 20_000);
+    assert.equal(none.problem, null, none.problem ?? "");
+    assert.equal(none.body, '{"v":1,"workspaces":[]}');
+    const stop = await request(d, "POST", "/api/action", { action: "missions_disable", link: "k1Link" });
+    assert.equal(stop.status, 200, stop.text);
+    return;
+  }
+
   const sent = await until("capabilities announced", () => srv.received.find((r) => r.path === "/v1/capabilities" && r.body.includes('"workspaces":[{')), 20_000);
   assert.equal(sent.problem, null, sent.problem ?? "");
   assert.equal(sent.auth, `Bearer ${TOKEN}`);

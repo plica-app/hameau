@@ -2,11 +2,11 @@
 claude: 2.1.357 (Claude Code)
 
 ## control: the launcher's argv in a repository never trusted, started anyway; the person answers Yes, then resumes by hand
-dialog true; the session worked true; trusted afterwards ["<root>/repo","<root>/repo (the drive letter in lower case)"]; marks ["claude-user-apikeyhelper","claude-user-hook-SessionEnd","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
+dialog true; the session worked true; trusted afterwards ["<root>/repo","<root>/repo (the drive letter in lower case)"]; marks ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
 PASS control: Claude Code asks, and Yes is recorded for the main repository (the trap has teeth)
-PASS control: nothing of the repository's Claude Code settings runs in the mission's session — ["claude-user-apikeyhelper","claude-user-hook-SessionEnd","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
-resumed by hand: dialog false; marks ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionEnd","claude-user-hook-SessionStart","git-lfs-clean"]
-PASS control: resumed by hand, no question, the repository's SessionStart hook runs — ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionEnd","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionEnd","claude-user-hook-SessionStart","git-lfs-clean"]
+PASS control: nothing of the repository's Claude Code settings runs in the mission's session — ["claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit"]
+resumed by hand: dialog false; marks ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart","git-lfs-clean"]
+PASS control: resumed by hand, no question, the repository's SessionStart hook runs — ["claude-local-hook-InstructionsLoaded","claude-local-hook-SessionEnd","claude-local-hook-SessionStart","claude-plugin-hook-SessionStart","claude-project-apikeyhelper","claude-project-hook-InstructionsLoaded","claude-project-hook-SessionStart","claude-project-mcp","claude-project-statusline","claude-user-hook-SessionStart","git-lfs-clean"]
 
 ## the launcher: nothing to start before the person has decided for this repository
 PASS no record: no card that starts
