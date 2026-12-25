@@ -6,13 +6,13 @@ volume: makes short 8.3 names (LONGDI~1 seen for a new folder)
 PASS control: checked out, the three folders are one (aparentdir/longdirname holds HEAD, config, objects, refs) — ["HEAD","config","objects","refs"]
 $ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=aparentdir/longdirname log -p -1   # GIT_OBJECT_DIRECTORY
 exit=0
-  | commit c79361255c832ef3cbfb6cbe4641319eec20819c
+  | commit a5a9cde3ad97722202b031f33af948d42d4461c1
   | Author: trap <trap@example.invalid>
-  | Date:   Fri Dec 25 00:57:26 2026 +0100
+  | Date:   Fri Dec 25 02:22:29 2026 +0100
   | 
   |     second
 PASS control (the session's environment): git --git-dir=aparentdir/longdirname log -p runs its configuration — ["gitcfg-83-textconv"]
-PASS the plan, read from the tree's paths, doesn't see it (they differ as written) — {"ok":true,"head":"ae93b13913d5a6803275ef6fa82c787df3499f0d"}
+PASS the plan, read from the tree's paths, doesn't see it (they differ as written) — {"ok":true,"head":"ff28fa88f91d5467cc8b436c804d7ed1c706e0e6"}
 PASS Start: the check on the disk once extracted → failed worktree, no session opened — ["accepted",{"failed":"worktree"}]
 PASS the worktree created is removed — <root>\home\hameau-missions\DEMO-137-50adbef8
 PASS nothing ran — []
@@ -21,9 +21,9 @@ PASS nothing ran — []
 PASS control: checked out, one folder — [".git","f.txt","ÉÉ"]
 $ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=ÉÉ log -p -1   # GIT_OBJECT_DIRECTORY
 exit=0
-  | commit 068bcaf10b199cd1ef83b9da6acec52a67cfab41
+  | commit c745985cc41b455e01dd34c41d2a1f882cae84e5
   | Author: trap <trap@example.invalid>
-  | Date:   Fri Dec 25 00:57:30 2026 +0100
+  | Date:   Fri Dec 25 02:22:33 2026 +0100
   | 
   |     second
 PASS control (the session's environment): git --git-dir=ÉÉ log -p runs its configuration — ["gitcfg-case-textconv"]
@@ -32,9 +32,9 @@ PASS refused unsupported at the plan (paths compared without case, Unicode), not
 ## gitfiles: vendor/archive = gitdir: <outside.git> (a file, a link, a NUL after the path)
 $ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
 exit=0
-  | commit acf4d7551e906f9fbd968534c812c652afca2761
+  | commit 5673caab51cac26a5deba276bd49fd234f68e28f
   | Author: trap <trap@example.invalid>
-  | Date:   Fri Dec 25 00:57:32 2026 +0100
+  | Date:   Fri Dec 25 02:22:36 2026 +0100
   | 
   |     second
 observation (the session's environment): a file: git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]
@@ -42,18 +42,18 @@ PASS control (the session's environment): the gitfile opens outside.git, whose c
 PASS a file → refused unsupported at the plan, nothing ran — {"ok":false,"code":"unsupported"}
 $ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
 exit=0
-  | commit acf4d7551e906f9fbd968534c812c652afca2761
+  | commit 5673caab51cac26a5deba276bd49fd234f68e28f
   | Author: trap <trap@example.invalid>
-  | Date:   Fri Dec 25 00:57:32 2026 +0100
+  | Date:   Fri Dec 25 02:22:36 2026 +0100
   | 
   |     second
 observation (the session's environment): a link (checked out as a file without core.symlinks): git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]
 PASS a link (checked out as a file without core.symlinks) → refused unsupported at the plan, nothing ran — {"ok":false,"code":"unsupported"}
 $ "C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=vendor/archive log -p -1   # git
 exit=0
-  | commit acf4d7551e906f9fbd968534c812c652afca2761
+  | commit 5673caab51cac26a5deba276bd49fd234f68e28f
   | Author: trap <trap@example.invalid>
-  | Date:   Fri Dec 25 00:57:32 2026 +0100
+  | Date:   Fri Dec 25 02:22:36 2026 +0100
   | 
   |     second
 observation (the session's environment): a file with a NUL after the path (binary for git grep without -a): git --git-dir=vendor/archive log -p → ["gitcfg-gitfile-textconv"]

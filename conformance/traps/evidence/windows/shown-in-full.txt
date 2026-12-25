@@ -7,7 +7,7 @@ PASS control: a command of 5 lines of 4,000 characters — the screen says: (val
 PASS control: a command of 60 short lines — the screen says: ↑ 47 more lines
 PASS control: a new file with a line of 2,100 characters — the screen says: rem lorem lorem lorem lorem lorem lorem lorem … [+84 chars] | ↑ 2 more lines | One-time Yes only: not all shown · tab to amend · esc to cancel
 PASS control: a new file of 20 lines of 1,900 characters — the screen says: sed content cannot be shown in full — cannot be reviewed, so approval is one-time only (deny unless expected).
-PASS control: a file with stacked accents, replaced — the screen says: ontents of <root>\repo\piles-w.txt cannot be shown in full — the
+PASS control: a file with stacked accents, replaced — the screen says: t contents of <root>\repo\piles-w.txt cannot be shown in full — the
 PASS control: an edit beside a line of stacked accents — the screen says: nothing
 PASS control: an edit at the end of a line of 3,000 characters — the screen says: -m lorem lorem lorem lorem lo … [+1006 chars] | +m lorem lorem lorem lorem lo … [+1007 chars] | The diff doesn't show all of what this edit changes: 1 place in the file. | ↑ 22 more lines | One-time Yes only: places not shown · tab to amend · esc to cancel
 PASS control: an edit that makes a line longer than 2,000 characters — the screen says: +m lorem lorem lorem lorem lo … [+207 chars] | The diff doesn't show all of what this edit changes: 1 place in the file. | ↑ 17 more lines | One-time Yes only: places not shown · tab to amend · esc to cancel

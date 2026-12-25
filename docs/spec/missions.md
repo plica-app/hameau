@@ -11,7 +11,7 @@
 
 ## Résumé en français
 
-Une **mission** est une demande, faite depuis un serveur d'équipe (Plica), de démarrer une session d'agent
+Une **mission** est une demande, faite depuis un serveur d'équipe, de démarrer une session d'agent
 (Claude Code, Codex ou Grok) sur un ticket Jira, **sur la machine du demandeur**, avec ou sans Francois.
 
 Démarrer un agent sur un ticket, c'est exécuter du code sur ce poste. Cette spec ne promet donc pas « aucune
@@ -64,8 +64,8 @@ HTTP, contrat Hameau ↔ Francois, carte de confirmation et empreinte, questions
 
 | Term | Meaning |
 |---|---|
-| **Server** | A team server the machine is linked to ([publication](publication.md)). Plica is one |
-| **Link** | One machine ↔ server pairing: a device token (`hmu_…` in Plica), a local secret, a scope |
+| **Server** | A team server the machine is linked to ([publication](publication.md)) |
+| **Link** | One machine ↔ server pairing: a device token (`hmu_…`), a local secret, a scope |
 | **Owner** | The server account that approved the link. The server gives an opaque id for it in `GET /v1/me` |
 | **Workspace** | A local folder the person allowed for missions on one link. The server only knows its opaque id |
 | **Mission** | One request: start a session on this ticket, in this workspace, with this tool |
