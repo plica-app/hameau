@@ -37,6 +37,13 @@ Signed-off-by: Prénom Nom <toi@example.com>
 
 Un commit oublié se corrige avec `git commit --amend -s`, ou `git rebase --signoff main` pour toute la branche.
 
+## Publier une version
+
+Une pull request qui monte `version` dans `package.json` (`npm version X.Y.Z --no-git-tag-version`) et change
+`## [Unreleased]` en `## [X.Y.Z] - AAAA-MM-JJ` dans `CHANGELOG.md` est une release : une fois fusionnée sur `main` et la
+CI verte, la CI crée le tag `vX.Y.Z` et la release GitHub (archive, SHA-256, section du CHANGELOG en notes). Ne pousse
+pas le tag toi-même. Les autres merges ne publient rien. macOS est informatif : lis son résultat avant de fusionner.
+
 ## Marque
 
 Le nom et le logo « Hameau » ne sont pas couverts par la licence du code : voir [TRADEMARKS.fr.md](TRADEMARKS.fr.md).

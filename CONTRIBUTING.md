@@ -37,6 +37,13 @@ Signed-off-by: First Last <you@example.com>
 
 Forgot one? `git commit --amend -s` fixes the last commit, `git rebase --signoff main` the whole branch.
 
+## Releasing
+
+A pull request that raises `version` in `package.json` (`npm version X.Y.Z --no-git-tag-version`) and turns
+`## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` is a release: once merged on `main` and the CI
+green, the CI creates the tag `vX.Y.Z` and the GitHub release (archive, SHA-256, the CHANGELOG section as notes). Don't
+push the tag yourself. Any other merge releases nothing. macOS is informational: read its run before you merge.
+
 ## Trademark
 
 The name and the logo "Hameau" are not covered by the code's license: see [TRADEMARKS.md](TRADEMARKS.md).
