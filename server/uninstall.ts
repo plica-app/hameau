@@ -63,7 +63,7 @@ export function uninstallPlan(root: string): Step[] {
     steps.push({ kind: "remove", label, path: p });
   };
   add(data, "dossier de données (jeton, liaisons aux villages, prénoms, déclarations, copies du hook et de la commande)");
-  for (const f of [paths.token(), paths.socket(), paths.config(), paths.cloud(), paths.roster(), paths.declarations(), paths.account(), paths.costsSent()]) add(f, "fichier de Hameau placé hors du dossier de données");
+  for (const f of [paths.token(), paths.socket(), paths.config(), paths.cloud(), paths.roster(), paths.declarations(), paths.account(), paths.costsSent(), paths.missions()]) add(f, "fichier de Hameau placé hors du dossier de données");
   add(paths.uploads(), "pièces jointes");
   const cacheDir = path.join(home, ".cache", "hameau");
   if (paths.uploads() === path.join(cacheDir, "uploads")) add(cacheDir, "cache de Hameau");

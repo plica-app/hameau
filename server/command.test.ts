@@ -310,6 +310,53 @@ test("link: no default server, no folder, a refused link, a control character", 
   assert.match(expired.stderr, /liaison non faite : code expiré, recommence/);
 });
 
+test("missions: off, resume and disable are one action each, over the socket", async () => {
+  for (const [args, body, said] of [
+    [["missions", "off"], { action: "missions_halt", halted: true }, /Interrupteur d'urgence enclenché/],
+    [["missions", "resume"], { action: "missions_halt", halted: false }, /Aucun serveur n'est rallumé/],
+    [["missions", "disable", 'https://server.example/"x'], { action: "missions_disable", link: 'https://server.example/"x' }, /Missions refusées/],
+  ] as const) {
+    const r = await run(COMMAND, [...args], { socket: true, tcp: true });
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, said);
+    assert.deepEqual(r.seen.map((s) => [s.via, s.url]), [["socket", "/api/action"]]);
+    assert.deepEqual(JSON.parse(r.seen[0]!.raw), body);
+    noToken(r);
+  }
+});
+
+test("missions enable: only a person in a terminal; nothing is asked or changed otherwise", async () => {
+  // The tests run the command with pipes, as an agent's shell or another program would.
+  const r = await run(COMMAND, ["missions", "enable", "https://server.example"], { socket: true }, {}, "oui\n");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /dans un terminal, ou dans le Bureau/);
+  assert.equal(r.seen.length, 0);
+  const none = await run(COMMAND, ["missions", "enable"], { socket: true });
+  assert.equal(none.code, 2);
+  assert.equal(none.seen.length, 0);
+  const ctrl = await run(COMMAND, ["missions", "disable", "https://x\ny"], { socket: true });
+  assert.equal(ctrl.code, 2);
+  assert.equal(ctrl.seen.length, 0);
+  const unknown = await run(COMMAND, ["missions", "everywhere"], { socket: true });
+  assert.equal(unknown.code, 2);
+  assert.equal(unknown.seen.length, 0);
+});
+
+test("missions status: the switch and each server, from the state", async () => {
+  const state = {
+    village: { links: [{ id: "a1", url: "https://one.example" }, { id: "b2", url: "https://two.example" }], pending: null, error: null },
+    missions: { halted: false, limits: { sessions: 1, cardsPerHour: 6, refusals: 3 }, consent: 1, tools: {}, links: [{ id: "a1", on: true, supported: true, alert: null, workspaces: [{ id: "k3Jx9QwErTyUiOpAsDfGhJ", label: "x" }] }, { id: "b2", on: false, supported: false, alert: null, workspaces: [] }] },
+  };
+  const r = await run(COMMAND, ["missions"], { socket: true, answer: () => [200, JSON.stringify(state)] });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /interrupteur d'urgence relâché/);
+  assert.match(r.stdout, /https:\/\/one\.example\s+acceptées/);
+  assert.match(r.stdout, /https:\/\/two\.example\s+refusées/);
+  const old = await run(COMMAND, ["missions", "status"], { socket: true, answer: () => [200, JSON.stringify({ village: state.village })] });
+  assert.equal(old.code, 1);
+  assert.match(old.stderr, /ne connaît pas les missions/);
+});
+
 test("status: nothing running says so and fails, in both formats; it never touches the TCP port", async () => {
   const human = await run(COMMAND, ["status"], { tcp: true });
   assert.equal(human.code, 1);

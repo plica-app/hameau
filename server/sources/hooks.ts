@@ -455,11 +455,64 @@ export function sessionFor(agentId: string, pane: string | null, sessionId: stri
   return best;
 }
 
+/** The sessions Hameau started for missions (server/mission-sessions.ts), as the hamlet needs them. */
+export interface MissionSessionView {
+  /** HAMEAU_AGENT_ID of the session (`mission:<token>`). */
+  agentId: string;
+  cwd: string;
+  provider: "claude" | "codex" | "grok";
+  startedAt: number;
+}
+let missionOrigin: (agentId: string | null) => boolean = () => false;
+let missionRunning: () => MissionSessionView[] = () => [];
+/** Which hook agent ids are missions', and which mission sessions run now (their process is alive). */
+export function setMissionOrigin(f: (agentId: string | null) => boolean, running: () => MissionSessionView[] = () => []): void {
+  missionOrigin = f;
+  missionRunning = running;
+}
+
+const TOOL_NAMES = { claude: "Claude Code", codex: "Codex", grok: "Grok" } as const;
+
+/**
+ * A mission session no hook reports (Codex, which Hameau doesn't observe by hooks; or Claude Code before its
+ * first event, or without Hameau's hooks): shown all the same, read-only, its status unknown.
+ */
+function unreportedMissions(seen: Set<string>): RawAgent[] {
+  return missionRunning()
+    .filter((m) => !seen.has(m.agentId))
+    .map((m): RawAgent => {
+      const project = path.basename(m.cwd) || m.cwd;
+      const where = tildePath(m.cwd, os.homedir());
+      return {
+        id: m.agentId,
+        source: "hooks",
+        sessionId: null,
+        label: null,
+        title: project,
+        subtitle: where,
+        status: "unknown",
+        cwd: m.cwd,
+        group: { key: `cwd:${pathKey(m.cwd)}`, label: project, order: 1000 },
+        place: `${where} (${TOOL_NAMES[m.provider]})`,
+        caps: { prompt: false, keys: false, terminal: false, focus: false },
+        activeAt: m.startedAt,
+        origin: "mission",
+      };
+    });
+}
+
 /** Sessions no host knows about, shown read-only. */
 export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[] {
+  const seen = new Set<string>();
+  for (const s of sessions.values()) if (s.agentId && !s.ended) seen.add(s.agentId);
+  return [...hookAgents(claimed, now), ...unreportedMissions(seen)];
+}
+
+function hookAgents(claimed: Set<string>, now: number): RawAgent[] {
   return hookSessions(now, claimed)
     .filter((s) => !s.ended && !claimed.has(s.sessionId))
-    .filter((s) => s.host || alive(s.pid) === true || now - s.lastEventAt < SHOW_MS)
+    // A mission's session stays while Hameau knows its process runs, quiet or not (server/mission-sessions.ts).
+    .filter((s) => s.host || alive(s.pid) === true || now - s.lastEventAt < SHOW_MS || missionOrigin(s.agentId))
     .map((s): RawAgent => {
       // A drive's root has no name of its own: show it whole ("E:\").
       const project = s.cwd ? path.basename(s.cwd) || path.parse(s.cwd).root.replace(/^\/$/, "") : "claude";
@@ -479,6 +532,7 @@ export function orphanAgents(claimed: Set<string>, now = Date.now()): RawAgent[]
         activeAt: s.lastEventAt,
         wait: s.wait,
         ...(s.host ? { host: s.host } : {}),
+        ...(missionOrigin(s.agentId) ? { origin: "mission" as const } : {}),
       };
     });
 }

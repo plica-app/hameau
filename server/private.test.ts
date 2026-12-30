@@ -110,7 +110,8 @@ test("the token: kept when private, replaced once when others could read it", wi
   const session = auth.issueSession();
   const again = new LocalAuth(file, () => {});
   assert.equal(again.current(), first);
-  assert.ok(again.checkSession(session), "a browser session survives a restart");
+  assert.ok(auth.checkSession(session));
+  assert.ok(!again.checkSession(session), "a restart ends browser sessions (signed with a key held in memory only)");
   open(file);
   const second = auth.current();
   assert.notEqual(second, first);

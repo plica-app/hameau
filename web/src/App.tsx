@@ -8,6 +8,8 @@ import { useLangSync } from "./hooks/useLangSync.ts";
 import { useAuth } from "./auth.ts";
 import { LockScreen } from "./components/LockScreen.tsx";
 import { useStatusNotifications } from "./hooks/useStatusNotifications.ts";
+import { useMissionNotifications } from "./hooks/useMissionNotifications.ts";
+import { MissionCard } from "./components/MissionCard.tsx";
 import { useUnread } from "./hooks/useUnread.ts";
 import { ChatView } from "./components/ChatView.tsx";
 import { ConversationList } from "./components/ConversationList.tsx";
@@ -119,6 +121,7 @@ export function App() {
   const viewing = chat ? chat.id : selected;
   const unread = useUnread(contacts, viewing);
   const notifications = useStatusNotifications(state?.agents, showToast, setSelected);
+  useMissionNotifications(state?.missions, showToast);
 
   const blocked = contacts.filter((c) => c.status === "blocked").length;
   const attention = blocked + unread.size;
@@ -328,6 +331,9 @@ export function App() {
           onClose={closeTerminal}
         />
       )}
+
+      {/* A mission request that passed every check on this machine: above everything, Refuse focused. */}
+      {state?.missions?.card && <MissionCard key={state.missions.card.id} card={state.missions.card} onToast={showToast} />}
 
       {toast && (
         <div className="toast" data-kind={toast.kind} role="status">

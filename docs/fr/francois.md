@@ -14,7 +14,7 @@ Il n'y a rien à régler dans Hameau. Les hooks de Claude Code signalent chaque 
 - **La session reste là entre deux tours**, même si chaque tour est un processus à part : *terminée*, et « à relire » si elle a changé des fichiers. Elle disparaît après 30 minutes sans nouvelles, 12 heures si elle t'attend.
 - **Le Bureau dit où répondre** : « dans francois ». Il montre la permission ou la question, mais c'est dans Francois que tu réponds.
 - **Une seule notification** : Francois prévient, Hameau se tait pour ces sessions.
-- **Rien de plus ne sort de la machine** : le nom de l'application n'est jamais publié à un serveur d'équipe.
+- **Rien de plus ne sort de la machine** : le nom de l'application n'est jamais publié à un serveur d'équipe. Une exception, si tu actives les [missions](team-server.md#missions) (pas encore publiées, désactivées par défaut) et autorises Francois pour un dossier : le serveur apprend alors si Francois accepte des missions sur cette machine.
 
 ## Un autre compte Claude dans Francois
 

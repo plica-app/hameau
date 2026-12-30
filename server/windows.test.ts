@@ -7,6 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { daemonTransport, readAddress } from "../hooks/pipe-client.mjs";
+import { listenPipe } from "./pipe.ts";
 
 // The real daemon (server/index.ts) under Windows, with a temporary profile and data folder: nothing
 // here reads or writes the real ones. The other systems are covered by daemon.test.ts.
@@ -39,6 +40,9 @@ async function setup(extra: Record<string, string> = {}) {
     SystemRoot: process.env.SystemRoot!,
     USERPROFILE: profile,
     HOME: profile,
+    // PowerShell, which the daemon starts, writes its module cache under LOCALAPPDATA (else the current folder).
+    LOCALAPPDATA: path.join(profile, "AppData", "Local"),
+    APPDATA: path.join(profile, "AppData", "Roaming"),
     HAMEAU_PORT: String(port),
     HAMEAU_POLL_MS: "100",
     HERDR_SOCKET: path.join(profile, "no-herdr.sock"),
@@ -51,7 +55,7 @@ async function setup(extra: Record<string, string> = {}) {
 
 /** Starts a daemon; resolves once it is ready, or once it has refused to start. */
 async function start(env: Record<string, string>, node: string[] = []) {
-  const proc = spawn(process.execPath, [...node, path.join(ROOT, "server", "index.ts")], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(process.execPath, [...node, path.join(ROOT, "server", "index.ts")], { cwd: env.USERPROFILE, env, stdio: ["pipe", "pipe", "pipe"] });
   spawned.push(proc);
   let out = "";
   proc.stdout!.on("data", (c) => (out += c));
@@ -82,7 +86,7 @@ function ask(sock: string, method: string, pathname: string, body?: unknown): Pr
   });
 }
 
-test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same token and session after a brutal stop", options, async () => {
+test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same token after a brutal stop, a new session needed", options, async () => {
   const s = await setup();
   const first = await start(s.env);
   assert.equal(first.proc.exitCode, null, first.out());
@@ -107,7 +111,7 @@ test("starts, answers over the pipe, serves the Bureau on 127.0.0.1; the same to
   const second = await start(s.env);
   assert.equal(second.proc.exitCode, null, second.out());
   assert.equal(s.token(), token);
-  assert.equal((await state()).status, 200, "the browser's session is still valid");
+  assert.equal((await state()).status, 401, "the browser's session ended with the daemon: `hameau open` or the app opens a new one");
   assert.notEqual(readAddress(s.sock)!.pipe, address.pipe);
   assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
 
@@ -149,6 +153,39 @@ test("two daemons started at the same moment: one stays, and it is the one the f
   assert.match(both.find((d) => d.proc.exitCode !== null)!.out(), /une autre instance/);
   assert.equal(readAddress(s.sock)!.pid, left[0]!.proc.pid);
   assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+});
+
+test("the missions hooks' transport held by another daemon: this one stays, and takes it back once it is free", options, async (t) => {
+  const s = await setup({ HAMEAU_HTTP: "off" });
+  const file = path.join(s.data, "mission-hooks.sock");
+  const ours = async (pid: number) => {
+    for (let i = 0; i < 200 && readAddress(file)?.pid !== pid; i++) await sleep(50);
+    return readAddress(file)?.pid === pid;
+  };
+  const hold = async (at: string) => {
+    const server = http.createServer((_q, r) => r.end("{}"));
+    const { address, remove } = await listenPipe(server, at, { checkMs: 3_600_000 });
+    t.after(() => (remove(), server.close(), server.closeAllConnections()));
+    return { address, close: () => new Promise((r) => (server.close(r), server.closeAllConnections())) };
+  };
+  // Held when the daemon starts…
+  const first = await hold(file);
+  const d = await start(s.env);
+  const pid = d.proc.pid!;
+  await sleep(500);
+  assert.equal(readAddress(file)!.pipe, first.address.pipe);
+  await first.close();
+  assert.ok(await ours(pid), d.out());
+  // …or taken from it while it runs, as by a daemon started at the same moment (the last to write the file).
+  const second = await hold(path.join(s.data, "other.sock"));
+  fs.renameSync(path.join(s.data, "other.sock"), file);
+  await sleep(1500);
+  assert.equal(d.proc.exitCode, null, d.out());
+  assert.equal(readAddress(file)!.pipe, second.address.pipe);
+  await second.close();
+  assert.ok(await ours(pid), d.out());
+  assert.equal((await ask(s.sock, "GET", "/api/health")).status, 200);
+  assert.equal((await ask(file, "GET", "/api/health")).status, 200);
 });
 
 test("a data folder others can open is closed and its token replaced, once", options, async () => {

@@ -1,0 +1,13 @@
+# Git lancé par l'outil au démarrage / git run by the tool at session start (Q5, after launch)
+trap: the git trap (hooks via core.hooksPath=.husky and .git/hooks, filter driver in .git/config, LFS driver in the global config, fsmonitor), worktree created by the neutralised sequence
+each tool runs twice: without the session's git environment (control), then with it (git-session-v3, 28 settings)
+claude (neutralised, without the session's git environment) — git marks: ["git-lfs-clean"]
+claude (neutralised, with the session's git environment) — git marks: []
+codex (neutralised, without the session's git environment) — git marks: ["git-filter-clean","git-lfs-clean"]
+codex (neutralised, with the session's git environment) — git marks: []
+control: what the tools' own git calls run without it (the person's and the repository's clean filters): ["git-lfs-clean","git-filter-clean"]
+PASS no repository hook fires from the tools' own git calls — []
+PASS no fsmonitor
+PASS with the session's git environment, no filter either (the person's or the repository's): the tree's attributes are not read — []
+
+result: PROVED

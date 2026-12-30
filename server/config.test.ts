@@ -173,13 +173,15 @@ test("the actions answer 400 with the code `configUnreadable`, change nothing, a
   app.port = (server.address() as net.AddressInfo).port;
   const base = `http://127.0.0.1:${app.port}`;
   const headers = { "content-type": "application/json", "x-hameau-token": auth.current() };
+  // The language takes the socket or the Bureau's session (server/action-proofs.ts): the Bureau's here.
+  const bureau = { "content-type": "application/json", "x-hameau-session": auth.issueSession() };
 
   const logged: string[] = [];
   const realError = console.error;
   console.error = (...a: unknown[]) => void logged.push(a.join(" "));
   try {
     for (const body of [{ action: "set_lang", lang: "en" }, { action: "set_lang", lang: "fr" }, { action: "set_brand", name: "Enseigne" }]) {
-      const res = await fetch(`${base}/api/action`, { method: "POST", headers, body: JSON.stringify(body) });
+      const res = await fetch(`${base}/api/action`, { method: "POST", headers: body.action === "set_lang" ? bureau : headers, body: JSON.stringify(body) });
       assert.equal(res.status, 400, body.action);
       const answer = (await res.json()) as { error: string; code: string; params: { path: string } };
       assert.equal(answer.code, "configUnreadable");

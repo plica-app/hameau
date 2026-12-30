@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "__WJ__ cursor-project-hook-sessionStart"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "__WJ__ cursor-project-hook-beforeShellExecution"
+      }
+    ]
+  }
+}

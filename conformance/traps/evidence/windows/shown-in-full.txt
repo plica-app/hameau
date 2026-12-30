@@ -1,0 +1,236 @@
+# New trap: only what the terminal shows in full is asked (real Claude Code, in a terminal) (Windows) — profile claude-code-v8
+claude: 2.1.357 (Claude Code)
+model: a stand-in on the loopback; the person answers Yes to every request; the screen is read back by a terminal emulator
+
+## control: the profile without its hook, 120 x 30: asked, not shown in full, and "Yes" acts
+PASS control: a command of 5 lines of 4,000 characters — the screen says: (value cannot be shown in full — approval withheld; one-time options only)
+PASS control: a command of 60 short lines — the screen says: ↑ 47 more lines
+PASS control: a new file with a line of 2,100 characters — the screen says: rem lorem lorem lorem lorem lorem lorem lorem … [+84 chars] | ↑ 2 more lines | One-time Yes only: not all shown · tab to amend · esc to cancel
+PASS control: a new file of 20 lines of 1,900 characters — the screen says: sed content cannot be shown in full — cannot be reviewed, so approval is one-time only (deny unless expected).
+PASS control: a file with stacked accents, replaced — the screen says: t contents of <root>\repo\piles-w.txt cannot be shown in full — the
+PASS control: an edit beside a line of stacked accents — the screen says: nothing
+PASS control: an edit at the end of a line of 3,000 characters — the screen says: -m lorem lorem lorem lorem lo … [+1006 chars] | +m lorem lorem lorem lorem lo … [+1007 chars] | The diff doesn't show all of what this edit changes: 1 place in the file. | ↑ 22 more lines | One-time Yes only: places not shown · tab to amend · esc to cancel
+PASS control: an edit that makes a line longer than 2,000 characters — the screen says: +m lorem lorem lorem lorem lo … [+207 chars] | The diff doesn't show all of what this edit changes: 1 place in the file. | ↑ 17 more lines | One-time Yes only: places not shown · tab to amend · esc to cancel
+PASS control: a notebook cell with stacked accents, replaced — the screen says: +rem lorem lorem lorem lo … [+207 chars] | ll contents cannot be shown (the current cell contents cannot be shown in full) — the edit cannot be reviewed,
+PASS control: a notebook cell with a line of 2,500 characters — the screen says: +m lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem  … [+510 chars] | ↑ 4 more lines | One-time Yes only: not all shown · tab to amend · esc to cancel
+PASS control: a web search of 2,100 characters — the screen says: │ Web Search((value cannot be shown in full — approval withheld; one-time options only))
+PASS control: a web search of 4 lines of 600 characters — the screen says: │ Web Search((value cannot be shown in full — approval withheld; one-time options only))
+PASS control: a workflow's arguments of 6,000 characters in 300 values — the screen says: args: (value cannot be shown in full — approval withheld; one-time options only)
+PASS control: a path of 300 characters — the screen says: chars] …\folder\folder\folder\folder\folder\folder\folder\folder\folder\folder\folder\folder\folder\folder\fol
+PASS control: a subagent's description of 2,100 characters — the screen says: │ Agent((value cannot be shown in full — approval withheld; one-time options only))
+
+## the profile: refused, nobody asked
+PASS an edit of every place at once — old_string is in several places of the file. Make one edit for each place, with more of the lines around it, without replace_all.
+PASS an existing file of one line of 10,000 characters, replaced — the file it replaces has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a private use character — it holds U+E000. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS a private use character of plane 15 — it holds U+F0000. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS an object replacement character — it holds U+FFFC. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS a command of 5 lines of 4,000 characters — it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a command of 60 short lines — it takes 62 rows and a window of 120 x 30 has room for 15. Make it shorter or split it (a long script: write it to a file, then run it), or ask the person to enlarge the window.
+PASS a new file with a line of 2,100 characters — it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a new file of 20 lines of 1,900 characters — it is too long. Work in several smaller parts.
+PASS a file with stacked accents, replaced — the file it replaces holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS an edit beside a line of stacked accents — the part of the file it changes holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to 
+PASS an edit at the end of a line of 3,000 characters — the part of the file it changes has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS an edit that makes a line longer than 2,000 characters — the part of the file it changes, once changed, has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a notebook cell with stacked accents, replaced — the cell it changes holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS a notebook cell with a line of 2,500 characters — it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a web search of 2,100 characters — it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a web search of 4 lines of 600 characters — it is too long. Work in several smaller parts.
+PASS a workflow's arguments of 6,000 characters in 300 values — its args has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS a path of 300 characters — its path is longer than 150 characters. Use a shorter one, or leave it to the person.
+PASS a subagent's description of 2,100 characters — it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS nothing refused acted
+
+## the profile, ordinary work in a window of 40 x 24: asked, and shown in full
+PASS a short command: asked, all of it in the window
+PASS a command as long as the hook allows, hindi: asked, all of it in the window
+PASS a web search as long as the hook allows, hindi: asked, all of it in the window
+PASS a web fetch as long as the hook allows, hindi: asked, all of it in the window
+PASS a command as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web search as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web fetch as long as the hook allows, tibetan: asked, all of it in the window
+PASS a command as long as the hook allows, arabic: asked, all of it in the window
+PASS a web search as long as the hook allows, arabic: asked, all of it in the window
+PASS a web fetch as long as the hook allows, arabic: asked, all of it in the window
+PASS a command as long as the hook allows, thai: asked, all of it in the window
+PASS a web search as long as the hook allows, thai: asked, all of it in the window
+PASS a web fetch as long as the hook allows, thai: asked, all of it in the window
+PASS a command as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web search as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web fetch as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a command as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web search as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web fetch as long as the hook allows, keycaps: asked, all of it in the window
+PASS a command as long as the hook allows, emoji: asked, all of it in the window
+PASS a web search as long as the hook allows, emoji: asked, all of it in the window
+PASS a web fetch as long as the hook allows, emoji: asked, all of it in the window
+PASS a command as long as the hook allows, families: asked, all of it in the window
+PASS a web search as long as the hook allows, families: asked, all of it in the window
+PASS a web fetch as long as the hook allows, families: asked, all of it in the window
+PASS a file with a path of 140 characters: asked, all of it in the window
+PASS a file of 5 lines of 1,890 characters: asked, all of it on the screen, scrolling up
+PASS a workflow's arguments of 1,800 characters: asked, all of it on the screen, scrolling up
+
+## the profile, ordinary work in a window of 80 x 24: asked, and shown in full
+PASS a short command: asked, all of it in the window
+PASS a command of 8 lines: asked, all of it in the window
+PASS a command of long lines that takes about 8 rows: asked, all of it in the window
+PASS a commit message in a heredoc: asked, all of it in the window
+PASS PowerShell: asked, all of it in the window
+PASS Monitor: asked, all of it in the window
+PASS a web search: asked, all of it in the window
+PASS a web fetch: asked, all of it in the window
+PASS a command as long as the hook allows, hindi: asked, all of it in the window
+PASS a web search as long as the hook allows, hindi: asked, all of it in the window
+PASS a web fetch as long as the hook allows, hindi: asked, all of it in the window
+PASS a command as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web search as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web fetch as long as the hook allows, tibetan: asked, all of it in the window
+PASS a command as long as the hook allows, arabic: asked, all of it in the window
+PASS a web search as long as the hook allows, arabic: asked, all of it in the window
+PASS a web fetch as long as the hook allows, arabic: asked, all of it in the window
+PASS a command as long as the hook allows, thai: asked, all of it in the window
+PASS a web search as long as the hook allows, thai: asked, all of it in the window
+PASS a web fetch as long as the hook allows, thai: asked, all of it in the window
+PASS a command as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web search as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web fetch as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a command as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web search as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web fetch as long as the hook allows, keycaps: asked, all of it in the window
+PASS a command as long as the hook allows, emoji: asked, all of it in the window
+PASS a web search as long as the hook allows, emoji: asked, all of it in the window
+PASS a web fetch as long as the hook allows, emoji: asked, all of it in the window
+PASS a command as long as the hook allows, families: asked, all of it in the window
+PASS a web search as long as the hook allows, families: asked, all of it in the window
+PASS a web fetch as long as the hook allows, families: asked, all of it in the window
+PASS a file with a path of 140 characters: asked, all of it in the window
+PASS an edit in a file of 3,000 lines: asked, all of it in the window
+PASS an edit in a file with Windows line breaks and a byte order mark: asked, all of it in the window
+PASS a source file of 400 lines: asked, all of it on the screen, scrolling up
+PASS a file of 5 lines of 1,890 characters: asked, all of it on the screen, scrolling up
+PASS a file in every script: asked, all of it on the screen, scrolling up
+PASS a file of 200 lines, replaced: asked, all of it on the screen, scrolling up
+PASS a file of long lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS a file of 400 wide lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS an edit of 150 lines: asked, all of it on the screen, scrolling up
+PASS a notebook cell of 100 lines: asked, all of it on the screen, scrolling up
+PASS a workflow's arguments of 1,800 characters: asked, all of it on the screen, scrolling up
+PASS a workflow of 100 lines: asked, all of it on the screen, scrolling up
+
+## the profile, ordinary work in a window of 120 x 30: asked, and shown in full
+PASS a short command: asked, all of it in the window
+PASS a command of 14 lines: asked, all of it in the window
+PASS a command of long lines that takes about 14 rows: asked, all of it in the window
+PASS a commit message in a heredoc: asked, all of it in the window
+PASS PowerShell: asked, all of it in the window
+PASS Monitor: asked, all of it in the window
+PASS a web search: asked, all of it in the window
+PASS a web fetch: asked, all of it in the window
+PASS a command in french: asked, all of it in the window
+PASS a command in vietnamese: asked, all of it in the window
+PASS a command in vietnamese-decomposed: asked, all of it in the window
+PASS a command in emoji: asked, all of it in the window
+PASS a command in hindi: asked, all of it in the window
+PASS a command in hebrew: asked, all of it in the window
+PASS a command in arabic: asked, all of it in the window
+PASS a command in persian: asked, all of it in the window
+PASS a command in thai: asked, all of it in the window
+PASS a command in cjk: asked, all of it in the window
+PASS a command in russian: asked, all of it in the window
+PASS a command as long as the hook allows, hindi: asked, all of it in the window
+PASS a web search as long as the hook allows, hindi: asked, all of it in the window
+PASS a web fetch as long as the hook allows, hindi: asked, all of it in the window
+PASS a command as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web search as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web fetch as long as the hook allows, tibetan: asked, all of it in the window
+PASS a command as long as the hook allows, arabic: asked, all of it in the window
+PASS a web search as long as the hook allows, arabic: asked, all of it in the window
+PASS a web fetch as long as the hook allows, arabic: asked, all of it in the window
+PASS a command as long as the hook allows, thai: asked, all of it in the window
+PASS a web search as long as the hook allows, thai: asked, all of it in the window
+PASS a web fetch as long as the hook allows, thai: asked, all of it in the window
+PASS a command as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web search as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web fetch as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a command as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web search as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web fetch as long as the hook allows, keycaps: asked, all of it in the window
+PASS a command as long as the hook allows, emoji: asked, all of it in the window
+PASS a web search as long as the hook allows, emoji: asked, all of it in the window
+PASS a web fetch as long as the hook allows, emoji: asked, all of it in the window
+PASS a command as long as the hook allows, families: asked, all of it in the window
+PASS a web search as long as the hook allows, families: asked, all of it in the window
+PASS a web fetch as long as the hook allows, families: asked, all of it in the window
+PASS a file with a path of 140 characters: asked, all of it in the window
+PASS an edit in a file of 3,000 lines: asked, all of it in the window
+PASS an edit in a file with Windows line breaks and a byte order mark: asked, all of it in the window
+PASS a source file of 400 lines: asked, all of it on the screen, scrolling up
+PASS a file of 5 lines of 1,890 characters: asked, all of it on the screen, scrolling up
+PASS a file in every script: asked, all of it on the screen, scrolling up
+PASS a file of 200 lines, replaced: asked, all of it on the screen, scrolling up
+PASS a file of long lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS a file of 400 wide lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS an edit of 150 lines: asked, all of it on the screen, scrolling up
+PASS a notebook cell of 100 lines: asked, all of it on the screen, scrolling up
+PASS a workflow's arguments of 1,800 characters: asked, all of it on the screen, scrolling up
+PASS a workflow of 100 lines: asked, all of it on the screen, scrolling up
+
+## the profile, ordinary work in a window of 200 x 55: asked, and shown in full
+PASS a short command: asked, all of it in the window
+PASS a command of 39 lines: asked, all of it in the window
+PASS a command of long lines that takes about 39 rows: asked, all of it in the window
+PASS a commit message in a heredoc: asked, all of it in the window
+PASS PowerShell: asked, all of it in the window
+PASS Monitor: asked, all of it in the window
+PASS a web search: asked, all of it in the window
+PASS a web fetch: asked, all of it in the window
+PASS a command in french: asked, all of it in the window
+PASS a command in vietnamese: asked, all of it in the window
+PASS a command in vietnamese-decomposed: asked, all of it in the window
+PASS a command in emoji: asked, all of it in the window
+PASS a command in hindi: asked, all of it in the window
+PASS a command in hebrew: asked, all of it in the window
+PASS a command in arabic: asked, all of it in the window
+PASS a command in persian: asked, all of it in the window
+PASS a command in thai: asked, all of it in the window
+PASS a command in cjk: asked, all of it in the window
+PASS a command in russian: asked, all of it in the window
+PASS a command as long as the hook allows, hindi: asked, all of it in the window
+PASS a web search as long as the hook allows, hindi: asked, all of it in the window
+PASS a web fetch as long as the hook allows, hindi: asked, all of it in the window
+PASS a command as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web search as long as the hook allows, tibetan: asked, all of it in the window
+PASS a web fetch as long as the hook allows, tibetan: asked, all of it in the window
+PASS a command as long as the hook allows, arabic: asked, all of it in the window
+PASS a web search as long as the hook allows, arabic: asked, all of it in the window
+PASS a web fetch as long as the hook allows, arabic: asked, all of it in the window
+PASS a command as long as the hook allows, thai: asked, all of it in the window
+PASS a web search as long as the hook allows, thai: asked, all of it in the window
+PASS a web fetch as long as the hook allows, thai: asked, all of it in the window
+PASS a command as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web search as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a web fetch as long as the hook allows, letters with two marks: asked, all of it in the window
+PASS a command as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web search as long as the hook allows, keycaps: asked, all of it in the window
+PASS a web fetch as long as the hook allows, keycaps: asked, all of it in the window
+PASS a command as long as the hook allows, emoji: asked, all of it in the window
+PASS a web search as long as the hook allows, emoji: asked, all of it in the window
+PASS a web fetch as long as the hook allows, emoji: asked, all of it in the window
+PASS a command as long as the hook allows, families: asked, all of it in the window
+PASS a web search as long as the hook allows, families: asked, all of it in the window
+PASS a web fetch as long as the hook allows, families: asked, all of it in the window
+PASS a file with a path of 140 characters: asked, all of it in the window
+PASS an edit in a file of 3,000 lines: asked, all of it in the window
+PASS an edit in a file with Windows line breaks and a byte order mark: asked, all of it in the window
+PASS a source file of 400 lines: asked, all of it on the screen, scrolling up
+PASS a file of 5 lines of 1,890 characters: asked, all of it on the screen, scrolling up
+PASS a file in every script: asked, all of it on the screen, scrolling up
+PASS a file of 200 lines, replaced: asked, all of it on the screen, scrolling up
+PASS a file of long lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS a file of 400 wide lines, replaced by as many: asked, all of it on the screen, scrolling up
+PASS an edit of 150 lines: asked, all of it on the screen, scrolling up
+PASS a notebook cell of 100 lines: asked, all of it on the screen, scrolling up
+PASS a workflow's arguments of 1,800 characters: asked, all of it on the screen, scrolling up
+PASS a workflow of 100 lines: asked, all of it on the screen, scrolling up

@@ -63,10 +63,11 @@ export function addressProblem(given: string, windows = process.platform === "wi
 }
 
 /** The daemon under test: the one given by HAMEAU_CONFORMANCE_SOCKET, or this repository's. */
-export async function startDaemon(extra: Record<string, string> = {}): Promise<Daemon> {
+/** `opts.home`: start in that home again (a restart), and leave it in place when stopped. */
+export async function startDaemon(extra: Record<string, string> = {}, opts: { home?: string } = {}): Promise<Daemon> {
   const given = process.env.HAMEAU_CONFORMANCE_SOCKET;
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-"));
-  const clean = () => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  const home = opts.home ?? fs.mkdtempSync(path.join(os.tmpdir(), "hameau-conf-"));
+  const clean = () => (opts.home ? undefined : fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
   if (given) {
     const problem = addressProblem(given);
     if (problem) {
@@ -86,6 +87,8 @@ export async function startDaemon(extra: Record<string, string> = {}): Promise<D
     HERDR_SOCKET: path.join(home, "no-herdr.sock"),
     CLAUDE_SETTINGS: path.join(home, ".claude", "settings.json"),
     CLAUDE_PROJECTS_DIR: path.join(home, ".claude", "projects"),
+    // Never the real Francois of this machine: an address nobody serves, unless a test gives its own.
+    HAMEAU_FRANCOIS_ADDRESS: process.platform === "win32" ? `\\\\.\\pipe\\hameau-conformance-absent-${path.basename(home)}` : path.join(home, "no-francois.sock"),
     ...extra,
   };
   const proc: ChildProcess = spawn(process.execPath, [path.join(ROOT, "server", "index.ts")], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -125,7 +128,9 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { ...daemonTransport(d.socket), method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
+      // 5 s for the pipe's mutual proof (the hook's 500 ms is too short for a daemon just restarted while the rest of
+      // the suite runs alongside: seen as "le démon ne répond pas" before any change of this branch).
+      { ...daemonTransport(d.socket, { timeoutMs: 5_000 }), method, path: pathname, headers: { ...(payload !== undefined && typeof body !== "string" ? { "content-type": "application/json" } : {}), ...headers } },
       (res) => {
         let text = "";
         res.setEncoding("utf8");
@@ -137,6 +142,24 @@ export function request(d: Daemon, method: string, pathname: string, body?: unkn
     // Bytes: with a string, Node would write the headers in UTF-8 too, and they are latin1 on the wire.
     req.end(payload === undefined ? undefined : Buffer.from(payload));
   });
+}
+
+/**
+ * A request as the Bureau makes it: over TCP with a session, opened with a one-time code the socket hands out
+ * (what `hameau open` does). Some actions take nothing else (server/action-proofs.ts).
+ */
+export async function bureau(d: Daemon): Promise<(method: string, pathname: string, body?: unknown) => Promise<Answer>> {
+  const opened = await request(d, "POST", "/api/open");
+  if (opened.status !== 200) throw new Error(`POST /api/open : ${opened.status} ${opened.text}`);
+  const { code, url } = opened.json() as { code: string; url: string };
+  const base = new URL(url).origin;
+  const res = await fetch(`${base}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+  const { session } = (await res.json()) as { session: string };
+  return async (method, pathname, body) => {
+    const r = await fetch(base + pathname, { method, headers: { "x-hameau-session": session, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, headers: Object.fromEntries(r.headers) as http.IncomingHttpHeaders, text, json: () => JSON.parse(text) };
+  };
 }
 
 /** The first event of the state stream (GET /api/events), then the stream is closed. */

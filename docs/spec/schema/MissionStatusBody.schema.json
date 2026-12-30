@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hameau.io/spec/schema/MissionStatusBody.schema.json",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "received",
+            "pending",
+            "accepted",
+            "started",
+            "finished"
+          ]
+        }
+      },
+      "required": [
+        "v",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "status": {
+          "type": "string",
+          "const": "refused"
+        },
+        "code": {
+          "$ref": "#/definitions/MissionRefusalCode"
+        }
+      },
+      "required": [
+        "v",
+        "status",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "code": {
+          "$ref": "#/definitions/MissionFailureCode"
+        }
+      },
+      "required": [
+        "v",
+        "status",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "description": "POST /v1/missions/{id}/status — body. A code with `refused` and `failed` only, never any text.",
+  "definitions": {
+    "MissionRefusalCode": {
+      "type": "string",
+      "enum": [
+        "invalid",
+        "store",
+        "off",
+        "locked",
+        "requester",
+        "clock",
+        "workspace",
+        "prefix",
+        "provider",
+        "francois",
+        "francois_unavailable",
+        "francois_untrusted",
+        "busy",
+        "rate",
+        "folder",
+        "head",
+        "branch_exists",
+        "unsupported",
+        "declined",
+        "expired",
+        "revoked"
+      ]
+    },
+    "MissionFailureCode": {
+      "type": "string",
+      "enum": [
+        "changed",
+        "worktree",
+        "launch",
+        "francois",
+        "interrupted"
+      ]
+    }
+  }
+}

@@ -27,6 +27,7 @@
     "spec:gen": "node scripts/spec.ts",
     "spec:check": "node scripts/spec.ts --check",
     "conformance": "node --test \"conformance/*.test.ts\"",
+    "traps:prove": "node conformance/traps/prove.ts",
     "licenses": "node scripts/licenses.ts",
     "package": "node scripts/package.ts"
   },

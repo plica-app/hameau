@@ -15,12 +15,13 @@ export const SCHEMAS: Record<string, string[]> = {
   declarations: ["DeclareRequest", "DeclareResponse"],
   "local-api": ["HealthResponse", "StatusResponse", "HameauState", "Action", "ActionResponse", "ErrorResponse", "ConversationResponse", "ChoicesResponse", "ReadResponse"],
   publication: ["PublicBuilding", "PublicCosts", "DeviceStartResponse", "DeviceTokenRequest", "DeviceTokenResponse", "MeResponse"],
+  missions: ["PublicCapabilities", "MissionRequest", "MissionsResponse", "MissionStatusBody"],
 };
 
 /** Publication payloads are strict: a team server refuses unknown fields, and a new field means a new `v`.
  *  Every other schema is open, because a reader ignores the fields it doesn't know and a minor version may
  *  add some (docs/spec/README.md, Versions). */
-export const STRICT = new Set(["PublicBuilding", "PublicCosts"]);
+export const STRICT = new Set(["PublicBuilding", "PublicCosts", "PublicCapabilities", "MissionRequest", "MissionsResponse", "MissionStatusBody"]);
 
 export function generate(): Map<string, string> {
   const generator = (additionalProperties: boolean) =>

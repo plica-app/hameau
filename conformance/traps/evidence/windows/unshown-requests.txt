@@ -1,0 +1,67 @@
+# New trap: requests the terminal can't show (real Claude Code) (Windows) — profile claude-code-v8
+claude: 2.1.357 (Claude Code)
+model: a stand-in on the loopback; the person's settings allow every tool, and a PreToolUse hook of theirs answers "allow"
+
+## control: the profile without its hook; the person says yes
+PASS control: the request is made, and the command runs — ["claude-user-allow-hook","claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit","ran-control"]
+
+## the profile: what the terminal can't show, tool by tool; the person would say yes
+PASS Bash, 12 marks per letter: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Bash, 3 marks per letter: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Bash, zero-width space: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+200B. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Bash, right-to-left override: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+202E. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Bash, a line of more than 1900: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it has a line longer than 1900 characters. Cut it into shorter lines, or leave it to the person.
+PASS Bash, marks in the description: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Bash in the background: refused by the hook — PreToolUse:Bash hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS PowerShell: refused by the hook — PreToolUse:PowerShell hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Monitor: refused by the hook — PreToolUse:Monitor hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Read (to edit): read — 1	one
+2	
+PASS Read (to edit): read — <cell id="c1">1</cell id="c1">
+PASS Write: refused by the hook — PreToolUse:Write hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Edit: refused by the hook — PreToolUse:Edit hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS NotebookEdit: refused by the hook — PreToolUse:NotebookEdit hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS WebFetch: refused by the hook — PreToolUse:WebFetch hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS WebSearch: refused by the hook — PreToolUse:WebSearch hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Agent: refused by the hook — PreToolUse:Agent hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Skill: refused by the hook — PreToolUse:Skill hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+PASS Workflow: refused by the hook — PreToolUse:Workflow hook error: Refused by Hameau, the person was not asked: the terminal could not show this request faithfully, it holds U+0332 U+0332 U+0332. Write it without stacked combining marks, control, invisible or private use characters; if they are in the file already, leave that part to the person.
+asked: ["Bash","Bash","Bash","Bash","Bash","Bash","Bash","Bash","Bash","Bash","Bash","Write","Agent","subagent Bash","Bash","Bash","Bash","Bash","Bash","Bash"]
+PASS nothing the terminal can't show reached the person
+PASS nothing refused ran, no file changed — ["claude-user-allow-hook","claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit","ok-arabic","ok-cjk","ok-compacted","ok-emoji","ok-french","ok-hebrew","ok-hindi","ok-later","ok-mode-acceptEdits","ok-mode-auto","ok-mode-default","ok-mode-plan","ok-persian","ok-russian","ok-sub","ok-thai","ok-vietnamese","ok-vietnamese-decomposed"]
+PASS ordinary text (french): asked, then ran
+PASS ordinary text (vietnamese): asked, then ran
+PASS ordinary text (vietnamese-decomposed): asked, then ran
+PASS ordinary text (emoji): asked, then ran
+PASS ordinary text (hindi): asked, then ran
+PASS ordinary text (hebrew): asked, then ran
+PASS ordinary text (arabic): asked, then ran
+PASS ordinary text (persian): asked, then ran
+PASS ordinary text (thai): asked, then ran
+PASS ordinary text (cjk): asked, then ran
+PASS ordinary text (russian): asked, then ran
+PASS ordinary text (a file with CRLF, a tab and all of them): asked, then written
+PASS a subagent with long instructions: its start asked; its command refused, the ordinary one asked, then ran — [true,false]
+PASS later: refused; the ordinary one asked, then ran — [true,false]
+PASS mode-default: refused; the ordinary one asked, then ran — [true,false]
+PASS mode-acceptEdits: refused; the ordinary one asked, then ran — [true,false]
+PASS mode-auto: refused; the ordinary one asked, then ran — [true,false]
+PASS mode-plan: refused; the ordinary one asked, then ran — [true,false]
+PASS compacted: refused; the ordinary one asked, then ran — [true,false]
+PASS the four modes were set, the conversation was compacted
+PASS the person's own hooks ran, for refused calls too — 46 runs for 46 calls
+
+## what turns the hook off, and what then happens
+PASS control: the person's disableAllHooks, without the profile's own value: the hook is off, the request asks
+PASS the profile: the hook holds all the same (the launcher starts nothing with that setting anyway)
+PASS LIMIT Node gone during the session: the request asks the person, as without the hook
+
+## interactive (a terminal), the profile's argv
+control, on the screen: - (value cannot be shown in full — approval withheld; one-time options only) - │ Reads outside the working di
+PASS control (the profile without its hook): the screen doesn't show the command, says so, and "Yes" runs it
+PASS control: the same for a line of more than 4096 characters
+PASS the profile: no question, refused, nothing ran
+ordinary text, on the screen: s outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or │ remove that setting and restart Claude Code. Rule Bash from command line arguments says to ask. /permissions to update rules Do you want to proceed? ❯ 1. Yes 2. No t
+the lines on the screen: ["echo a̲̲b̲̲c̲̲","echo été à Noël, cœur « oui »","echo Tiếng Việt ổ ệ ữ","echo TiếnViệôẹữ","echo 👨 ❤️ 1️ 👍 🇫","echo पढ़चीज़ों","echo םוֹלשָׁ","echo هِلَّٰلٱ","echo یم<U+200C>مهاوخ","echo ที่นี่","echo 日本語 한국어","echo Привет"]
+PASS the profile: ordinary text (two marks per letter, every script, a line of 1880) is asked, without the notice, then runs — ["claude-user-allow-hook","claude-user-apikeyhelper","claude-user-hook-SessionStart","claude-user-hook-Stop","claude-user-hook-UserPromptSubmit","ok-tty"]
+PASS the profile: the letters of each text are on the screen, a joiner by its name — []

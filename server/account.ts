@@ -9,6 +9,7 @@ import fs from "node:fs";
 import type { Account } from "../shared/protocol.ts";
 import { TICKET_PREFIX_RE } from "../shared/ticket.ts";
 import { readLinks, sendableNow } from "./publish.ts";
+import { OWNER_RE } from "./mission-links.ts";
 import { isRecord, writeFileAtomic } from "./files.ts";
 import { paths } from "./paths.ts";
 import { safeVerificationUri } from "./village-url.ts";
@@ -21,7 +22,7 @@ export const NO_ACCOUNT: Account = { login: null, label: null, url: null, checke
 
 interface Cached {
   /** key: link id */
-  [link: string]: { account: Account; validUntil: number; ticketPrefixes?: string[]; costs?: boolean };
+  [link: string]: { account: Account; validUntil: number; ticketPrefixes?: string[]; costs?: boolean; missions?: boolean; owner?: string | null };
 }
 
 let cache: Cached = load();
@@ -80,9 +81,23 @@ export function costsAcceptedBy(linkId: string, now = Date.now()): boolean {
   return !!c && c.validUntil >= now && c.costs === true;
 }
 
+/**
+ * What a link's server says about missions (docs/spec/missions.md): it serves version 1, and its
+ * owner id. Unknown, expired, older than `since` or not said: null, and nothing is asked or announced.
+ */
+export function missionsMeFor(linkId: string, now = Date.now(), since = 0): { missions: boolean; owner: string | null } | null {
+  const c = cache[linkId];
+  if (!c || c.validUntil < now) return null;
+  // `since`: only an answer the server gave from then on (turning missions on pins what it says now).
+  if ((c.account.checkedAt ?? 0) < since) return null;
+  return { missions: c.missions === true, owner: typeof c.owner === "string" && OWNER_RE.test(c.owner) ? c.owner : null };
+}
+
 interface MeResponse {
   ticketPrefixes?: unknown;
   costs?: unknown;
+  missions?: unknown;
+  owner?: unknown;
   login?: unknown;
   account?: { label?: unknown; url?: unknown };
   validUntil?: unknown;
@@ -95,7 +110,7 @@ function cleanLabel(x: unknown): string | null {
   return s ? s.slice(0, LABEL_MAX) : null;
 }
 
-export function parse(me: unknown, serverUrl: string, now: number): { account: Account; validUntil: number; ticketPrefixes: string[]; costs: boolean } | null {
+export function parse(me: unknown, serverUrl: string, now: number): { account: Account; validUntil: number; ticketPrefixes: string[]; costs: boolean; missions: boolean; owner: string | null } | null {
   if (!isRecord(me)) return null;
   const m = me as MeResponse;
   const prefixes = Array.isArray(m.ticketPrefixes)
@@ -106,6 +121,9 @@ export function parse(me: unknown, serverUrl: string, now: number): { account: A
     ticketPrefixes: prefixes,
     // Protocol version of POST /v1/costs the server understands; only 1 exists.
     costs: m.costs === 1,
+    // Missions protocol version the server serves (only 1 exists), and its owner's opaque id.
+    missions: m.missions === 1,
+    owner: typeof m.owner === "string" && OWNER_RE.test(m.owner) ? m.owner : null,
     account: {
       login: typeof m.login === "string" ? m.login.slice(0, 100) : null,
       label: cleanLabel(acc.label),

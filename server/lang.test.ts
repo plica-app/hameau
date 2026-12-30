@@ -171,18 +171,23 @@ test("/api/state: no `lang` field until a language is chosen, then the choice; s
   assert.equal((await act({ action: "set_lang", lang: "en" }, {})).status, 401);
   assert.equal(storedLang(), undefined);
 
-  // A browser session may set it (the Bureau), like a script with the token.
+  // A browser session may set it (the Bureau); the token alone may not (the brief, and so a card's plan, depends on it).
+  const viaToken = await act({ action: "set_lang", lang: "en" }, token);
+  assert.equal(viaToken.status, 403);
+  assert.equal(((await viaToken.json()) as { code?: string }).code, "forbiddenProof");
+  assert.equal(storedLang(), undefined);
   const ok = await act({ action: "set_lang", lang: "en" }, { "x-hameau-session": auth.issueSession() });
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { ok: true, result: { lang: "en" } });
   assert.equal((await state()).lang, "en");
 
-  const bad = await act({ action: "set_lang", lang: "de" }, token);
+  const session = { "x-hameau-session": auth.issueSession() };
+  const bad = await act({ action: "set_lang", lang: "de" }, session);
   assert.equal(bad.status, 400);
   assert.equal(((await bad.json()) as { code?: string }).code, "badLang");
   assert.equal((await state()).lang, "en", "a refused value leaves the choice as it was");
 
-  assert.equal((await act({ action: "set_lang", lang: "fr" }, token)).status, 200);
+  assert.equal((await act({ action: "set_lang", lang: "fr" }, session)).status, 200);
   assert.equal((await state()).lang, "fr");
 });
 

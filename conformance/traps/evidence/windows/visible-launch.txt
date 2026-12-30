@@ -1,0 +1,548 @@
+# Lancement visible depuis le service / visible launch from the service
+os: win32 x64
+default terminal application (HKCU\Console\%%Startup DelegationTerminal): {00000000-0000-0000-0000-000000000000} = let Windows decide (Windows Terminal when installed)
+C# compiler: present (.NET Framework 4, part of Windows)
+
+## 1. The shipped helper, compiled on this machine (ensureLauncher)
+PASS the helper compiles from server/native/hameau-launch.cs — hameau-launch-467b65d5cdb0.exe
+PASS the proof's window finder compiles
+
+## 2. A temporary scheduled task shaped like the service runs the parent (14 launches)
+task: InteractiveToken, LeastPrivilege, conhost.exe --headless <node> parent.mjs spec.json (unique name, deleted at the end)
+PASS the task is registered and started
+parent (the service's place): {"stdinTTY":true,"stdoutTTY":true,"windows":[]}
+PASS the parent ran under the task, in a console nobody sees (headless: a TTY, no window shows it)
+PASS the parent finished every launch
+
+## 3. Results, launch by launch
+### control-node-detached
+{
+  "parent": {
+    "name": "control-node-detached",
+    "control": true,
+    "ms": 19922
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": false,
+    "stdoutTTY": false,
+    "columns": null,
+    "env": [
+      "HOMEDRIVE",
+      "HOMEPATH",
+      "LOGONSERVER",
+      "PATH",
+      "SYSTEMDRIVE",
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER",
+      "USERDOMAIN",
+      "USERNAME",
+      "USERPROFILE",
+      "WINDIR"
+    ],
+    "windows": []
+  }
+}
+PASS control (Node detached): argv exact
+PASS control (Node detached): no terminal and no window found — the finder does say no
+### helper-1
+{
+  "parent": {
+    "name": "helper-1",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2096
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-1: started, then reported its exit code (7)
+PASS helper-1: argv received exactly as sent
+PASS helper-1: a terminal (stdin and stdout are a TTY)
+PASS helper-1: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-1: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-2
+{
+  "parent": {
+    "name": "helper-2",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2076
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-2: started, then reported its exit code (7)
+PASS helper-2: argv received exactly as sent
+PASS helper-2: a terminal (stdin and stdout are a TTY)
+PASS helper-2: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-2: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-3
+{
+  "parent": {
+    "name": "helper-3",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2097
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-3: started, then reported its exit code (7)
+PASS helper-3: argv received exactly as sent
+PASS helper-3: a terminal (stdin and stdout are a TTY)
+PASS helper-3: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-3: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-4
+{
+  "parent": {
+    "name": "helper-4",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2082
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-4: started, then reported its exit code (7)
+PASS helper-4: argv received exactly as sent
+PASS helper-4: a terminal (stdin and stdout are a TTY)
+PASS helper-4: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-4: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-5
+{
+  "parent": {
+    "name": "helper-5",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2089
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-5: started, then reported its exit code (7)
+PASS helper-5: argv received exactly as sent
+PASS helper-5: a terminal (stdin and stdout are a TTY)
+PASS helper-5: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-5: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-6
+{
+  "parent": {
+    "name": "helper-6",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2105
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-6: started, then reported its exit code (7)
+PASS helper-6: argv received exactly as sent
+PASS helper-6: a terminal (stdin and stdout are a TTY)
+PASS helper-6: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-6: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-7
+{
+  "parent": {
+    "name": "helper-7",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2106
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-7: started, then reported its exit code (7)
+PASS helper-7: argv received exactly as sent
+PASS helper-7: a terminal (stdin and stdout are a TTY)
+PASS helper-7: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-7: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-8
+{
+  "parent": {
+    "name": "helper-8",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2094
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-8: started, then reported its exit code (7)
+PASS helper-8: argv received exactly as sent
+PASS helper-8: a terminal (stdin and stdout are a TTY)
+PASS helper-8: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-8: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-9
+{
+  "parent": {
+    "name": "helper-9",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2137
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-9: started, then reported its exit code (7)
+PASS helper-9: argv received exactly as sent
+PASS helper-9: a terminal (stdin and stdout are a TTY)
+PASS helper-9: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-9: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-10
+{
+  "parent": {
+    "name": "helper-10",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2140
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-10: started, then reported its exit code (7)
+PASS helper-10: argv received exactly as sent
+PASS helper-10: a terminal (stdin and stdout are a TTY)
+PASS helper-10: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-10: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### helper-tricky
+{
+  "parent": {
+    "name": "helper-tricky",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2089
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS helper-tricky: started, then reported its exit code (7)
+PASS helper-tricky: argv received exactly as sent
+PASS helper-tricky: a terminal (stdin and stdout are a TTY)
+PASS helper-tricky: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS helper-tricky: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### argv-claude
+{
+  "parent": {
+    "name": "argv-claude",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2094
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS argv-claude: started, then reported its exit code (7)
+PASS argv-claude: argv received exactly as sent
+PASS argv-claude: a terminal (stdin and stdout are a TTY)
+PASS argv-claude: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS argv-claude: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+### argv-codex
+{
+  "parent": {
+    "name": "argv-codex",
+    "started": "pid",
+    "ended": 7,
+    "ms": 2343
+  },
+  "session": {
+    "args": "(exact)",
+    "stdinTTY": true,
+    "stdoutTTY": true,
+    "columns": 120,
+    "env": [
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "TRAP_EXPLICIT",
+      "TRAP_FINDER"
+    ],
+    "windows": [
+      {
+        "process": "WindowsTerminal",
+        "class": "CASCADIA_HOSTING_WINDOW_CLASS",
+        "visible": true,
+        "minimised": false,
+        "cloaked": false,
+        "width": 1129,
+        "height": 635
+      }
+    ]
+  }
+}
+PASS argv-codex: started, then reported its exit code (7)
+PASS argv-codex: argv received exactly as sent
+PASS argv-codex: a terminal (stdin and stdout are a TTY)
+PASS argv-codex: a visible window shows the session (not minimised, not cloaked) — WindowsTerminal/CASCADIA_HOSTING_WINDOW_CLASS
+PASS argv-codex: the environment is exactly the one given — ["SystemRoot","TEMP","TMP","TRAP_EXPLICIT","TRAP_FINDER"]
+
+summary: 13/13 launches visible with a terminal; 13/13 argv exact (including %, line breaks and the two allowed cells' real argv: no console host parses the command line)
+limit: proved with this machine's default terminal application (above). With the classic console host (conhost) as the default, the same call is the textbook case but was NOT replayed here (the setting was not changed).
+result: PROVED — a visible, interactive launch from the service's context, argv as a vector, no shell

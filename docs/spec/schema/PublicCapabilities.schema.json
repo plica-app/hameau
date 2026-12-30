@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hameau.io/spec/schema/PublicCapabilities.schema.json",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "workspaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PublicCapabilityWorkspace"
+      },
+      "maxItems": 16
+    }
+  },
+  "required": [
+    "v",
+    "workspaces"
+  ],
+  "additionalProperties": false,
+  "description": "POST /v1/capabilities — body, same Bearer token. Full replacement; `[]` withdraws everything.",
+  "definitions": {
+    "PublicCapabilityWorkspace": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "base64url(HMAC-SHA256(link secret, \"hameau-missions/1 workspace\\n\" + folder key)), 22 characters.",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
+        },
+        "label": {
+          "type": "string",
+          "description": "1 to 40 characters, one line, chosen by the person (\"Workspace 1\" by default, never the folder's name).",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "prefixes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MissionPrefix"
+          },
+          "description": "Jira project keys this workspace accepts, set on the machine.",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MissionProvider"
+          },
+          "description": "The tools it accepts, among those installed.",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "francois": {
+          "type": "boolean",
+          "description": "The person allows Francois for it, and Francois takes missions right now."
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "prefixes",
+        "providers",
+        "francois"
+      ],
+      "additionalProperties": false,
+      "description": "One workspace as the server sees it: an opaque id, a label chosen on the machine, never a path."
+    },
+    "MissionPrefix": {
+      "type": "string",
+      "description": "A Jira project key a mission may use: stricter than publication's (no `_`, 2 to 10 characters).",
+      "pattern": "^[A-Z][A-Z0-9]{1,9}$"
+    },
+    "MissionProvider": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "grok"
+      ]
+    }
+  }
+}

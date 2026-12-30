@@ -112,6 +112,11 @@ export interface Agent {
    * (HameauState.host). Clients don't notify for such an agent. Local only: never published.
    */
   host?: string;
+  /**
+   * `"mission"`: Hameau started this session for a request from a linked server, after the person confirmed
+   * it on the Bureau's card (docs/spec/missions.md). Absent otherwise. Local only: never published.
+   */
+  origin?: "mission";
 }
 
 /** Why a session waits for a human: a permission, a decision (question, plan), a review of its work. */
@@ -169,6 +174,8 @@ export interface HameauState {
   };
   /** The villages this machine publishes to, and a link in progress (code to enter). */
   village: VillageState;
+  /** Missions (docs/spec/missions.md): off everywhere until turned on here, per link. Local only. */
+  missions?: MissionsState;
   /** The user's home folder, to show and suggest folders as "~/…". */
   home: string;
   /**
@@ -236,6 +243,60 @@ export interface VillageState {
   errorCode?: string | null;
 }
 
+/** Local limits of missions (docs/spec/missions.md, "Local caps and lockout"). */
+export interface MissionLimits {
+  /** Sessions of remote origin running at once on this machine. */
+  sessions: number;
+  /** Confirmation cards per rolling hour, whole machine (N). */
+  cardsPerHour: number;
+  /** Human refusals in a row on one link before its missions lock (K). */
+  refusals: number;
+}
+
+/** A tool found on this machine, by its known install paths only (nothing is run). The version stays local. */
+export interface MissionTool {
+  installed: boolean;
+  version: string | null;
+}
+
+/** What the Bureau shows of missions. Paths are shown here, on the machine; they never leave it. */
+export interface MissionsState {
+  /** The emergency switch is on: missions are off on every link. */
+  halted: boolean;
+  limits: MissionLimits;
+  /** Version of the consent wording the Bureau must show before turning missions on. */
+  consent: number;
+  tools: Record<MissionProvider | "francois", MissionTool>;
+  /** The one mission card pending on this machine, if any (docs/spec/missions.md, "The card"). */
+  card?: MissionCard | null;
+  /** Francois's pipe or socket was not served by this user at the last offer: the Bureau alerts. */
+  francoisUntrusted?: true;
+  links: {
+    id: string;
+    /** Missions are on for this link (under the current wording, not halted). */
+    on: boolean;
+    /** http:// link: missions are never possible there, loopback included. */
+    insecure?: true;
+    /** The server says it serves missions (`/v1/me`), with an owner id. */
+    supported: boolean;
+    /** Why missions went off without the person: the owner changed, or a lockout. */
+    alert: "ownerChanged" | "locked" | null;
+    /** Turned on under an older wording: off until confirmed again. */
+    reconfirm?: true;
+    workspaces: {
+      id: string;
+      label: string;
+      /** The folder, as "~/…" when under home. Local only. */
+      path: string;
+      prefixes: string[];
+      providers: MissionProvider[];
+      francois: boolean;
+      /** Not announced: outside the link's folders now, or none of its tools installed. */
+      unannounced?: "scope" | "tools";
+    }[];
+  }[];
+}
+
 export type Action =
   | { action: "prompt"; agent: string; text: string }
   | { action: "keys"; agent: string; keys: string[] }
@@ -263,7 +324,42 @@ export type Action =
   /** The name on the hamlet's signs (empty: back to the default). */
   | { action: "set_brand"; name: string }
   /** The interface language, for every window of this machine (HameauState.lang). */
-  | { action: "set_lang"; lang: Lang };
+  | { action: "set_lang"; lang: Lang }
+  /** The consent wording to show before turning missions on (shared/missions-consent.ts), with its version. */
+  | { action: "missions_consent" }
+  /**
+   * Missions (docs/spec/missions.md): turn them on for one link (its id, or its address). `consent` is the version of the wording
+   * the person was shown (MissionsState.consent); another version is refused. Never on an http:// link.
+   */
+  | { action: "missions_enable"; link: string; consent: number }
+  /** Turn missions off for one link, by id or address (its capabilities are withdrawn). */
+  | { action: "missions_disable"; link: string }
+  /**
+   * Add a workspace (`path`, a folder of the link's publication scope) or, with `workspace`, change one
+   * (its folder stays). Label: 1 to 40 characters, neutral by default.
+   */
+  | { action: "missions_workspace"; link: string; workspace?: string; path?: string; label?: string; prefixes: string[]; providers: MissionProvider[]; francois: boolean }
+  /** Remove a workspace from a link. */
+  | { action: "missions_workspace_remove"; link: string; workspace: string }
+  /** The machine's emergency switch: on, every link's missions go off and stay off until it is released. */
+  | { action: "missions_halt"; halted: boolean }
+  /** Local limits, within their bounds (MISSION_LIMIT_BOUNDS). */
+  | { action: "missions_limits"; sessions?: number; cardsPerHour?: number; refusals?: number }
+  /** Refuse the mission card shown in the Bureau (MissionsState.card): nothing starts. */
+  | { action: "missions_card_refuse"; card: string }
+  /**
+   * Start the mission card shown in the Bureau, with the fingerprint of the plan it showed
+   * (MissionCardPlan.fingerprint). The launcher resolves the plan again and launches only if it is the same.
+   */
+  | { action: "missions_card_start"; card: string; fingerprint: string; view: string }
+  /**
+   * A view of the Bureau (`view`: an id it draws for each card it shows, 8 to 64 of A-Z a-z 0-9 _ -) says the card
+   * is in view (`visible: true`) or not anymore (`false`). Start, from that same view, works only once the card has
+   * been in view there for START_DELAY_MS without interruption, counted by the daemon from this signal.
+   */
+  | { action: "missions_card_seen"; card: string; view: string; visible: boolean }
+  /** The local missions journal (missions.log), newest first; one link's lines when `link` is given. */
+  | { action: "missions_journal"; link?: string };
 
 // ---------------------------------------------------------------------------
 // Conversations (Claude Code transcripts)
@@ -422,6 +518,272 @@ export const COSTS_PATH = "/v1/costs";
 export const COST_LIMITS = { maxDays: 100, windowDays: 7, maxCents: 500_000, maxTokens: 5_000_000_000, maxMinutes: 1440, minIntervalMs: 60_000, maxBodyBytes: 16 * 1024 } as const;
 
 // ---------------------------------------------------------------------------
+// Missions: what the machine announces (docs/spec/missions.md, "POST /v1/capabilities")
+// ---------------------------------------------------------------------------
+
+/** The tools a mission may name. */
+export const MISSION_PROVIDERS = ["claude", "codex", "grok"] as const;
+export type MissionProvider = (typeof MISSION_PROVIDERS)[number];
+
+/**
+ * A Jira project key a mission may use: stricter than publication's (no `_`, 2 to 10 characters).
+ * @pattern ^[A-Z][A-Z0-9]{1,9}$
+ */
+export type MissionPrefix = string;
+
+/** One workspace as the server sees it: an opaque id, a label chosen on the machine, never a path. */
+export interface PublicCapabilityWorkspace {
+  /**
+   * base64url(HMAC-SHA256(link secret, "hameau-missions/1 workspace\n" + folder key)), 22 characters.
+   * @pattern ^[A-Za-z0-9_-]{22}$
+   */
+  id: string;
+  /**
+   * 1 to 40 characters, one line, chosen by the person ("Workspace 1" by default, never the folder's name).
+   * @minLength 1
+   * @maxLength 40
+   * @pattern ^[^\u0000-\u001f\u007f]+$
+   */
+  label: string;
+  /**
+   * Jira project keys this workspace accepts, set on the machine.
+   * @minItems 1
+   * @maxItems 16
+   * @uniqueItems true
+   */
+  prefixes: MissionPrefix[];
+  /**
+   * The tools it accepts, among those installed.
+   * @minItems 1
+   * @maxItems 3
+   * @uniqueItems true
+   */
+  providers: MissionProvider[];
+  /** The person allows Francois for it, and Francois takes missions right now. */
+  francois: boolean;
+}
+
+/** POST /v1/capabilities — body, same Bearer token. Full replacement; `[]` withdraws everything. */
+export interface PublicCapabilities {
+  v: 1;
+  /** @maxItems 16 */
+  workspaces: PublicCapabilityWorkspace[];
+}
+
+export const CAPABILITIES_PATH = "/v1/capabilities";
+/** `everyMs`: sent again at least this often while missions are on. */
+export const CAPABILITY_LIMITS = { maxWorkspaces: 16, maxPrefixes: 16, maxLabelLength: 40, maxBodyBytes: 8 * 1024, everyMs: 6 * 3600_000 } as const;
+
+// ---------------------------------------------------------------------------
+// Missions: what the machine pulls, and the coded statuses it sends back (docs/spec/missions.md,
+// "Server routes", "The mission request", "Statuses"). Mirrors the server's own contract without
+// sharing code with it: any change of shape is breaking (`missions: 2`, `"v": 2`).
+// ---------------------------------------------------------------------------
+
+/** GET /v1/missions: the device's pending missions. Never consumes anything on the server. */
+export const MISSIONS_PATH = "/v1/missions";
+/** POST /v1/missions/{id}/status, for an id that already passed its pattern. */
+export const missionStatusPath = (id: string) => `${MISSIONS_PATH}/${id}/status`;
+
+/**
+ * One mission, as GET /v1/missions gives it: seven closed fields, nothing else (strict schema).
+ * Never a prompt, a path, a branch, a mode, a model, an account or an argument.
+ */
+export interface MissionRequest {
+  /**
+   * Opaque, chosen by the server, unique per device.
+   * @pattern ^[A-Za-z0-9_-]{16,64}$
+   */
+  id: string;
+  /**
+   * A workspace id this machine announced on this link.
+   * @pattern ^[A-Za-z0-9_-]{22}$
+   */
+  workspace: string;
+  /**
+   * A Jira key: no `_`, prefix of 2 to 10, no leading zero.
+   * @pattern ^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}$
+   */
+  ticket: string;
+  provider: MissionProvider;
+  /** `true`: the mission goes to Francois, which shows the card. `false`: the Bureau does. */
+  francois: boolean;
+  /**
+   * The server's clock when the person asked (ms). Only checked against the local clock (±2 min).
+   * @asType integer
+   * @minimum 1
+   * @maximum 9007199254740991
+   */
+  createdAt: number;
+  /**
+   * The opaque id of the account that asked: must equal the owner pinned on the link.
+   * @pattern ^[A-Za-z0-9_-]{16,64}$
+   */
+  requester: string;
+}
+
+/** GET /v1/missions → 200. More than 4 missions, or a body over 4 KiB, is ignored whole. */
+export interface MissionsResponse {
+  v: 1;
+  /** Objects, each checked alone against MissionRequest. @maxItems 4 */
+  missions: Record<string, unknown>[];
+}
+
+export const MISSION_STATUSES = ["received", "pending", "accepted", "refused", "started", "finished", "failed"] as const;
+export type MissionStatus = (typeof MISSION_STATUSES)[number];
+
+/** Codes of `refused` (spec, "Refusal codes"). */
+export const MISSION_REFUSAL_CODES = [
+  "invalid",
+  "store",
+  "off",
+  "locked",
+  "requester",
+  "clock",
+  "workspace",
+  "prefix",
+  "provider",
+  "francois",
+  "francois_unavailable",
+  "francois_untrusted",
+  "busy",
+  "rate",
+  "folder",
+  "head",
+  "branch_exists",
+  "unsupported",
+  "declined",
+  "expired",
+  "revoked",
+] as const;
+export type MissionRefusalCode = (typeof MISSION_REFUSAL_CODES)[number];
+
+/** Codes of `failed` (spec, "Failure codes"). */
+export const MISSION_FAILURE_CODES = ["changed", "worktree", "launch", "francois", "interrupted"] as const;
+export type MissionFailureCode = (typeof MISSION_FAILURE_CODES)[number];
+
+/** POST /v1/missions/{id}/status — body. A code with `refused` and `failed` only, never any text. */
+export type MissionStatusBody =
+  | { v: 1; status: Exclude<MissionStatus, "refused" | "failed"> }
+  | { v: 1; status: "refused"; code: MissionRefusalCode }
+  | { v: 1; status: "failed"; code: MissionFailureCode };
+
+/**
+ * What each status may follow (`null`: no status yet). Only forward; a status may skip others.
+ * `refused` follows (none), received or pending; `failed` follows pending, accepted or started.
+ */
+export const MISSION_STATUS_PREDECESSORS: Readonly<Record<MissionStatus, readonly (MissionStatus | null)[]>> = {
+  received: [null],
+  pending: [null, "received"],
+  accepted: [null, "received", "pending"],
+  started: [null, "received", "pending", "accepted"],
+  finished: ["started"],
+  refused: [null, "received", "pending"],
+  failed: ["pending", "accepted", "started"],
+};
+
+export const MISSION_FINAL_STATUSES: readonly MissionStatus[] = ["refused", "finished", "failed"];
+
+/** Whether `next` may follow `prev` (null: no status yet). */
+export function missionStatusCanFollow(next: MissionStatus, prev: MissionStatus | null): boolean {
+  return MISSION_STATUS_PREDECESSORS[next].includes(prev);
+}
+
+export const MISSION_LIMITS = {
+  /** Missions per GET /v1/missions answer. */
+  maxPerResponse: 4,
+  /** The daemon reads at most this much of GET /v1/missions, then stops. */
+  maxResponseBytes: 4096,
+  /** Asked every 20 s while missions are on for the link, never more often. */
+  pollIntervalMs: 20_000,
+  statusMaxBodyBytes: 256,
+  /** |createdAt − local clock| allowed at first receipt. */
+  clockSkewMs: 120_000,
+  /** A request lives this long after its local receipt, whatever the server says. */
+  cardTtlMs: 600_000,
+  /** Statuses are posted again (20 s, 1 min, 5 min) until this long after the local receipt. */
+  statusRetryMs: 15 * 60_000,
+} as const;
+
+/**
+ * The card of a mission waiting in the Bureau (without Francois), or the line saying it waits in
+ * Francois. Built from local data only: the ticket key and the tool are the only values that came
+ * from the request, after validation. Local only: never sent anywhere.
+ */
+export interface MissionCard {
+  /** Local id of this card (never the server's mission id). */
+  id: string;
+  /** The link: its local id, its address as the person typed it, and its local name. */
+  link: { id: string; url: string; name: string };
+  ticket: string;
+  provider: MissionProvider;
+  /** `true`: the card is in Francois; the Bureau shows a line, no button. */
+  francois: boolean;
+  /** The workspace's local label and folder (as "~/…" when under home). */
+  workspace: { label: string; path: string };
+  /** Local time of receipt, and of expiry (receipt + 10 min). */
+  receivedAt: number;
+  expiresAt: number;
+  /** A launcher can start it: without one, the card only offers Refuse. */
+  startable: boolean;
+  /** Without Francois: the plan the launcher resolved, as the card shows it. Start sends its fingerprint. */
+  plan?: MissionCardPlan;
+  /** Why nothing can start yet, when the person can settle it: the card says what to do, and has no plan meanwhile. */
+  blocked?: MissionBlock;
+}
+
+/**
+ * `trust`: the person hasn't decided yet, in a session of their own, whether Claude Code trusts this repository.
+ * `version`: the Claude Code installed is older than the one the missions were proved with, or its file can't say its version.
+ * `hooks`: the person's own Claude Code settings turn every hook off, the mission's included.
+ */
+export type MissionBlock = "trust" | "version" | "hooks";
+
+/**
+ * What the Bureau's card shows of a mission's plan (docs/spec/missions.md, "The card"). Built by the
+ * launcher from local data only: nothing here comes from the server but the ticket key, inside `brief`
+ * and `branch`. Shown as plain text.
+ */
+export interface MissionCardPlan {
+  /** hex(SHA-256(JCS(plan))): Start sends it back, the launch happens only if the plan resolved again matches. */
+  fingerprint: string;
+  /** HEAD's full hash; author, date and first line are text FROM THE REPOSITORY (shown marked as such). */
+  commit: { hash: string; author: string; date: string; subject: string };
+  /** The branch that will be created (`mission/<KEY>`). */
+  branch: string;
+  /** The worktree's folder ("~/…" when under home). */
+  worktree: string;
+  /** The tool's program, by absolute path ("~/…"). */
+  tool: string;
+  /** The tool's own configuration folder in use (its login), "~/…". */
+  account: string;
+  /** Effective mode: Claude Code's `plan`, or Codex's read-only sandbox. */
+  mode: "plan" | "read-only";
+  /** The exact argument vector, program first. */
+  argv: string[];
+  /** The fixed local message the agent starts with. */
+  brief: string;
+  /** How many "allow" rules of the person's own apply (R4); null when they can't be read. */
+  userAllowRules: number | null;
+  /** Codex under Windows: its sandbox doesn't block the network. */
+  networkOpen: boolean;
+}
+
+/** One line of the local missions journal (missions.log): codes and validated values only. */
+export interface MissionJournalEntry {
+  at: number;
+  link: string;
+  /** Present only when it passed its pattern. */
+  mission?: string;
+  ticket?: string;
+  provider?: MissionProvider;
+  francois?: boolean;
+  /** What happened: a status sent, or an event that sent none (`response`, `replay`, `lockout`…). */
+  outcome: string;
+  code?: string;
+}
+
+// ---------------------------------------------------------------------------
 // Declarations (POST /api/declare), what the `hameau` command sends. docs/spec/declarations.md
 // ---------------------------------------------------------------------------
 
@@ -518,4 +880,8 @@ export interface MeResponse {
   costs?: 1;
   /** Until when this answer may be used offline (ms); the daemon caps it at 7 days. */
   validUntil?: number;
+  /** Since 1.1. `1`: the server serves missions version 1 (docs/spec/missions.md). Absent: no mission, no capability. */
+  missions?: 1;
+  /** Since 1.1. The owner's opaque id (`^[A-Za-z0-9_-]{16,64}$`), pinned by the machine when missions are turned on. */
+  owner?: string;
 }

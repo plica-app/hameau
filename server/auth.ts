@@ -8,17 +8,21 @@
 //   down (another account can) would catch it. The hook script, the `hameau` command, `npm run open`
 //   and the desktop app talk to the daemon over its Unix socket (~/.config/hameau/hameau.sock, in a
 //   0700 folder, socket 0600): there the file permission is the authentication (server/socket.ts).
-//   The token is still accepted over TCP in `x-hameau-token`, for a user's own scripts (README).
+//   The token is still accepted over TCP in `x-hameau-token`, for a user's own scripts (README), for
+//   what reads and for the harmless actions only.
 // - The browser never holds it. It gets a one-time code (60 s, single use) through the address the
 //   command or the app opens (`/#open=<code>`: a fragment never reaches a server log), trades it for
 //   a session (POST /api/session) and keeps that session in localStorage, which is per origin, port
 //   included. No cookie: cookies are not isolated by port, so a session cookie for 127.0.0.1 would
 //   also be sent to any other server on 127.0.0.1 the browser visits, including one run by another
 //   account of the machine.
-// - A session is `<issued>.<id>.<HMAC(token, issued.id)>`: nothing to store, it survives daemon
-//   restarts, it expires after 7 days, and it dies with the token: rotating the token
-//   (`npm run token:rotate`, "Déconnecter tous les navigateurs", or deleting the file) ends every
-//   session and every pending code at once.
+// - A session is `<issued>.<id>.<HMAC(token + start key, issued.id)>`. The start key is drawn at each
+//   start of the daemon and never leaves its memory: reading the token file is not enough to make a
+//   session, and a session ends with the daemon (`hameau open` or the app opens a new one). It expires
+//   after 7 days, and it dies with the token: rotating the token (`npm run token:rotate`, "Déconnecter
+//   tous les navigateurs", or deleting the file) ends every session and every pending code at once.
+// - The token over TCP is a weaker proof than the socket or a session: what starts or steers a session,
+//   and the missions settings, are refused with it (server/action-proofs.ts).
 
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -89,7 +93,9 @@ export function sameSecret(given: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b) && given.length === expected.length;
 }
 
-const mac = (token: string, signed: string) => crypto.createHmac("sha256", token).update(`hameau-session:${signed}`).digest("base64url");
+/** A session's signature: the token and this start's key (memory only), so the token file alone signs none. */
+const mac = (token: string, startKey: Buffer, signed: string) =>
+  crypto.createHmac("sha256", Buffer.concat([startKey, Buffer.from(token, "utf8")])).update(`hameau-session:${signed}`).digest("base64url");
 
 /**
  * The daemon's side: holds the current token, re-reads the file when it changes (a rotation from the
@@ -100,6 +106,8 @@ export class LocalAuth {
   private token = "";
   private seen = "";
   private codes = new Map<string, number>();
+  /** Drawn at each start, never written anywhere: sessions are signed with it (see mac). */
+  private readonly startKey = crypto.randomBytes(32);
   private log: (msg: string) => void;
   private changed: (() => void)[] = [];
   /** Set while the token lives in memory only because the file couldn't be written. */
@@ -175,16 +183,16 @@ export class LocalAuth {
 
   issueSession(now = Date.now()): string {
     const signed = `${now}.${crypto.randomBytes(16).toString("base64url")}`;
-    return `${signed}.${mac(this.current(), signed)}`;
+    return `${signed}.${mac(this.current(), this.startKey, signed)}`;
   }
 
-  /** Signed by the current token, at most 7 days old (the date is inside what is signed). */
+  /** Signed by the current token and this start's key, at most 7 days old (the date is inside what is signed). */
   checkSession(given: string | undefined, now = Date.now()): boolean {
     const m = given ? SESSION_RE.exec(given) : null;
     if (!m) return false;
     const issued = Number(m[1]);
     if (!(issued <= now + 60_000 && now - issued <= SESSION_MAX_AGE_MS)) return false;
-    return sameSecret(m[3]!, mac(this.current(), `${m[1]}.${m[2]}`));
+    return sameSecret(m[3]!, mac(this.current(), this.startKey, `${m[1]}.${m[2]}`));
   }
 
   /** A one-time code for the address the command or the app opens. */

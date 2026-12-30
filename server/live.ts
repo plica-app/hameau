@@ -49,6 +49,8 @@ export interface LiveDeps {
   tick?: () => void;
   /** Called with each new state. */
   changed: (state: HameauState) => void;
+  /** Missions as the Bureau shows them (server/mission-links.ts). */
+  missions?: () => HameauState["missions"];
 }
 
 export class Live {
@@ -76,12 +78,18 @@ export class Live {
       board: [],
       hooks: { installed: hooksInstalled(), lastEventAt: null, outdated: false },
       village: villageState([]),
+      ...this.missionsField(),
       home: os.homedir(),
       account: currentAccount(),
       brand: brand(),
       ...langField(),
       updatedAt: null,
     };
+  }
+
+  private missionsField(): Pick<HameauState, "missions"> {
+    const m = this.deps.missions?.();
+    return m ? { missions: m } : {};
   }
 
   /** Remembers the hire token of an agent Hameau just started, so its hooks find their terminal. */
@@ -156,6 +164,7 @@ export class Live {
         // request any local account could send.
         hooks: { installed: hooksInstalled(), lastEventAt: hooksLastEventAt(), outdated: outdatedHookScripts().length > 0 },
         village: villageState(agents),
+        ...this.missionsField(),
         home: os.homedir(),
         uploadsDir: paths.uploads(),
         account: currentAccount(),

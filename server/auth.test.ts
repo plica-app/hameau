@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -70,11 +71,15 @@ test("token check: right, wrong, missing, different length", () => {
   assert.ok(!sameSecret("abc", "abd"));
 });
 
-test("sessions: valid until the token rotates, and survive a daemon restart", () => {
+test("sessions: valid until the token rotates or the daemon restarts; the token file alone signs none", () => {
   const { file, auth } = fresh();
   const s = auth.issueSession();
   assert.ok(auth.checkSession(s));
-  assert.ok(new LocalAuth(file, () => {}).checkSession(s), "a restart keeps sessions");
+  assert.ok(!new LocalAuth(file, () => {}).checkSession(s), "a restart ends sessions: their key lived in memory only");
+  // What a program that reads the token file could make: refused.
+  const signed = `${Date.now()}.${crypto.randomBytes(16).toString("base64url")}`;
+  const forged = `${signed}.${crypto.createHmac("sha256", auth.current()).update(`hameau-session:${signed}`).digest("base64url")}`;
+  assert.ok(!auth.checkSession(forged), "a session signed with the token alone is refused");
   assert.ok(!auth.checkSession(s.slice(0, -2) + "AA"));
   assert.ok(!auth.checkSession("garbage"));
   assert.ok(!auth.checkSession(auth.current()), "the raw token is not a session");

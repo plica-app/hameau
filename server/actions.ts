@@ -13,6 +13,8 @@ import { codeOf } from "./errors.ts";
 import { installHooks, uninstallAllHooks } from "./sources/hooks.ts";
 import { logout, serverUrlMissing, renameLink, setDirect, setScope, startLogin } from "./publish.ts";
 import { checkVillageUrl } from "./village-url.ts";
+import { disableMissions, enableMissions, findLink, removeWorkspace, setHalted, setLimits, setWorkspace, type MissionsMe } from "./mission-links.ts";
+import { MISSIONS_CONSENT, MISSIONS_CONSENT_VERSION } from "../shared/missions-consent.ts";
 import { cleanBuildingName, defaultBuildingName } from "./building.ts";
 import { normalizeScope, unreadableFolders, type Scope } from "../shared/scope.ts";
 import { expandHome } from "./paths.ts";
@@ -20,7 +22,7 @@ import { BadRequest, str } from "./http.ts";
 import type { Live } from "./live.ts";
 import type { LocalAuth } from "./auth.ts";
 import type { Host } from "./sources/types.ts";
-import { isLang, type Action, type Agent } from "../shared/protocol.ts";
+import { isLang, type Action, type Agent, type MissionJournalEntry } from "../shared/protocol.ts";
 
 export interface ActionDeps {
   host: Host;
@@ -32,6 +34,50 @@ export interface ActionDeps {
   costsTick: () => void;
   /** Asks the village for the plan now. */
   refreshAccount: () => void;
+  /** Announces or withdraws missions capabilities now (server/capabilities.ts). */
+  capabilitiesTick?: () => void;
+  /** A link's /v1/me as the server says it right now (asked again), for turning missions on. */
+  missionsMe?: (linkId: string) => Promise<MissionsMe | null>;
+  /** The missions inbox (server/mission-inbox.ts): the Bureau's card, the journal, revocations. */
+  missionsInbox?: {
+    refuse: (card: string) => boolean;
+    /** Start on the Bureau's card, from one of its views, with the fingerprint of the plan it showed. */
+    start?: (card: string, fingerprint: string, view: string) => boolean;
+    /** A view of the Bureau has the card in view, or not anymore: Start from that view counts its wait from this. */
+    seen?: (card: string, view: string, visible: boolean) => boolean;
+    journal: (link?: string) => MissionJournalEntry[];
+    /** A setting changed: a card it concerns closes (`refused revoked`). */
+    sync: () => void;
+    /** Missions turned on again by the person: the lockout counters start over. */
+    reset: (link: string) => void;
+  };
+}
+
+/** The id a view of the Bureau draws for a card it shows. */
+function viewId(v: unknown): string {
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw new BadRequest("view must be 8 to 64 of A-Z a-z 0-9 _ -");
+  return v;
+}
+
+/** A link given by id or by address (the `hameau` command takes either). */
+function linkId(ref: string): string {
+  const link = findLink(ref);
+  if (!link) throw new BadRequest(`liaison inconnue : ${ref}`, "unknownLink");
+  return link.id;
+}
+
+/** A missions setting: refused with its code (the interface translates it), then announced at once. */
+function mission<T>(d: ActionDeps, change: () => T): T {
+  let out: T;
+  try {
+    out = change();
+  } catch (e) {
+    throw new BadRequest((e as Error).message, ...codeOf(e));
+  }
+  d.capabilitiesTick?.(); // also looks for the tools again
+  d.missionsInbox?.sync(); // missions off, a workspace removed, the switch: the card concerned closes
+  d.live.schedule(0);
+  return out;
 }
 
 /** The agent, if the daemon can do `cap` with it. */
@@ -164,6 +210,8 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
         const scope = setScope(str(body.link, "link"), wanted);
         scheduleRefresh(0);
         d.costsTick(); // folders narrowed: what they no longer cover is withdrawn
+        d.capabilitiesTick?.(); // and a missions folder outside them is no longer offered
+        d.missionsInbox?.sync(); // a card whose folder left them closes
         return { scope };
       } catch (e) {
         throw new BadRequest((e as Error).message, ...codeOf(e));
@@ -191,6 +239,84 @@ export async function runAction(d: ActionDeps, body: Partial<Action> & Record<st
       const lang = saved(() => setStoredLang(body.lang));
       scheduleRefresh(0); // every open window follows through the state stream
       return { lang };
+    }
+    // Missions (docs/spec/missions.md): local settings only. The daemon listens on this machine only
+    // (loopback, its socket or pipe): no server can reach these. None takes the token alone, and Start, the
+    // folders and the limits take the Bureau's session only (server/action-proofs.ts).
+    case "missions_consent":
+      // The wording to show before turning missions on, and its version (the `hameau` command).
+      return { version: MISSIONS_CONSENT_VERSION, text: MISSIONS_CONSENT };
+    case "missions_enable": {
+      const link = linkId(str(body.link, "link"));
+      const consent = typeof body.consent === "number" ? body.consent : -1;
+      // The owner to pin is the one the server gives now, not an old cached answer.
+      const me = d.missionsMe ? await d.missionsMe(link) : null;
+      const m = mission(d, () => enableMissions(link, consent, me));
+      if (m.on) d.missionsInbox?.reset(link);
+      return { on: m.on };
+    }
+    case "missions_disable": {
+      const link = linkId(str(body.link, "link"));
+      const m = mission(d, () => disableMissions(link));
+      return { on: m.on };
+    }
+    case "missions_workspace": {
+      const link = str(body.link, "link");
+      const ws = mission(d, () =>
+        setWorkspace(link, {
+          workspace: typeof body.workspace === "string" ? body.workspace : undefined,
+          path: typeof body.path === "string" ? body.path : undefined,
+          label: typeof body.label === "string" ? body.label : undefined,
+          prefixes: body.prefixes,
+          providers: body.providers,
+          francois: body.francois,
+        }),
+      );
+      return { workspace: ws.id, label: ws.label };
+    }
+    case "missions_workspace_remove": {
+      const link = str(body.link, "link");
+      const id = str(body.workspace, "workspace");
+      mission(d, () => removeWorkspace(link, id));
+      return { ok: true };
+    }
+    case "missions_halt": {
+      if (typeof body.halted !== "boolean") throw new BadRequest("halted must be a boolean");
+      const halted = body.halted;
+      const m = mission(d, () => setHalted(halted));
+      return { halted: m.halted };
+    }
+    case "missions_limits": {
+      const limits = mission(d, () => setLimits({ sessions: body.sessions, cardsPerHour: body.cardsPerHour, refusals: body.refusals }));
+      return { limits };
+    }
+    case "missions_card_start": {
+      // Start on the Bureau's card: only with the fingerprint of the plan that card showed. The
+      // launcher resolves the plan again and launches only if nothing changed. No folder, prompt or argument
+      // is taken from here: the card id and the fingerprint only.
+      const card = str(body.card, "card");
+      const fp = str(body.fingerprint, "fingerprint");
+      if (!/^[0-9a-f]{64}$/.test(fp)) throw new BadRequest("fingerprint must be 64 hex characters");
+      const done = d.missionsInbox?.start?.(card, fp, viewId(body.view)) ?? false;
+      d.live.schedule(0);
+      return { started: done };
+    }
+    case "missions_card_seen": {
+      // Only the Bureau sends it (server/action-proofs.ts): the card is on screen, in a page that is visible.
+      const card = str(body.card, "card");
+      if (typeof body.visible !== "boolean") throw new BadRequest("visible must be a boolean");
+      return { seen: d.missionsInbox?.seen?.(card, viewId(body.view), body.visible) ?? false };
+    }
+    case "missions_card_refuse": {
+      // Refuse on the Bureau's card: nothing starts.
+      const card = str(body.card, "card");
+      const done = d.missionsInbox?.refuse(card) ?? false;
+      d.live.schedule(0);
+      return { refused: done };
+    }
+    case "missions_journal": {
+      const link = typeof body.link === "string" ? linkId(body.link) : undefined;
+      return { entries: d.missionsInbox?.journal(link) ?? [] };
     }
     default:
       throw new BadRequest(`unknown action: ${String(body.action)}`);

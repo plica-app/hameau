@@ -116,6 +116,7 @@ export function buildAgents({ raws, names, boards, metas, subagents, withTickets
       // A piloted session waits for its orchestrator, not for a human.
       wait: control === "piloted" ? null : (r.wait ?? null),
       ...(r.host ? { host: r.host } : {}),
+      ...(r.origin ? { origin: r.origin } : {}),
     };
   });
 
