@@ -1,0 +1,48 @@
+name: CI macOS
+
+# The same steps as ci.yml's test job, on macOS — in its own workflow so that it is informational: not a required
+# check. Hosted macOS runners are often not to be had; a job no runner picks up is cancelled after 15 minutes, and
+# rerun-without-runner.yml then asks for it again. Read it before a release.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A pull request's superseded run is cancelled; a run on main never is.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests, typecheck, build, spec (macos-latest, informational)
+    runs-on: macos-latest
+    # Keep these steps the same as those of the test job in ci.yml.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: What the real home folder holds before the tests
+        shell: bash
+        run: ls -lAR ~/.claude ~/.config/hameau ~/.cache/hameau ~/.local/bin/hameau* > "$RUNNER_TEMP/real-before.txt" 2>/dev/null || true
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Schemas match shared/protocol.ts
+        run: npm run spec:check
+      - name: Conformance suite (daemon and fake team server)
+        run: npm run conformance
+      # What was there before the tests (normally nothing) must be there after them, unchanged.
+      - name: The tests left the real ~/.claude and ~/.config/hameau alone
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          [ -f "$RUNNER_TEMP/real-before.txt" ] || exit 0 # stopped before the tests
+          ls -lAR ~/.claude ~/.config/hameau ~/.cache/hameau ~/.local/bin/hameau* > "$RUNNER_TEMP/real-after.txt" 2>/dev/null || true
+          diff "$RUNNER_TEMP/real-before.txt" "$RUNNER_TEMP/real-after.txt" || { echo "::error::a test wrote to the real home folder"; exit 1; }
